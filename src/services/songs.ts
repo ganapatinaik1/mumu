@@ -52,6 +52,42 @@ export const downloadSoundCloudTrack = async (track: SoundCloudResult): Promise<
   return normalizeSong(song);
 };
 
+export interface TorrentSearchResult {
+  id: string;
+  title: string;
+  indexer: string;
+  sizeBytes: number;
+  sizeMb: number;
+  seeders: number;
+  leechers: number;
+  magnet: string | null;
+  downloadUrl: string | null;
+  tooLarge: boolean;
+}
+
+export const searchTorrents = async (
+  query: string,
+  signal?: AbortSignal
+): Promise<TorrentSearchResult[]> => {
+  const { results } = await apiFetch<{ results: TorrentSearchResult[] }>(
+    `/api/torrents/search?q=${encodeURIComponent(query)}`,
+    { signal }
+  );
+  return results ?? [];
+};
+
+export const downloadTorrent = async (item: TorrentSearchResult): Promise<void> => {
+  await apiFetch('/api/torrents/download', {
+    method: 'POST',
+    body: JSON.stringify({
+      magnet: item.magnet,
+      downloadUrl: item.downloadUrl,
+      sizeBytes: item.sizeBytes,
+      title: item.title,
+    }),
+  });
+};
+
 export const incrementPlayCount = async (id: string): Promise<void> => {
   try {
     await apiFetch(`/api/songs/${encodeURIComponent(id)}/play`, {

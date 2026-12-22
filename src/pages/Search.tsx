@@ -8,7 +8,10 @@ import { SONGS_QUERY_KEY } from '../hooks/useSongs';
 import {
   searchSoundCloud,
   downloadSoundCloudTrack,
+  searchTorrents,
+  downloadTorrent,
   type SoundCloudResult,
+  type TorrentSearchResult,
 } from '../services/songs';
 import { resolveCover, formatDuration } from '../utils/formatTime';
 import { FavoriteButton } from '../components/common/FavoriteButton';
@@ -166,17 +169,28 @@ export const Search: React.FC = () => {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [scError, setScError] = useState<string | null>(null);
 
+  const [torrentResults, setTorrentResults] = useState<TorrentSearchResult[]>([]);
+  const [torrentLoading, setTorrentLoading] = useState(false);
+  const [torrentError, setTorrentError] = useState<string | null>(null);
+  const [queuedTorrentIds, setQueuedTorrentIds] = useState<Set<string>>(new Set());
+
   useEffect(() => {
     const trimmed = scQuery.trim();
     if (trimmed.length < 3) {
       setScResults([]);
       setScError(null);
       setScLoading(false);
+      setTorrentResults([]);
+      setTorrentError(null);
+      setTorrentLoading(false);
       return;
     }
     const controller = new AbortController();
     setScLoading(true);
     setScError(null);
+    setTorrentLoading(true);
+    setTorrentError(null);
+
     searchSoundCloud(trimmed, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) setScResults(res);
@@ -187,10 +201,36 @@ export const Search: React.FC = () => {
       .finally(() => {
         if (!controller.signal.aborted) setScLoading(false);
       });
+
+    searchTorrents(trimmed, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) setTorrentResults(res);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setTorrentError(err?.message || 'Torrent search failed');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTorrentLoading(false);
+      });
+
     return () => {
       controller.abort();
     };
   }, [scQuery]);
+
+  const handleDownloadTorrent = async (item: TorrentSearchResult) => {
+    if (item.tooLarge) {
+      setTorrentError(`Skipped "${item.title}" (${item.sizeMb} MB > 20 MB limit)`);
+      return;
+    }
+    setTorrentError(null);
+    try {
+      await downloadTorrent(item);
+      setQueuedTorrentIds((prev) => new Set(prev).add(item.id));
+    } catch (err: any) {
+      setTorrentError(err?.message || 'Failed to send to rqbit');
+    }
+  };
 
   const handleSelectSoundCloud = async (item: SoundCloudResult) => {
     if (downloadingId) return;
@@ -296,12 +336,49 @@ export const Search: React.FC = () => {
         )}
 
         {/* Results */}
-        {((data && totalResults > 0) || scResults.length > 0 || scLoading || scError) && (
+        {((data && totalResults > 0) || scResults.length > 0 || scLoading || scError || torrentResults.length > 0 || torrentLoading || torrentError) && (
           <div className="py-2">
             {show('songs') && data && data.songs.length > 0 && (
               <section>
                 <SectionHeader label="Songs" />
                 {data.songs.map((s) => <SongRow key={s.id} song={s} queue={data.songs} />)}
+              </section>
+            )}
+            {show('songs') && (torrentLoading || torrentResults.length > 0 || torrentError) && (
+              <section className="mt-2">
+                <SectionHeader label="Torrents (Prowlarr → rqbit, ≤20 MB)" />
+                {torrentError && (
+                  <p className="px-4 py-1 text-xs text-red-400">{torrentError}</p>
+                )}
+                {torrentLoading && (
+                  <div className="flex items-center gap-2 px-4 py-3 text-xs text-zinc-400">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Searching Prowlarr…
+                  </div>
+                )}
+                {torrentResults.map((item) => {
+                  const queued = queuedTorrentIds.has(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      disabled={item.tooLarge || queued}
+                      onClick={() => handleDownloadTorrent(item)}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left disabled:opacity-50"
+                    >
+                      <CoverThumb url={null} fallback={<Download className="h-5 w-5 text-zinc-400" />} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold truncate text-white">{item.title}</p>
+                        <p className="text-xs text-zinc-400 truncate">
+                          {item.indexer} · {item.sizeMb} MB · {item.seeders} seeders
+                          {item.tooLarge ? ' · Too large (>20 MB)' : queued ? ' · Sent to rqbit' : ''}
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-bold text-zinc-300 flex-shrink-0">
+                        {item.tooLarge ? 'SKIP' : queued ? 'QUEUED' : 'GET'}
+                      </span>
+                    </button>
+                  );
+                })}
               </section>
             )}
             {show('songs') && (scLoading || scResults.length > 0 || scError) && (

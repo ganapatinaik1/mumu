@@ -4,12 +4,15 @@ import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
 import { pool } from '../db.js';
-import { AuthRequest, requireAdmin, requireAuth } from '../middleware/auth.js';
+import { AuthRequest, optionalAuth, requireAdmin, requireAuth } from '../middleware/auth.js';
 
 const execFileAsync = promisify(execFile);
 const router = Router();
 
 const RQBIT_URL = (process.env.RQBIT_URL || 'http://127.0.0.1:3030').replace(/\/$/, '');
+const PROWLARR_URL = (process.env.PROWLARR_URL || 'http://127.0.0.1:9696').replace(/\/$/, '');
+const PROWLARR_API_KEY = process.env.PROWLARR_API_KEY || '';
+const MAX_SONG_BYTES = 20 * 1024 * 1024; // 20 MB limit
 const STORAGE_DIR = process.env.STORAGE_DIR || path.resolve('./storage');
 const TORRENTS_DIR = path.join(STORAGE_DIR, 'torrents');
 const COMPRESSED_DIR = path.join(STORAGE_DIR, 'audio-files', 'compressed');
@@ -150,6 +153,101 @@ async function processAndImportAudioFile(
 
   return { song: rows[0], mode, source: path.basename(srcPath) };
 }
+
+// GET /api/torrents/search?q=... — search Prowlarr (Audio category, <= 20MB flagged)
+router.get('/search', optionalAuth, async (req: AuthRequest, res: Response) => {
+  const q = String(req.query.q || '').trim();
+  if (q.length < 2) {
+    res.json({ results: [] });
+    return;
+  }
+
+  if (!PROWLARR_API_KEY) {
+    res.status(503).json({ error: 'PROWLARR_API_KEY is not configured on the server' });
+    return;
+  }
+
+  try {
+    const searchUrl = `${PROWLARR_URL}/api/v1/search?query=${encodeURIComponent(q)}&type=search&categories=3000`;
+    const resp = await fetch(searchUrl, {
+      headers: { 'X-Api-Key': PROWLARR_API_KEY },
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!resp.ok) {
+      res.status(502).json({ error: `Prowlarr returned ${resp.status}` });
+      return;
+    }
+
+    const data = (await resp.json()) as any[];
+    const results = (Array.isArray(data) ? data : [])
+      .map((item) => {
+        const sizeBytes = Number(item.size || 0);
+        const magnet = item.magnetUrl || (String(item.downloadUrl || '').startsWith('magnet:') ? item.downloadUrl : null);
+        return {
+          id: String(item.guid || item.infoHash || item.title),
+          title: String(item.title || 'Untitled'),
+          indexer: String(item.indexer || 'Prowlarr'),
+          sizeBytes,
+          sizeMb: Number((sizeBytes / (1024 * 1024)).toFixed(2)),
+          seeders: Number(item.seeders || 0),
+          leechers: Number(item.leechers || 0),
+          magnet,
+          downloadUrl: item.downloadUrl || null,
+          tooLarge: sizeBytes > MAX_SONG_BYTES,
+        };
+      })
+      .filter((r) => Boolean(r.magnet || r.downloadUrl))
+      .sort((a, b) => Number(a.tooLarge) - Number(b.tooLarge) || b.seeders - a.seeders)
+      .slice(0, 15);
+
+    res.json({ results, maxBytes: MAX_SONG_BYTES });
+  } catch (err: any) {
+    console.error('Prowlarr search error:', err?.message || err);
+    res.status(502).json({ error: err?.message || 'Prowlarr search failed' });
+  }
+});
+
+// POST /api/torrents/download — send magnet/URL to rqbit (enforces 20MB limit)
+router.post('/download', optionalAuth, async (req: AuthRequest, res: Response) => {
+  const { magnet, downloadUrl, sizeBytes, title } = req.body || {};
+  const numericSize = Number(sizeBytes || 0);
+
+  if (numericSize > MAX_SONG_BYTES) {
+    res.status(400).json({
+      error: `Skipped: "${title || 'track'}" is ${(numericSize / (1024 * 1024)).toFixed(1)} MB (over 20 MB limit).`,
+    });
+    return;
+  }
+
+  const target = String(magnet || downloadUrl || '').trim();
+  if (!target) {
+    res.status(400).json({ error: 'No magnet link or download URL provided' });
+    return;
+  }
+
+  try {
+    const resp = await fetch(`${RQBIT_URL}/torrents?overwrite=true`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: target,
+    });
+    const text = await resp.text();
+    let parsed: unknown = text;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      // keep raw text
+    }
+    if (!resp.ok) {
+      res.status(resp.status).json({ error: 'rqbit failed to add torrent', details: parsed });
+      return;
+    }
+    res.status(201).json({ ok: true, torrent: parsed });
+  } catch (err: any) {
+    res.status(503).json({ error: err?.message || 'rqbit daemon is unreachable' });
+  }
+});
 
 // GET /api/torrents/status — check rqbit health & list torrents
 router.get('/status', requireAuth, requireAdmin, async (_req: AuthRequest, res: Response) => {
