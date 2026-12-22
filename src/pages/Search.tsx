@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Download, Check, Ban } from 'lucide-react';
+import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Download, Check } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
 import { SONGS_QUERY_KEY } from '../hooks/useSongs';
@@ -141,9 +141,7 @@ const SoundCloudRow: React.FC<{
       <CoverThumb url={item.thumbnail} fallback={<Music className="h-5 w-5 text-zinc-400" />} />
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold truncate text-white">{item.title}</p>
-        <p className="text-xs text-zinc-400 truncate">
-          {item.artist} · SoundCloud
-        </p>
+        <p className="text-xs text-zinc-400 truncate">{item.artist}</p>
       </div>
       <span className="text-xs text-zinc-500 flex-shrink-0">{formatDuration(item.duration)}</span>
       {isDownloading ? (
@@ -169,11 +167,9 @@ export const Search: React.FC = () => {
   const [scResults, setScResults] = useState<SoundCloudResult[]>([]);
   const [scLoading, setScLoading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [scError, setScError] = useState<string | null>(null);
 
   const [torrentResults, setTorrentResults] = useState<TorrentSearchResult[]>([]);
   const [torrentLoading, setTorrentLoading] = useState(false);
-  const [torrentError, setTorrentError] = useState<string | null>(null);
   const [downloadingTorrentId, setDownloadingTorrentId] = useState<string | null>(null);
   const [queuedTorrentIds, setQueuedTorrentIds] = useState<Set<string>>(new Set());
 
@@ -181,25 +177,21 @@ export const Search: React.FC = () => {
     const trimmed = scQuery.trim();
     if (trimmed.length < 3) {
       setScResults([]);
-      setScError(null);
       setScLoading(false);
       setTorrentResults([]);
-      setTorrentError(null);
       setTorrentLoading(false);
       return;
     }
     const controller = new AbortController();
     setScLoading(true);
-    setScError(null);
     setTorrentLoading(true);
-    setTorrentError(null);
 
     searchSoundCloud(trimmed, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) setScResults(res);
       })
-      .catch((err) => {
-        if (!controller.signal.aborted) setScError(err?.message || 'SoundCloud search failed');
+      .catch(() => {
+        // silently ignore
       })
       .finally(() => {
         if (!controller.signal.aborted) setScLoading(false);
@@ -207,10 +199,12 @@ export const Search: React.FC = () => {
 
     searchTorrents(trimmed, controller.signal)
       .then((res) => {
-        if (!controller.signal.aborted) setTorrentResults(res);
+        if (!controller.signal.aborted) {
+          setTorrentResults(res.filter((r) => !r.tooLarge));
+        }
       })
-      .catch((err) => {
-        if (!controller.signal.aborted) setTorrentError(err?.message || 'Torrent search failed');
+      .catch(() => {
+        // silently ignore
       })
       .finally(() => {
         if (!controller.signal.aborted) setTorrentLoading(false);
@@ -222,13 +216,8 @@ export const Search: React.FC = () => {
   }, [scQuery]);
 
   const handleDownloadTorrent = async (item: TorrentSearchResult) => {
-    if (item.tooLarge) {
-      setTorrentError(`Skipped "${item.title}" (${item.sizeMb} MB > 20 MB limit)`);
-      return;
-    }
-    if (downloadingTorrentId) return;
+    if (item.tooLarge || downloadingTorrentId) return;
     setDownloadingTorrentId(item.id);
-    setTorrentError(null);
     try {
       const res = await downloadTorrent(item);
       if (typeof res.torrentId === 'number') {
@@ -243,15 +232,12 @@ export const Search: React.FC = () => {
             break;
           }
           if (job.status === 'error') {
-            setTorrentError(job.error || 'Torrent download failed');
             break;
           }
         }
-      } else {
-        setTorrentError('Torrent queued in rqbit (waiting for peers)');
       }
-    } catch (err: any) {
-      setTorrentError(err?.message || 'Failed to send to rqbit');
+    } catch {
+      // silently ignore
     } finally {
       setDownloadingTorrentId(null);
     }
@@ -260,13 +246,12 @@ export const Search: React.FC = () => {
   const handleSelectSoundCloud = async (item: SoundCloudResult) => {
     if (downloadingId) return;
     setDownloadingId(item.id);
-    setScError(null);
     try {
       const song = await downloadSoundCloudTrack(item);
       queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
       playSong(song, [song]);
-    } catch (err: any) {
-      setScError(err?.message || 'Failed to download track');
+    } catch {
+      // silently ignore
     } finally {
       setDownloadingId(null);
     }
@@ -361,7 +346,7 @@ export const Search: React.FC = () => {
         )}
 
         {/* Results */}
-        {((data && totalResults > 0) || scResults.length > 0 || scLoading || scError || torrentResults.length > 0 || torrentLoading || torrentError) && (
+        {((data && totalResults > 0) || scResults.length > 0 || scLoading || torrentResults.length > 0 || torrentLoading) && (
           <div className="py-2">
             {show('songs') && data && data.songs.length > 0 && (
               <section>
@@ -369,39 +354,33 @@ export const Search: React.FC = () => {
                 {data.songs.map((s) => <SongRow key={s.id} song={s} queue={data.songs} />)}
               </section>
             )}
-            {show('songs') && (torrentLoading || torrentResults.length > 0 || torrentError) && (
+            {show('songs') && (torrentResults.length > 0 || scResults.length > 0) && (
               <section className="mt-2">
-                <SectionHeader label="Torrents (Prowlarr → rqbit, ≤20 MB)" />
-                {torrentError && (
-                  <p className="px-4 py-1 text-xs text-red-400">{torrentError}</p>
-                )}
-                {torrentLoading && (
-                  <div className="flex items-center gap-2 px-4 py-3 text-xs text-zinc-400">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Searching Prowlarr…
-                  </div>
-                )}
+                <SectionHeader label="More Results" />
+                {scResults.map((item) => (
+                  <SoundCloudRow
+                    key={item.id}
+                    item={item}
+                    downloadingId={downloadingId}
+                    onSelect={handleSelectSoundCloud}
+                  />
+                ))}
                 {torrentResults.map((item) => {
                   const isDownloading = downloadingTorrentId === item.id;
                   const queued = queuedTorrentIds.has(item.id);
                   return (
                     <button
                       key={item.id}
-                      disabled={item.tooLarge || Boolean(downloadingTorrentId)}
+                      disabled={Boolean(downloadingTorrentId)}
                       onClick={() => handleDownloadTorrent(item)}
                       className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left disabled:opacity-50"
                     >
                       <CoverThumb url={null} fallback={<Music className="h-5 w-5 text-zinc-400" />} />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold truncate text-white">{item.title}</p>
-                        <p className="text-xs text-zinc-400 truncate">
-                          {item.indexer} · {item.sizeMb} MB · {item.seeders} seeders
-                          {item.tooLarge ? ' · Over 20 MB' : ''}
-                        </p>
+                        <p className="text-xs text-zinc-400 truncate">{item.sizeMb} MB</p>
                       </div>
-                      {item.tooLarge ? (
-                        <Ban className="h-4 w-4 text-zinc-500 flex-shrink-0" />
-                      ) : isDownloading ? (
+                      {isDownloading ? (
                         <Loader2 className="h-4 w-4 text-zinc-200 animate-spin flex-shrink-0" />
                       ) : queued ? (
                         <Check className="h-4 w-4 text-emerald-400 flex-shrink-0" />
@@ -411,28 +390,6 @@ export const Search: React.FC = () => {
                     </button>
                   );
                 })}
-              </section>
-            )}
-            {show('songs') && (scLoading || scResults.length > 0 || scError) && (
-              <section className="mt-2">
-                <SectionHeader label="SoundCloud (Download & Play)" />
-                {scError && (
-                  <p className="px-4 py-1 text-xs text-red-400">{scError}</p>
-                )}
-                {scLoading && (
-                  <div className="flex items-center gap-2 px-4 py-3 text-xs text-zinc-400">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Searching SoundCloud…
-                  </div>
-                )}
-                {scResults.map((item) => (
-                  <SoundCloudRow
-                    key={item.id}
-                    item={item}
-                    downloadingId={downloadingId}
-                    onSelect={handleSelectSoundCloud}
-                  />
-                ))}
               </section>
             )}
             {show('artists') && data && data.artists.length > 0 && (

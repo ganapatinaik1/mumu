@@ -207,8 +207,8 @@ router.get('/search', optionalAuth, async (req: AuthRequest, res: Response) => {
           tooLarge: sizeBytes > MAX_SONG_BYTES,
         };
       })
-      .filter((r) => Boolean(r.magnet || r.downloadUrl))
-      .sort((a, b) => Number(a.tooLarge) - Number(b.tooLarge) || b.seeders - a.seeders)
+      .filter((r) => Boolean(r.magnet || r.downloadUrl) && !r.tooLarge && r.sizeBytes > 0)
+      .sort((a, b) => b.seeders - a.seeders)
       .slice(0, 15);
 
     if (prowlarrCache.size >= 100) {
