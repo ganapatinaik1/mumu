@@ -231,13 +231,13 @@ export const Search: React.FC = () => {
     setTorrentError(null);
     try {
       const res = await downloadTorrent(item);
-      setQueuedTorrentIds((prev) => new Set(prev).add(item.id));
       if (typeof res.torrentId === 'number') {
         for (let i = 0; i < 60; i++) {
           await new Promise((r) => setTimeout(r, 2000));
           const job = await getTorrentJob(res.torrentId);
           if (job.status === 'done' && job.song) {
             const song = normalizeSong(job.song);
+            setQueuedTorrentIds((prev) => new Set(prev).add(item.id));
             queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
             playSong(song, [song]);
             break;
@@ -247,6 +247,8 @@ export const Search: React.FC = () => {
             break;
           }
         }
+      } else {
+        setTorrentError('Torrent queued in rqbit (waiting for peers)');
       }
     } catch (err: any) {
       setTorrentError(err?.message || 'Failed to send to rqbit');

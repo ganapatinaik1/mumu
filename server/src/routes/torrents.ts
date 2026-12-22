@@ -154,11 +154,21 @@ async function processAndImportAudioFile(
   return { song: rows[0], mode, source: path.basename(srcPath) };
 }
 
+const prowlarrCache = new Map<string, { results: any[]; expiresAt: number }>();
+const PROWLARR_CACHE_TTL_MS = 10 * 60 * 1000;
+
 // GET /api/torrents/search?q=... — search Prowlarr (Audio category, <= 20MB flagged)
 router.get('/search', optionalAuth, async (req: AuthRequest, res: Response) => {
   const q = String(req.query.q || '').trim();
   if (q.length < 2) {
     res.json({ results: [] });
+    return;
+  }
+
+  const cacheKey = q.toLowerCase();
+  const cached = prowlarrCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.json({ results: cached.results, maxBytes: MAX_SONG_BYTES, cached: true });
     return;
   }
 
@@ -200,6 +210,12 @@ router.get('/search', optionalAuth, async (req: AuthRequest, res: Response) => {
       .filter((r) => Boolean(r.magnet || r.downloadUrl))
       .sort((a, b) => Number(a.tooLarge) - Number(b.tooLarge) || b.seeders - a.seeders)
       .slice(0, 15);
+
+    if (prowlarrCache.size >= 100) {
+      const oldest = prowlarrCache.keys().next().value;
+      if (oldest) prowlarrCache.delete(oldest);
+    }
+    prowlarrCache.set(cacheKey, { results, expiresAt: Date.now() + PROWLARR_CACHE_TTL_MS });
 
     res.json({ results, maxBytes: MAX_SONG_BYTES });
   } catch (err: any) {
