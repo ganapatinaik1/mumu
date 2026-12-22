@@ -13,7 +13,6 @@ import { formatTime, resolveCover } from '../../utils/formatTime';
 import { QueueDrawer } from './QueueDrawer';
 import { LyricsSheet } from './LyricsSheet';
 import { FavoriteButton } from '../common/FavoriteButton';
-import { AddToLibraryButton } from '../common/AddToLibraryButton';
 import { OverflowMenu } from './OverflowMenu';
 
 // ─── Progress Bar ───────────────────────────────────────────────────────────
@@ -219,8 +218,7 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
                     <h1 className="text-xl font-bold text-white truncate">{currentSong.title}</h1>
                     <p className="text-sm text-white/55 truncate">{artistName}</p>
                   </div>
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <AddToLibraryButton song={currentSong} size="md" className="text-white" />
+                  <div className="flex items-center gap-1 flex-shrink-0">
                     <FavoriteButton songId={currentSong.id} size="md" />
                     <OverflowMenu song={currentSong} />
                   </div>

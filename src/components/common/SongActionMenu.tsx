@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ListPlus, Music2, SkipForward } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
@@ -61,16 +62,19 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
     <div className="relative inline-block">
       <div onClick={(e) => { e.stopPropagation(); setIsOpen(true); }}>{children}</div>
 
-      {toastMessage && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] bg-zinc-700 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl animate-bounce">
-          {toastMessage}
-        </div>
-      )}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            {toastMessage && (
+              <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] bg-zinc-700 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl animate-bounce">
+                {toastMessage}
+              </div>
+            )}
 
-      <AnimatePresence>
-        {isOpen && (
-          <div className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4" onClick={(e) => { e.stopPropagation(); setIsOpen(false); }}>
-            <div className="flex-1 max-w-full sm:max-w-sm" onClick={(e) => e.stopPropagation()}>
+            <AnimatePresence>
+              {isOpen && (
+                <div className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4" onClick={(e) => { e.stopPropagation(); setIsOpen(false); }}>
+                  <div className="w-full sm:max-w-sm" onClick={(e) => e.stopPropagation()}>
               <motion.div
                 initial={{ y: '100%', opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
@@ -172,8 +176,11 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
               </motion.div>
             </div>
           </div>
+              )}
+            </AnimatePresence>
+          </>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 });
