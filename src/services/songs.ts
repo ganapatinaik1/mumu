@@ -1,56 +1,36 @@
-import { supabase } from './supabase';
+import { apiFetch } from './api';
+import { normalizeSong } from './normalize';
 import type { Song } from '../types/music';
 
-const SONGS_QUERY = `
-  *,
-  artist:artists(*),
-  album:albums(*, artist:artists(*))
-` as const;
-
-/**
- * Fetch all songs, newest first.
- */
 export const fetchSongs = async (): Promise<Song[]> => {
-  const { data, error } = await supabase
-    .from('songs')
-    .select(SONGS_QUERY)
-    .order('created_at', { ascending: false });
-
-  if (error) throw new Error(error.message);
-  return (data as Song[]) ?? [];
+  const { songs } = await apiFetch<{ songs: any[] }>('/api/songs');
+  return (songs ?? []).map(normalizeSong);
 };
 
-/**
- * Fetch a single song by ID.
- */
 export const fetchSongById = async (id: string): Promise<Song> => {
-  const { data, error } = await supabase
-    .from('songs')
-    .select(SONGS_QUERY)
-    .eq('id', id)
-    .single();
-
-  if (error) throw new Error(error.message);
-  return data as Song;
+  const { song } = await apiFetch<{ song: any }>(`/api/songs/${encodeURIComponent(id)}`);
+  return normalizeSong(song);
 };
 
-/**
- * Fetch songs filtered by genre.
- */
 export const fetchSongsByGenre = async (genre: string): Promise<Song[]> => {
-  const { data, error } = await supabase
-    .from('songs')
-    .select(SONGS_QUERY)
-    .eq('genre', genre)
-    .order('created_at', { ascending: false });
-
-  if (error) throw new Error(error.message);
-  return (data as Song[]) ?? [];
+  const { songs } = await apiFetch<{ songs: any[] }>(
+    `/api/songs?genre=${encodeURIComponent(genre)}`
+  );
+  return (songs ?? []).map(normalizeSong);
 };
 
-/**
- * Increment the play_count for a song (fire-and-forget).
- */
+export const fetchRecentlyPlayed = async (): Promise<Song[]> => {
+  const { history } = await apiFetch<{ history: any[] }>('/api/catalog/history/me');
+  return (history ?? []).map(normalizeSong);
+};
+
 export const incrementPlayCount = async (id: string): Promise<void> => {
-  await supabase.rpc('increment_play_count', { song_id: id });
+  try {
+    await apiFetch(`/api/songs/${encodeURIComponent(id)}/play`, {
+      method: 'POST',
+      body: JSON.stringify({ listened_seconds: 0, completed: false }),
+    });
+  } catch {
+    // fire-and-forget
+  }
 };

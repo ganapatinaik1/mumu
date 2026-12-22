@@ -43,16 +43,16 @@ const SongRow: React.FC<{ song: Song; queue: Song[] }> = ({ song, queue }) => {
       className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
       onClick={() => isCurrent ? togglePlay() : playSong(song, queue)}
     >
-      <CoverThumb url={cover} fallback={<Music className="h-5 w-5 text-purple-400/60" />} />
+      <CoverThumb url={cover} fallback={<Music className="h-5 w-5 text-zinc-300/60" />} />
       <div className="flex-1 min-w-0">
-        <p className={`text-sm font-semibold truncate ${isCurrent ? 'text-purple-400' : 'text-white'}`}>{song.title}</p>
+        <p className={`text-sm font-semibold truncate ${isCurrent ? 'text-zinc-300' : 'text-white'}`}>{song.title}</p>
         <p className="text-xs text-zinc-400 truncate">{song.artist?.name ?? 'Unknown Artist'}</p>
       </div>
       <div onClick={(e) => e.stopPropagation()}>
         <FavoriteButton songId={song.id} size="sm" />
       </div>
       <span className="text-xs text-zinc-500 flex-shrink-0">{formatDuration(song.duration)}</span>
-      {isCurrent && isPlaying && <div className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse flex-shrink-0" />}
+      {isCurrent && isPlaying && <div className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-pulse flex-shrink-0" />}
     </button>
   );
 };
@@ -64,7 +64,7 @@ const ArtistRow: React.FC<{ artist: Artist }> = ({ artist }) => {
       className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
       onClick={() => nav(`/artist/${artist.id}`)}
     >
-      <CoverThumb url={artist.image_url ?? null} fallback={<Mic className="h-5 w-5 text-purple-400/60" />} />
+      <CoverThumb url={artist.image_url ?? null} fallback={<Mic className="h-5 w-5 text-zinc-300/60" />} />
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-white truncate">{artist.name}</p>
         <p className="text-xs text-zinc-500">Artist</p>
@@ -80,7 +80,7 @@ const AlbumRow: React.FC<{ album: Album }> = ({ album }) => {
       className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
       onClick={() => nav(`/album/${album.id}`)}
     >
-      <CoverThumb url={album.cover_image_url ?? null} fallback={<Disc className="h-5 w-5 text-purple-400/60" />} />
+      <CoverThumb url={album.cover_image_url ?? null} fallback={<Disc className="h-5 w-5 text-zinc-300/60" />} />
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-white truncate">{album.title}</p>
         <p className="text-xs text-zinc-500 truncate">{album.artist?.name ?? 'Album'} · {album.release_year ?? ''}</p>
@@ -99,7 +99,7 @@ const UserRow: React.FC<{ profile: Profile }> = ({ profile }) => {
       <div className="w-12 h-12 rounded-full overflow-hidden bg-neutral-800 flex-shrink-0 flex items-center justify-center border border-white/5">
         {profile.avatar_url
           ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
-          : <User className="h-5 w-5 text-purple-400/60" />
+          : <User className="h-5 w-5 text-zinc-300/60" />
         }
       </div>
       <div className="flex-1 min-w-0">
@@ -142,7 +142,7 @@ export const Search: React.FC = () => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Songs, artists, albums, people…"
-              className="w-full pl-10 pr-10 py-3 bg-neutral-900 border border-white/5 rounded-2xl text-white placeholder-zinc-500 text-sm focus:outline-none focus:border-purple-500/50 transition-colors"
+              className="w-full pl-10 pr-10 py-3 bg-neutral-900 border border-white/5 rounded-2xl text-white placeholder-zinc-500 text-sm focus:outline-none focus:border-zinc-500/50 transition-colors"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
@@ -166,7 +166,7 @@ export const Search: React.FC = () => {
               onClick={() => setCategory(c.id)}
               className={`flex-shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
                 category === c.id
-                  ? 'bg-purple-600 text-white'
+                  ? 'bg-zinc-700 text-white'
                   : 'bg-neutral-900 text-zinc-400 border border-white/5'
               }`}
             >
@@ -191,7 +191,7 @@ export const Search: React.FC = () => {
         {/* Loading */}
         {query && isLoading && (
           <div className="flex items-center justify-center pt-16">
-            <Loader2 className="h-6 w-6 text-purple-400 animate-spin" />
+            <Loader2 className="h-6 w-6 text-zinc-300 animate-spin" />
           </div>
         )}
 

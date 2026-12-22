@@ -1,223 +1,331 @@
-import React from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Play, Music2, Users } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { Bell, Music2, Users, MoreVertical, Play, Pause } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../hooks/useAuth';
-import { useSongs } from '../hooks/useSongs';
+import { useSongs, useRecentlyPlayed } from '../hooks/useSongs';
+import { useMyPlaylists } from '../hooks/usePlaylists';
 import { useFriendships } from '../hooks/useFriends';
 import { usePlayer } from '../hooks/usePlayer';
 import { useSync } from '../contexts/SyncContext';
 import { resolveCover, getTimeGreeting } from '../utils/formatTime';
-import { FavoriteButton } from '../components/common/FavoriteButton';
-import type { Song } from '../types/music';
+import { extractCardPalette, getFallbackPalette, type CardPalette } from '../utils/cardColor';
+import { SongActionMenu } from '../components/common/SongActionMenu';
+import type { Song, Playlist } from '../types/music';
 
-// ─── Horizontal Song Card ───────────────────────────────────────────────────
-const SongCard: React.FC<{ song: Song; queue: Song[]; size?: 'sm' | 'md' | 'lg' }> = ({
-  song, queue, size = 'md',
-}) => {
-  const { playSong, currentSong, isPlaying, togglePlay } = usePlayer();
-  const isCurrent = currentSong?.id === song.id;
-  const cover = resolveCover(song);
-  const dim = size === 'sm' ? 'w-28' : size === 'lg' ? 'w-48' : 'w-36';
+type HomeTab = 'all' | 'recent';
 
-  const handleClick = () => isCurrent ? togglePlay() : playSong(song, queue);
+const PAGE_SIZE = 25;
+const SMOOTH_SPRING = { type: 'spring' as const, stiffness: 380, damping: 32, mass: 0.8 };
 
-  return (
-    <motion.div
-      whileTap={{ scale: 0.96 }}
-      onClick={handleClick}
-      className={`${dim} flex-shrink-0 cursor-pointer group`}
-    >
-      <div className="relative aspect-square rounded-xl overflow-hidden bg-neutral-800 mb-2 shadow-md">
-        {cover
-          ? <img src={cover} alt={song.title} className="w-full h-full object-cover" loading="lazy" />
-          : <div className="w-full h-full flex items-center justify-center"><Music2 className="h-8 w-8 text-purple-400/40" /></div>
-        }
+// ─── Reference-Style Color-Matched Song Banner Card (No Numbers) ─────────────
+interface ColoredSongCardProps {
+  song: Song;
+  queue: Song[];
+  isCurrent: boolean;
+  isPlaying: boolean;
+  playlists: Playlist[];
+  onPlay: (song: Song, queue: Song[]) => void;
+  onTogglePlay: () => void;
+  onPlayNext: (song: Song) => void;
+  onAddToQueue: (song: Song) => void;
+}
 
-        {/* Overlay */}
-        <div className={`absolute inset-0 bg-black/30 flex items-center justify-center transition-opacity ${
-          isCurrent ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-          <div className="w-10 h-10 rounded-full bg-purple-600 flex items-center justify-center shadow-lg">
-            {isCurrent && isPlaying
-              ? <div className="flex gap-[3px] items-end h-4 px-1">
-                  {[1,2,3].map(i => (
-                    <div key={i} className="w-[3px] bg-white rounded-full animate-pulse"
-                      style={{ height: `${[55,100,70][i-1]}%`, animationDelay: `${i*0.12}s` }} />
-                  ))}
-                </div>
-              : <Play className="h-4 w-4 text-white fill-white translate-x-0.5" />
-            }
-          </div>
+const ColoredSongCard: React.FC<ColoredSongCardProps> = React.memo(
+  ({
+    song,
+    queue,
+    isCurrent,
+    isPlaying,
+    playlists,
+    onPlay,
+    onTogglePlay,
+    onPlayNext,
+    onAddToQueue,
+  }) => {
+    const cover = resolveCover(song);
+    const [palette, setPalette] = useState<CardPalette>(() => getFallbackPalette(song.id));
+
+    useEffect(() => {
+      let active = true;
+      if (!cover) return;
+      extractCardPalette(cover, song.id).then((res) => {
+        if (active) setPalette(res);
+      });
+      return () => {
+        active = false;
+      };
+    }, [cover, song.id]);
+
+    const handleClick = useCallback(
+      () => (isCurrent ? onTogglePlay() : onPlay(song, queue)),
+      [isCurrent, onTogglePlay, onPlay, song, queue]
+    );
+
+    const titleColor = palette.isLight ? 'text-zinc-950' : 'text-white';
+    const subColor = palette.isLight ? 'text-zinc-800/80' : 'text-white/75';
+    const iconColor = palette.isLight ? 'text-zinc-900/80 hover:text-black' : 'text-white/80 hover:text-white';
+
+    return (
+      <div
+        onClick={handleClick}
+        style={{
+          backgroundColor: palette.bg,
+          contentVisibility: 'auto',
+          containIntrinsicSize: '72px',
+        }}
+        className={`group relative w-full flex items-center gap-3.5 px-2.5 py-2 rounded-[18px] cursor-pointer select-none transition-transform duration-150 active:scale-[0.985] shadow-md shadow-black/30 ${
+          isCurrent ? 'ring-2 ring-white/80' : ''
+        }`}
+      >
+        {/* Left Artwork */}
+        <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-black/25 flex-shrink-0 shadow-sm">
+          {cover ? (
+            <img
+              src={cover}
+              alt={song.title}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center">
+              <Music2 className={`h-6 w-6 ${subColor}`} />
+            </div>
+          )}
+
+          {isCurrent && (
+            <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
+              {isPlaying ? (
+                <Pause className="h-5 w-5 text-white fill-white" />
+              ) : (
+                <Play className="h-5 w-5 text-white fill-white ml-0.5" />
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Favorite button (top-right corner) */}
-        <div className="absolute top-1.5 right-1.5 z-10" onClick={(e) => e.stopPropagation()}>
-          <FavoriteButton songId={song.id} size="sm" />
+        {/* Title & Artist */}
+        <div className="flex-1 min-w-0">
+          <p className={`text-[15px] font-bold truncate leading-snug ${titleColor}`}>
+            {song.title}
+          </p>
+          <p className={`text-xs font-medium truncate mt-0.5 ${subColor}`}>
+            {song.artist?.name ?? 'Unknown Artist'}
+          </p>
+        </div>
+
+        {/* Right Action Icon */}
+        <div onClick={(e) => e.stopPropagation()} className="flex-shrink-0 pr-1">
+          <SongActionMenu
+            song={song}
+            playlists={playlists}
+            onPlayNext={onPlayNext}
+            onAddToQueue={onAddToQueue}
+          >
+            <div className={`p-2 transition-colors ${iconColor}`}>
+              <MoreVertical className="h-5 w-5" />
+            </div>
+          </SongActionMenu>
         </div>
       </div>
-
-      <p className={`text-[12px] font-semibold truncate ${isCurrent ? 'text-purple-400' : 'text-white'}`}>{song.title}</p>
-      <p className="text-[11px] text-zinc-500 truncate mt-0.5">{song.artist?.name ?? 'Unknown'}</p>
-    </motion.div>
-  );
-};
-
-// ─── Section Header ─────────────────────────────────────────────────────────
-const Section: React.FC<{
-  title: string; subtitle?: string; songs: Song[]; size?: 'sm' | 'md' | 'lg';
-}> = ({ title, subtitle, songs, size }) => {
-  if (!songs.length) return null;
-  return (
-    <section className="mb-7">
-      <div className="flex items-end justify-between px-4 mb-3">
-        <div>
-          <h2 className="text-[17px] font-bold text-white">{title}</h2>
-          {subtitle && <p className="text-xs text-zinc-500 mt-0.5">{subtitle}</p>}
-        </div>
-        <button className="text-xs text-purple-400 font-semibold">See all</button>
-      </div>
-      <div className="flex gap-3 overflow-x-auto scrollbar-none px-4 pb-1">
-        {songs.map((s) => <SongCard key={s.id} song={s} queue={songs} size={size} />)}
-      </div>
-    </section>
-  );
-};
-
-// ─── Skeleton ───────────────────────────────────────────────────────────────
-const SectionSkeleton: React.FC = () => (
-  <section className="mb-7">
-    <div className="px-4 mb-3">
-      <div className="h-4 w-32 bg-neutral-800 rounded animate-pulse mb-1" />
-      <div className="h-3 w-20 bg-neutral-800 rounded animate-pulse" />
-    </div>
-    <div className="flex gap-3 px-4">
-      {[1,2,3,4].map(i => (
-        <div key={i} className="w-36 flex-shrink-0 animate-pulse">
-          <div className="aspect-square rounded-xl bg-neutral-800 mb-2" />
-          <div className="h-3 bg-neutral-800 rounded w-3/4 mb-1" />
-          <div className="h-2.5 bg-neutral-800 rounded w-1/2" />
-        </div>
-      ))}
-    </div>
-  </section>
+    );
+  }
 );
-
-// ─── Quick Play Row ──────────────────────────────────────────────────────────
-const QuickPlays: React.FC<{ songs: Song[] }> = ({ songs }) => {
-  const { playSong, currentSong, togglePlay } = usePlayer();
-  const recent = songs.slice(0, 6);
-  if (!recent.length) return null;
-
-  return (
-    <section className="mb-7 px-4">
-      <div className="grid grid-cols-2 gap-2">
-        {recent.map((s) => {
-          const isCurrent = currentSong?.id === s.id;
-          const cover = resolveCover(s);
-          return (
-            <motion.button
-              key={s.id}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => isCurrent ? togglePlay() : playSong(s, recent)}
-              className="flex items-center gap-2.5 bg-neutral-800/70 rounded-xl overflow-hidden active:bg-neutral-700/70 transition-colors text-left"
-            >
-              <div className="w-12 h-12 flex-shrink-0 overflow-hidden bg-neutral-700">
-                {cover
-                  ? <img src={cover} alt="" className="w-full h-full object-cover" />
-                  : <div className="w-full h-full flex items-center justify-center"><Music2 className="h-5 w-5 text-purple-400/40" /></div>
-                }
-              </div>
-              <p className={`text-[12px] font-bold truncate pr-2 ${isCurrent ? 'text-purple-400' : 'text-white'}`}>{s.title}</p>
-            </motion.button>
-          );
-        })}
-      </div>
-    </section>
-  );
-};
+ColoredSongCard.displayName = 'ColoredSongCard';
 
 // ─── Home Page ───────────────────────────────────────────────────────────────
 export const Home: React.FC = () => {
   const { user, profile } = useAuth();
   const nav = useNavigate();
-  const { data: songs = [], isLoading } = useSongs();
+  const { data: songs = [], isLoading: songsLoading } = useSongs();
+  const { data: recentSongs = [], isLoading: recentLoading } = useRecentlyPlayed(Boolean(user));
+  const { data: myPlaylists = [] } = useMyPlaylists(user?.id);
   const { pendingRequests } = useSync();
   const { data: allFriendships = [] } = useFriendships(user?.id ?? '');
+  const { playSong, currentSong, isPlaying, togglePlay, playNext, addToQueue } = usePlayer();
+
+  const [tab, setTab] = useState<HomeTab>('all');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
 
   const greeting = getTimeGreeting();
   const displayName = (profile?.display_name || profile?.username || 'there').toUpperCase();
-  
-  const unreadFriendRequests = allFriendships.filter(f => f.status === 'pending' && f.addressee_id === user?.id).length;
+
+  const unreadFriendRequests = allFriendships.filter(
+    (f) => f.status === 'pending' && f.addressee_id === user?.id
+  ).length;
   const unread = pendingRequests.length + unreadFriendRequests;
 
-  // derive "sections" from the single song list — in a real app you'd have separate queries
-  const recentlyPlayed = songs.slice(0, 10);
-  const madeForYou     = [...songs].reverse().slice(0, 10);
-  const trending       = songs.slice(2, 12);
+  const activeList = useMemo(
+    () => (tab === 'all' ? songs : recentSongs),
+    [tab, songs, recentSongs]
+  );
+
+  // Reset visible slice when switching tabs
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [tab]);
+
+  // Infinite scroll observer
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, activeList.length));
+        }
+      },
+      { rootMargin: '300px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeList.length]);
+
+  const visibleSongs = useMemo(
+    () => activeList.slice(0, visibleCount),
+    [activeList, visibleCount]
+  );
+
+  const isLoading = tab === 'all' ? songsLoading : recentLoading;
 
   return (
-    <div className="min-h-screen bg-black/90 pb-36">
-      {/* Sticky Header */}
-      <div className="sticky top-0 z-20 bg-black/95 backdrop-blur-xl pt-safe">
-        <div className="px-4 pt-5 pb-4 flex items-start justify-between">
-          <div>
-            <p className="text-[11px] text-zinc-500 font-semibold uppercase tracking-widest mb-0.5">{greeting}</p>
-            <h1 className="text-2xl font-extrabold font-outfit text-white leading-tight">{displayName}</h1>
+    <div className="min-h-screen bg-black pb-36">
+      {/* Lightweight Sticky Header (no heavy backdrop-blur for 60fps Android scroll) */}
+      <div className="sticky top-0 z-20 bg-black/95 pt-safe border-b border-white/5">
+        <div className="px-4 pt-4 pb-2.5 flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[10px] text-zinc-500 font-semibold uppercase tracking-widest">
+              {greeting}
+            </p>
+            <h1 className="text-xl font-extrabold font-outfit text-white leading-tight truncate">
+              {displayName}
+            </h1>
           </div>
 
-          {/* Header Controls */}
-          <div className="flex items-center gap-2 mt-1">
-            {/* Sync Button */}
-            <motion.button
-              whileTap={{ scale: 0.88 }}
+          <div className="flex items-center gap-2">
+            <button
               onClick={() => nav('/sync')}
-              className={`px-3 py-1.5 rounded-full border text-[11px] font-bold text-white flex items-center gap-1.5 cursor-pointer ${pendingRequests.length > 0 ? 'bg-purple-600/40 border-purple-500/60' : 'bg-neutral-800/60 border-white/8'}`}
+              className={`px-3 py-1.5 rounded-full border text-[11px] font-bold text-white flex items-center gap-1.5 active:scale-95 transition-transform cursor-pointer ${
+                pendingRequests.length > 0
+                  ? 'bg-zinc-700/60 border-zinc-500/60'
+                  : 'bg-zinc-900 border-white/10'
+              }`}
             >
-              <Users className="h-3.5 w-3.5 text-purple-400" />
-              Sync{pendingRequests.length > 0 && <span className="bg-purple-400 text-black text-[9px] font-black rounded-full w-4 h-4 flex items-center justify-center">{pendingRequests.length}</span>}
-            </motion.button>
+              <Users className="h-3.5 w-3.5 text-zinc-300" />
+              Sync
+              {pendingRequests.length > 0 && (
+                <span className="bg-zinc-300 text-black text-[9px] font-black rounded-full w-4 h-4 flex items-center justify-center">
+                  {pendingRequests.length}
+                </span>
+              )}
+            </button>
 
-            {/* Notification Bell */}
-            <div className="relative">
-              <motion.button
-                whileTap={{ scale: 0.88 }}
-                onClick={() => nav('/notifications')}
-                className="relative p-2 rounded-full bg-neutral-800/60 border border-white/8 cursor-pointer"
-              >
-                <Bell className="h-5 w-5 text-zinc-300" />
-                {unread > 0 && (
-                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-purple-400 border border-black" />
-                )}
-              </motion.button>
-            </div>
+            <button
+              onClick={() => nav('/notifications')}
+              className="relative p-2 rounded-full bg-zinc-900 border border-white/10 active:scale-95 transition-transform cursor-pointer"
+            >
+              <Bell className="h-4 w-4 text-zinc-300" />
+              {unread > 0 && (
+                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-zinc-300 border border-black" />
+              )}
+            </button>
           </div>
+        </div>
+
+        {/* Small Top Nav Bar: All Songs | Recently Played */}
+        <div className="flex items-center gap-1.5 px-4 pb-2.5">
+          {[
+            { id: 'all' as const, label: 'All Songs', count: songs.length },
+            { id: 'recent' as const, label: 'Recently Played', count: recentSongs.length },
+          ].map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                className={`relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  active ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
+                }`}
+              >
+                {active && (
+                  <motion.div
+                    layoutId="homeNavTab"
+                    transition={SMOOTH_SPRING}
+                    className="absolute inset-0 bg-zinc-800 border border-white/10 rounded-full -z-10"
+                  />
+                )}
+                {item.label}
+                <span className="ml-1.5 text-[10px] text-zinc-400">{item.count}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Content */}
-      <div className="pt-2">
+      {/* Infinitely Scrollable Colored Song Cards */}
+      <div className="px-3 pt-3">
         {isLoading ? (
-          <>
-            <SectionSkeleton />
-            <SectionSkeleton />
-            <SectionSkeleton />
-          </>
-        ) : (
-          <>
-            {/* Quick play grid — show recently loaded songs */}
-            {recentlyPlayed.length > 0 && (
-              <div className="mb-7">
-                <div className="px-4 mb-3">
-                  <h2 className="text-[17px] font-bold text-white">Quick picks</h2>
+          <div className="space-y-2">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-[72px] rounded-[18px] bg-zinc-900/90 animate-pulse px-2.5 flex items-center gap-3.5"
+              >
+                <div className="w-14 h-14 rounded-xl bg-zinc-800 flex-shrink-0" />
+                <div className="flex-1">
+                  <div className="h-3.5 bg-zinc-800 rounded w-1/2 mb-2" />
+                  <div className="h-2.5 bg-zinc-800 rounded w-1/3" />
                 </div>
-                <QuickPlays songs={recentlyPlayed} />
               </div>
-            )}
+            ))}
+          </div>
+        ) : visibleSongs.length === 0 ? (
+          <div className="flex flex-col items-center justify-center pt-24 text-center px-6">
+            <Music2 className="h-10 w-10 text-zinc-600 mb-3" />
+            <p className="text-white font-bold text-sm">
+              {tab === 'recent' ? 'No recently played songs yet' : 'No songs available'}
+            </p>
+            <p className="text-xs text-zinc-500 mt-1">
+              {tab === 'recent'
+                ? 'Play any song from All Songs and it will show up here.'
+                : 'Upload tracks from the Admin panel to populate the catalog.'}
+            </p>
+          </div>
+        ) : (
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={tab}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="flex flex-col gap-2"
+            >
+              {visibleSongs.map((song) => (
+                <ColoredSongCard
+                  key={`${tab}-${song.id}`}
+                  song={song}
+                  queue={activeList}
+                  isCurrent={currentSong?.id === song.id}
+                  isPlaying={isPlaying}
+                  playlists={myPlaylists}
+                  onPlay={playSong}
+                  onTogglePlay={togglePlay}
+                  onPlayNext={playNext}
+                  onAddToQueue={addToQueue}
+                />
+              ))}
 
-            <Section title="Library" subtitle={`${songs.length} songs`} songs={songs} size="md" />
-            <Section title="Made For You" subtitle="Based on your taste" songs={madeForYou} size="md" />
-            <Section title="Trending" subtitle="Hot right now" songs={trending} size="lg" />
-          </>
+              {/* Infinite scroll sentinel */}
+              {visibleCount < activeList.length && (
+                <div ref={loadMoreRef} className="py-4 text-center text-xs text-zinc-500">
+                  Loading more...
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
         )}
       </div>
     </div>

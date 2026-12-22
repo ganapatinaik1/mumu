@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '../services/supabase';
 import {
   getMyPlaylists,
+  getPublicPlaylists,
   getPlaylistById,
   createPlaylist,
   addSongToPlaylist,
@@ -92,16 +92,7 @@ export const useDeletePlaylist = (userId: string | undefined) => {
 export const usePublicPlaylists = () => {
   return useQuery({
     queryKey: ['public_playlists'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('playlists')
-        .select('*')
-        .eq('is_public', true)
-        .order('created_at', { ascending: false });
-
-      if (error) throw new Error(error.message);
-      return data ?? [];
-    },
+    queryFn: () => getPublicPlaylists(),
   });
 };
 

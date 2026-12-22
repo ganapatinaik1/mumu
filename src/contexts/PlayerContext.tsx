@@ -11,13 +11,13 @@ import type { Song, PlayerContextType, RepeatMode } from '../types/music';
 import { useSettings } from './SettingsContext';
 import { useAccentTheme } from './AccentThemeContext';
 import {
-  isCached,
   getCachedBlobUrl,
   cacheSong,
   getCacheEntry,
 } from '../services/offlineCache';
 import { extractDominantColor } from '../hooks/useAccentColor';
 import { DEFAULT_HEX as DEFAULT_ACCENT_HEX } from '../contexts/AccentThemeContext';
+import { incrementPlayCount } from '../services/songs';
 
 export const PlayerContext = createContext<PlayerContextType | undefined>(undefined);
 
@@ -54,14 +54,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
       if (!offlineCacheEnabled) return streamingUrl;
 
-      // Check if this version of the song is cached
+      // Check if this version of the song is cached (single read, no double blob load)
       const entry = getCacheEntry(song.id);
       if (entry && entry.quality === audioQuality) {
-        const valid = await isCached(song.id);
-        if (valid) {
-          const blobUrl = await getCachedBlobUrl(song.id);
-          if (blobUrl) return blobUrl;
-        }
+        const blobUrl = await getCachedBlobUrl(song.id);
+        if (blobUrl) return blobUrl;
       }
 
       // Not cached — return streaming URL; cache will be saved during playback
@@ -101,6 +98,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   const lastPlayedSongIdRef = useRef<string | null>(null); // track last played song for change detection
   const pendingCacheRef = useRef<{ songId: string; url: string; quality: string } | null>(null);
   const activeBlobUrlRef = useRef<string | null>(null);
+  const preloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => { currentIndex_ref.current = currentIndex; }, [currentIndex]);
   useEffect(() => { queue_ref.current = queue; }, [queue]);
@@ -319,29 +317,31 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
           activeBlobUrlRef.current = url;
         }
 
-        audio.src = url;
+        if (preloadTimerRef.current) {
+          clearTimeout(preloadTimerRef.current);
+          preloadTimerRef.current = null;
+        }
 
-        // Don't set currentTime yet — let browser start from 0
+        audio.preload = 'auto';
+        audio.src = url;
 
         // Mark that we want to play as soon as first bytes arrive
         pendingPlay.current = true;
         setIsPlaying(true);
 
-        // Trigger load and start receiving bytes — play() will be called from onCanPlay
-        audio.preload = 'auto';
-        audio.load();
-
-        // Also attempt play directly — browser may already have data (cache)
-        // or will start playing immediately (streaming servers)
+        // Call play() directly without a redundant audio.load() so the browser
+        // doesn't abort and restart the initial HTTP Range request.
         audio.play()
           .then(() => { setIsPlaying(true); pendingPlay.current = false; })
           .catch((err) => {
-            // Expected: "play() interrupted by load()" — onCanPlay will handle it
             if (err.name !== 'AbortError') console.warn('Initial play catch:', err);
           });
 
-        // Preload next track in background after a 8s delay so current track stream is established
-        setTimeout(() => preloadNextTrack(), 8000);
+        // Record play in listening_history & increment play_count
+        incrementPlayCount(song.id);
+
+        // Preload next track in background after 10s so current track stream is established
+        preloadTimerRef.current = setTimeout(() => preloadNextTrack(), 10000);
       }
     });
 

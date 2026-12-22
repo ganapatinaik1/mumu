@@ -8,8 +8,8 @@ interface AccentThemeContextValue {
 
 const AccentThemeContext = createContext<AccentThemeContextValue | undefined>(undefined);
 
-const DEFAULT_HEX = '#8b5cf6';
-const DEFAULT_RGB = '139, 92, 246';
+const DEFAULT_HEX = '#71717a';
+const DEFAULT_RGB = '113, 113, 122';
 
 export { DEFAULT_HEX, DEFAULT_RGB };
 

@@ -161,7 +161,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
   } = usePlayer();
   const { accentRgb } = useAccentTheme();
 
-  const accent = accentRgb ?? '139, 92, 246';
+  const accent = accentRgb ?? '113, 113, 122';
   const RepeatIcon = repeatMode === 'one' ? Repeat1 : Repeat;
 
   // Local state for the sortable list — only Up Next items

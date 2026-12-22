@@ -24,7 +24,7 @@ export const AmbientBackground: React.FC = () => {
   const accentRgb = useMemo(() => {
     const clean = accentHex.replace('#', '');
     const bigint = parseInt(clean, 16);
-    if (isNaN(bigint)) return '139, 92, 246';
+    if (isNaN(bigint)) return '113, 113, 122';
     const r = (bigint >> 16) & 255;
     const g = (bigint >> 8) & 255;
     const b = bigint & 255;

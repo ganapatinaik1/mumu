@@ -114,7 +114,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ song }) => {
     toastRef.current = msg;
     // Simple toast via alert-like div
     const el = document.createElement('div');
-    el.className = 'fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] bg-purple-600 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl pointer-events-none';
+    el.className = 'fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] bg-zinc-700 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl pointer-events-none';
     el.textContent = msg;
     document.body.appendChild(el);
     setTimeout(() => {
@@ -181,7 +181,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ song }) => {
                 onClick={openSubmenu}
                 className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-sm font-medium text-white hover:bg-white/5 transition-colors"
               >
-                <ListPlus className="h-4 w-4 text-purple-400" />
+                <ListPlus className="h-4 w-4 text-zinc-300" />
                 Add to Playlist
               </button>
             </motion.div>
@@ -221,7 +221,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ song }) => {
                         }
                       }}
                       placeholder="Playlist name"
-                      className="flex-1 px-2 py-1 bg-neutral-800 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-purple-500/60"
+                      className="flex-1 px-2 py-1 bg-neutral-800 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-zinc-500/60"
                       autoFocus
                     />
                     <button
@@ -230,7 +230,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ song }) => {
                         handleNewPlaylist();
                       }}
                       disabled={creating}
-                      className="p-1.5 text-purple-400 hover:text-white active:scale-90 transition-transform disabled:opacity-50"
+                      className="p-1.5 text-zinc-300 hover:text-white active:scale-90 transition-transform disabled:opacity-50"
                     >
                       {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                     </button>
@@ -243,7 +243,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ song }) => {
                     }}
                     className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-sm font-medium text-white hover:bg-white/5 transition-colors"
                   >
-                    <Plus className="h-4 w-4 text-purple-400" />
+                    <Plus className="h-4 w-4 text-zinc-300" />
                     New Playlist
                   </button>
                 )}
@@ -270,7 +270,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ song }) => {
                             {cover ? (
                               <img src={cover} alt="" className="w-full h-full object-cover" />
                             ) : (
-                              <Music2 className="h-4 w-4 text-purple-400/50" />
+                              <Music2 className="h-4 w-4 text-zinc-300/50" />
                             )}
                           </div>
                           <div className="flex-1 min-w-0 text-left">
@@ -280,7 +280,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ song }) => {
                             )}
                           </div>
                           {alreadyFavorited && (
-                            <Check className="h-4 w-4 text-purple-400 flex-shrink-0" />
+                            <Check className="h-4 w-4 text-zinc-300 flex-shrink-0" />
                           )}
                         </button>
                       );

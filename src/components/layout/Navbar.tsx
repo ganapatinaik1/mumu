@@ -14,7 +14,7 @@ export const Navbar: React.FC = () => {
         to={href}
         className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
           active
-            ? 'bg-purple-600/20 text-purple-300 border border-purple-500/20'
+            ? 'bg-zinc-700/20 text-zinc-200 border border-zinc-500/20'
             : 'text-zinc-400 hover:text-white hover:bg-white/5'
         }`}
       >
@@ -28,11 +28,11 @@ export const Navbar: React.FC = () => {
     <nav className="glass-card rounded-2xl py-3 px-5 border border-white/5 flex justify-between items-center mb-8 shadow-lg">
       {/* Brand */}
       <div className="flex items-center gap-3">
-        <div className="bg-purple-900/40 p-2 rounded-xl border border-purple-500/20">
-          <Music className="h-5 w-5 text-purple-400" />
+        <div className="bg-zinc-800/40 p-2 rounded-xl border border-zinc-500/20">
+          <Music className="h-5 w-5 text-zinc-300" />
         </div>
         <span className="font-outfit font-extrabold text-lg tracking-tight text-white">
-          MUMU <span className="text-purple-400 font-medium text-xs">Studio</span>
+          MUMU <span className="text-zinc-300 font-medium text-xs">Studio</span>
         </span>
       </div>
 
@@ -48,7 +48,7 @@ export const Navbar: React.FC = () => {
           <img
             src={profile.avatar_url}
             alt={profile.display_name ?? profile.username}
-            className="w-7 h-7 rounded-full border border-purple-500/40 object-cover hidden sm:block"
+            className="w-7 h-7 rounded-full border border-zinc-500/40 object-cover hidden sm:block"
           />
         )}
         <span className="text-xs text-zinc-400 hidden sm:block truncate max-w-[100px]">
@@ -57,7 +57,7 @@ export const Navbar: React.FC = () => {
         <button
           onClick={signOut}
           title="Sign out"
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 border border-white/5 hover:border-purple-500/30 rounded-xl text-zinc-400 hover:text-white text-xs font-medium transition-all cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 border border-white/5 hover:border-zinc-500/30 rounded-xl text-zinc-400 hover:text-white text-xs font-medium transition-all cursor-pointer"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span className="hidden sm:block">Sign out</span>

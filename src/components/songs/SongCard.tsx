@@ -41,7 +41,7 @@ export const SongCard: React.FC<SongCardProps> = ({ song, queue }) => {
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-neutral-800">
-            <Music className="h-10 w-10 text-purple-400/50" />
+            <Music className="h-10 w-10 text-zinc-300/50" />
           </div>
         )}
 
@@ -62,7 +62,7 @@ export const SongCard: React.FC<SongCardProps> = ({ song, queue }) => {
           className={`absolute inset-0 flex items-center justify-center transition-opacity duration-200 bg-black/30 rounded-xl
             ${isCurrentSong ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
         >
-          <div className="bg-purple-600 hover:bg-purple-500 active:scale-95 transition-all rounded-full p-3 shadow-xl">
+          <div className="bg-zinc-700 hover:bg-zinc-500 active:scale-95 transition-all rounded-full p-3 shadow-xl">
             {isCurrentSong && isPlaying ? (
               <Pause className="h-5 w-5 text-white fill-white" />
             ) : (
@@ -77,7 +77,7 @@ export const SongCard: React.FC<SongCardProps> = ({ song, queue }) => {
             {[1, 2, 3].map((i) => (
               <div
                 key={i}
-                className="w-[3px] bg-purple-400 rounded-full"
+                className="w-[3px] bg-zinc-400 rounded-full"
                 style={{
                   height: `${[55, 100, 70][i - 1]}%`,
                   animation: 'pulse 0.8s ease-in-out infinite alternate',
@@ -93,7 +93,7 @@ export const SongCard: React.FC<SongCardProps> = ({ song, queue }) => {
       <div className="min-w-0">
         <p
           className={`text-[13px] font-semibold truncate transition-colors leading-tight ${
-            isCurrentSong ? 'text-purple-400' : 'text-white'
+            isCurrentSong ? 'text-zinc-300' : 'text-white'
           }`}
           title={song.title}
         >

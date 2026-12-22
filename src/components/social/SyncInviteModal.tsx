@@ -60,7 +60,7 @@ export const SyncInviteModal: React.FC<Props> = ({ open, onClose }) => {
             <div className="max-h-[60vh] overflow-y-auto px-5 pb-6">
               {isLoading && (
                 <div className="flex justify-center py-8">
-                  <Loader2 className="h-6 w-6 text-purple-400 animate-spin" />
+                  <Loader2 className="h-6 w-6 text-zinc-300 animate-spin" />
                 </div>
               )}
               {!isLoading && friends.length === 0 && (
@@ -84,7 +84,7 @@ export const SyncInviteModal: React.FC<Props> = ({ open, onClose }) => {
                       <p className="text-[11px] text-zinc-500 truncate">@{friend.username}</p>
                     </div>
                     {activeSession?.guest_id === friend.id && activeSession?.status === 'pending' ? (
-                      <span className="text-[11px] font-bold text-purple-400 bg-purple-500/20 px-2.5 py-1 rounded-full flex items-center gap-1">
+                      <span className="text-[11px] font-bold text-zinc-300 bg-zinc-500/20 px-2.5 py-1 rounded-full flex items-center gap-1">
                         <Check className="h-3 w-3" /> Sent
                       </span>
                     ) : (

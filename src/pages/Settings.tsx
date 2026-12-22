@@ -66,7 +66,7 @@ const ToggleRow: React.FC<{
         onChange(!value);
       }}
       className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-        value ? 'bg-purple-600' : 'bg-neutral-700'
+        value ? 'bg-zinc-700' : 'bg-neutral-700'
       }`}
     >
       <span
@@ -93,7 +93,7 @@ const AudioQualitySetting: React.FC = () => {
             onClick={() => setAudioQuality(q)}
             className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all border ${
               audioQuality === q
-                ? 'bg-purple-600 text-white border-purple-500 shadow-lg shadow-purple-600/30'
+                ? 'bg-zinc-700 text-white border-zinc-500 shadow-lg shadow-zinc-900/30'
                 : 'bg-neutral-800 text-zinc-400 border-white/5 hover:text-white'
             }`}
           >
@@ -102,7 +102,7 @@ const AudioQualitySetting: React.FC = () => {
         ))}
       </div>
       {audioQuality === 'compressed' && (
-        <p className="text-[11px] text-purple-400 mt-2 font-medium">✓ Faster loading · Less data usage · Recommended</p>
+        <p className="text-[11px] text-zinc-300 mt-2 font-medium">✓ Faster loading · Less data usage · Recommended</p>
       )}
       {audioQuality === 'original' && (
         <p className="text-[11px] text-zinc-400 mt-2">Original file – uses more data but unmodified quality</p>

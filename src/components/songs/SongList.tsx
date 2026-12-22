@@ -54,7 +54,7 @@ export const SongList: React.FC<SongListProps> = ({
           {onRetry && (
             <button
               onClick={onRetry}
-              className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2 bg-zinc-700 hover:bg-zinc-500 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Try Again
@@ -66,8 +66,8 @@ export const SongList: React.FC<SongListProps> = ({
       {/* Empty */}
       {!isLoading && !error && songs.length === 0 && (
         <div className="rounded-2xl p-14 flex flex-col items-center justify-center text-center border border-white/5 bg-neutral-900/40">
-          <div className="bg-purple-900/30 p-4 rounded-2xl border border-purple-500/20 mb-4">
-            <Music className="h-10 w-10 text-purple-400" />
+          <div className="bg-zinc-800/30 p-4 rounded-2xl border border-zinc-500/20 mb-4">
+            <Music className="h-10 w-10 text-zinc-300" />
           </div>
           <p className="text-white font-semibold mb-1">No songs yet</p>
           <p className="text-zinc-400 text-sm max-w-xs">

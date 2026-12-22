@@ -57,7 +57,7 @@ export const UserProfile: React.FC = () => {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-black/90 flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -66,7 +66,7 @@ export const UserProfile: React.FC = () => {
     return (
       <div className="min-h-screen bg-black/90 flex flex-col items-center justify-center gap-4 px-8 text-center">
         <p className="text-white font-semibold">User not found</p>
-        <button onClick={() => nav(-1)} className="text-purple-400 text-sm">Go back</button>
+        <button onClick={() => nav(-1)} className="text-zinc-300 text-sm">Go back</button>
       </div>
     );
   }
@@ -83,10 +83,10 @@ export const UserProfile: React.FC = () => {
 
       {/* Hero */}
       <div className="flex flex-col items-center px-6 py-6 text-center">
-        <div className="w-24 h-24 rounded-full overflow-hidden bg-neutral-800 border-2 border-purple-500/40 flex items-center justify-center mb-4 shadow-xl shadow-purple-900/20">
+        <div className="w-24 h-24 rounded-full overflow-hidden bg-neutral-800 border-2 border-zinc-500/40 flex items-center justify-center mb-4 shadow-xl shadow-black/20">
           {profile.avatar_url
             ? <img src={profile.avatar_url} alt={profile.username} className="w-full h-full object-cover" />
-            : <User className="h-10 w-10 text-purple-400/60" />
+            : <User className="h-10 w-10 text-zinc-300/60" />
           }
         </div>
         <h1 className="text-2xl font-extrabold font-outfit text-white">{profile.display_name || profile.username}</h1>
@@ -103,7 +103,7 @@ export const UserProfile: React.FC = () => {
             <FriendButton targetUserId={profile.id} />
             <button
               onClick={() => nav('/sync')}
-              className="px-4 py-2 rounded-xl bg-purple-600/20 text-purple-400 border border-purple-500/30 text-xs font-bold active:scale-95 transition-all flex items-center gap-1.5"
+              className="px-4 py-2 rounded-xl bg-zinc-700/20 text-zinc-300 border border-zinc-500/30 text-xs font-bold active:scale-95 transition-all flex items-center gap-1.5"
             >
               <Users className="h-3.5 w-3.5" /> Sync Music
             </button>

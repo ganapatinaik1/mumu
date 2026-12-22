@@ -200,7 +200,7 @@ export const SyncPage: React.FC = () => {
         {/* ── INCOMING INVITES ── */}
         {!activeSession && pendingRequests.length > 0 && (
           <section className="space-y-2.5">
-            <h2 className="text-xs font-extrabold text-purple-400 uppercase tracking-widest px-1">
+            <h2 className="text-xs font-extrabold text-zinc-300 uppercase tracking-widest px-1">
               Invitations ({pendingRequests.length})
             </h2>
             {pendingRequests.map((req) => {
@@ -293,7 +293,7 @@ export const SyncPage: React.FC = () => {
                 placeholder="Search friends…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-neutral-900 border border-white/5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-purple-500/40 transition-colors"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-neutral-900 border border-white/5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500/40 transition-colors"
               />
             </div>
 
@@ -301,7 +301,7 @@ export const SyncPage: React.FC = () => {
             <div className="bg-neutral-900/60 rounded-2xl overflow-hidden border border-white/5">
               {isLoadingFriends ? (
                 <div className="flex justify-center py-8">
-                  <Loader2 className="h-5 w-5 text-purple-400 animate-spin" />
+                  <Loader2 className="h-5 w-5 text-zinc-300 animate-spin" />
                 </div>
               ) : filteredFriends.length === 0 ? (
                 <div className="text-center py-10 px-6 text-zinc-500">
@@ -331,7 +331,7 @@ export const SyncPage: React.FC = () => {
                         </div>
 
                         {isPending ? (
-                          <span className="text-[11px] font-bold text-purple-400 bg-purple-500/10 border border-purple-500/20 px-3 py-1 rounded-full flex items-center gap-1">
+                          <span className="text-[11px] font-bold text-zinc-300 bg-zinc-500/10 border border-zinc-500/20 px-3 py-1 rounded-full flex items-center gap-1">
                             <Check className="h-3 w-3" /> Invited
                           </span>
                         ) : (

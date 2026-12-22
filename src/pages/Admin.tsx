@@ -18,14 +18,14 @@ const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, 
 const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = (props) => (
   <input
     {...props}
-    className="w-full px-3 py-2.5 bg-neutral-900 border border-white/8 rounded-xl text-white text-sm placeholder-zinc-600 focus:outline-none focus:border-purple-500/60 transition-colors"
+    className="w-full px-3 py-2.5 bg-neutral-900 border border-white/8 rounded-xl text-white text-sm placeholder-zinc-600 focus:outline-none focus:border-zinc-500/60 transition-colors"
   />
 );
 
 const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement> & { options: { value: string; label: string }[] }> = ({ options, ...props }) => (
   <select
     {...props}
-    className="w-full px-3 py-2.5 bg-neutral-900 border border-white/8 rounded-xl text-white text-sm focus:outline-none focus:border-purple-500/60 transition-colors appearance-none"
+    className="w-full px-3 py-2.5 bg-neutral-900 border border-white/8 rounded-xl text-white text-sm focus:outline-none focus:border-zinc-500/60 transition-colors appearance-none"
   >
     <option value="">— None —</option>
     {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -246,7 +246,7 @@ export const Admin: React.FC = () => {
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
-              className="flex items-center gap-1.5 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-full text-xs font-bold active:scale-95 transition-all shadow-lg shadow-purple-600/30 disabled:opacity-50"
+              className="flex items-center gap-1.5 px-4 py-2 bg-zinc-700 hover:bg-zinc-500 text-white rounded-full text-xs font-bold active:scale-95 transition-all shadow-lg shadow-zinc-900/30 disabled:opacity-50"
             >
               {isUploading && uploadStatus.includes('Upload') ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
               Upload Songs
@@ -256,14 +256,14 @@ export const Admin: React.FC = () => {
 
         {/* Progress Bar & Status */}
         {isUploading && (
-          <div className="px-4 py-3 bg-purple-950/40 border-t border-purple-500/20 flex flex-col gap-1.5">
+          <div className="px-4 py-3 bg-zinc-900/70 border-t border-zinc-500/20 flex flex-col gap-1.5">
             <div className="flex justify-between items-center text-xs">
-              <span className="text-purple-200 font-semibold truncate max-w-[70%]">{uploadStatus}</span>
-              <span className="text-purple-400 font-bold">{uploadProgress.percent}%</span>
+              <span className="text-zinc-200 font-semibold truncate max-w-[70%]">{uploadStatus}</span>
+              <span className="text-zinc-300 font-bold">{uploadProgress.percent}%</span>
             </div>
-            <div className="w-full h-2 bg-neutral-900 rounded-full overflow-hidden border border-purple-500/20">
+            <div className="w-full h-2 bg-neutral-900 rounded-full overflow-hidden border border-zinc-500/20">
               <div
-                className="h-full bg-gradient-to-r from-purple-600 to-indigo-500 transition-all duration-300 rounded-full"
+                className="h-full bg-gradient-to-r from-zinc-500 to-zinc-300 transition-all duration-300 rounded-full"
                 style={{ width: `${uploadProgress.percent}%` }}
               />
             </div>
@@ -274,7 +274,7 @@ export const Admin: React.FC = () => {
       {/* Main List */}
       <div className="px-4 py-4">
         {isLoading ? (
-          <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 text-purple-400 animate-spin" /></div>
+          <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 text-zinc-300 animate-spin" /></div>
         ) : songs.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center text-zinc-500">
             <Music className="h-10 w-10 mb-2 opacity-20" />
@@ -287,7 +287,7 @@ export const Admin: React.FC = () => {
                 <div className="w-12 h-12 rounded-lg bg-neutral-800 flex-shrink-0 overflow-hidden flex items-center justify-center border border-white/10">
                   {(song.cover_image_url || song.album?.cover_image_url)
                     ? <img src={song.cover_image_url || song.album?.cover_image_url || ''} alt="" className="w-full h-full object-cover" />
-                    : <Music className="h-5 w-5 text-purple-400/50" />
+                    : <Music className="h-5 w-5 text-zinc-300/50" />
                   }
                 </div>
                 <div className="flex-1 min-w-0">
@@ -349,7 +349,7 @@ export const Admin: React.FC = () => {
                  <div className="relative group w-20 h-20 rounded-xl bg-neutral-800 flex-shrink-0 overflow-hidden flex items-center justify-center border border-white/10">
                     {(form.cover_image_url || editing.album?.cover_image_url)
                       ? <img src={form.cover_image_url || editing.album?.cover_image_url || ''} alt="" className="w-full h-full object-cover" />
-                      : <Music className="h-6 w-6 text-purple-400/50" />
+                      : <Music className="h-6 w-6 text-zinc-300/50" />
                     }
                     <div 
                       onClick={() => coverInputRef.current?.click()}
@@ -392,7 +392,7 @@ export const Admin: React.FC = () => {
                   <button
                     disabled={updateSong.isPending || isUploading}
                     onClick={save}
-                    className="w-full flex justify-center items-center gap-2 py-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold active:scale-[0.99] transition-all disabled:opacity-50"
+                    className="w-full flex justify-center items-center gap-2 py-3.5 rounded-xl bg-zinc-700 hover:bg-zinc-500 text-white font-bold active:scale-[0.99] transition-all disabled:opacity-50"
                   >
                     {updateSong.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Save Changes'}
                   </button>

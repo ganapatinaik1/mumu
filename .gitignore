@@ -23,10 +23,12 @@ dist-ssr
 *.sln
 *.sw?
 
-# Environment
+# Environment & Secrets
 .env
 .env.local
 .env.*.local
+server/.env
+client_secret_*.json
 
 # IDE / Tooling
 .metals/

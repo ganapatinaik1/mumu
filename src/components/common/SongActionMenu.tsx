@@ -62,7 +62,7 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
       <div onClick={(e) => { e.stopPropagation(); setIsOpen(true); }}>{children}</div>
 
       {toastMessage && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] bg-purple-600 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl animate-bounce">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] bg-zinc-700 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl animate-bounce">
           {toastMessage}
         </div>
       )}
@@ -85,7 +85,7 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
                       <img src={cover} alt="" className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
-                        <Music2 className="h-5 w-5 text-purple-400/50" />
+                        <Music2 className="h-5 w-5 text-zinc-300/50" />
                       </div>
                     )}
                   </div>
@@ -102,7 +102,7 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
                       onClick={handlePlayNext}
                       className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-sm font-semibold text-white hover:bg-white/5 active:bg-white/10 transition-colors"
                     >
-                      <SkipForward className="h-5 w-5 text-purple-400" />
+                      <SkipForward className="h-5 w-5 text-zinc-300" />
                       Play Next
                     </button>
 
@@ -110,7 +110,7 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
                       onClick={handleAddToQueue}
                       className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-sm font-semibold text-white hover:bg-white/5 active:bg-white/10 transition-colors"
                     >
-                      <ListPlus className="h-5 w-5 text-purple-400" />
+                      <ListPlus className="h-5 w-5 text-zinc-300" />
                       Add to Queue
                     </button>
 
@@ -118,7 +118,7 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
                       onClick={(e) => { e.stopPropagation(); setShowPlaylistSelect(true); }}
                       className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-sm font-semibold text-white hover:bg-white/5 active:bg-white/10 transition-colors"
                     >
-                      <Music2 className="h-5 w-5 text-purple-400" />
+                      <Music2 className="h-5 w-5 text-zinc-300" />
                       Add to Playlist
                     </button>
 
@@ -136,7 +136,7 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
                       <p className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Select Playlist</p>
                       <button
                         onClick={() => setShowPlaylistSelect(false)}
-                        className="text-xs text-purple-400 font-bold"
+                        className="text-xs text-zinc-300 font-bold"
                       >
                         Back
                       </button>
@@ -156,7 +156,7 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
                               {pl.cover_image_url ? (
                                 <img src={pl.cover_image_url} alt="" className="w-full h-full object-cover rounded-lg" />
                               ) : (
-                                <Music2 className="h-4 w-4 text-purple-400/50" />
+                                <Music2 className="h-4 w-4 text-zinc-300/50" />
                               )}
                             </div>
                             <div className="flex-1 min-w-0">

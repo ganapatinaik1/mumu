@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-primary: #8b5cf6;
+  --color-brand-primary: #71717a;
   --color-brand-dark: #121212;
   --color-brand-card: #1e1e1e;
 }
@@ -62,22 +62,22 @@ body {
 }
 
 .music-glow {
-  box-shadow: 0 0 50px -10px rgba(139, 92, 246, 0.15);
+  box-shadow: 0 0 50px -10px rgba(113, 113, 122, 0.15);
 }
 
 .bg-radial-gradient {
   background:
-    radial-gradient(circle at top left, rgba(139, 92, 246, 0.12) 0%, transparent 40%),
-    radial-gradient(circle at bottom right, rgba(99, 102, 241, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at top left, rgba(161, 161, 170, 0.10) 0%, transparent 40%),
+    radial-gradient(circle at bottom right, rgba(82, 82, 91, 0.08) 0%, transparent 40%),
     #000;
 }
 
 /* Global accent color utility — uses CSS custom properties */
-.accent-text { color: var(--accent-color, #8b5cf6); }
-.accent-bg { background-color: var(--accent-color, #8b5cf6); }
-.accent-border { border-color: var(--accent-color, #8b5cf6); }
-.accent-ring { box-shadow: 0 0 0 1px var(--accent-color, #8b5cf6); }
-.accent-shadow { box-shadow: 0 0 20px -5px var(--accent-color-rgb, 139, 92, 246); }
+.accent-text { color: var(--accent-color, #a1a1aa); }
+.accent-bg { background-color: var(--accent-color, #71717a); }
+.accent-border { border-color: var(--accent-color, #71717a); }
+.accent-ring { box-shadow: 0 0 0 1px var(--accent-color, #71717a); }
+.accent-shadow { box-shadow: 0 0 20px -5px var(--accent-color-rgb, 113, 113, 122); }
 
 /* Smooth transitions for any element using accent colors */
 .accent-transition {

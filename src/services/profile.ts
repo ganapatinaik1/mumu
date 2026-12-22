@@ -1,70 +1,57 @@
-import { supabase } from './supabase';
 import type { Profile } from '../types';
+import { apiFetch, apiUpload, resolveMediaUrl } from './api';
+
+function normalizeProfile(u: any): Profile {
+  return {
+    id: u.id,
+    username: u.username,
+    display_name: u.display_name ?? null,
+    avatar_url: resolveMediaUrl(u.avatar_url),
+    bio: u.bio ?? null,
+    is_admin: Boolean(u.is_admin || u.role === 'admin'),
+    created_at: u.created_at,
+    updated_at: u.updated_at,
+  };
+}
 
 export const getUserProfile = async (userId: string): Promise<Profile> => {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', userId)
-    .single();
-
-  if (error) throw error;
-  return data;
+  const { user } = await apiFetch<{ user: any }>(`/api/users/${encodeURIComponent(userId)}`);
+  return normalizeProfile(user);
 };
 
 export const uploadAvatar = async (userId: string, file: File): Promise<string> => {
-  const fileExt = file.name.split('.').pop();
-  const fileName = `avatar-${userId}-${Date.now()}.${fileExt}`;
-  
-  const { error } = await supabase.storage
-    .from('cover-art')
-    .upload(fileName, file, { upsert: true });
-
-  if (error) throw new Error(error.message);
-
-  const { data } = supabase.storage.from('cover-art').getPublicUrl(fileName);
-  return data.publicUrl;
+  const fileExt = file.name.split('.').pop() || 'jpg';
+  const fileName = `avatar-${userId.slice(0, 8)}-${Date.now()}.${fileExt}`;
+  return apiUpload('cover-art', file, fileName);
 };
 
 export const updateUserProfile = async (
-  userId: string,
+  _userId: string,
   profileData: Partial<Omit<Profile, 'id' | 'is_admin' | 'created_at' | 'updated_at'>>
 ): Promise<Profile> => {
-  const { data, error } = await supabase
-    .from('profiles')
-    .update({
-      ...profileData,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', userId)
-    .select()
-    .single();
-
-  if (error) throw error;
-  return data;
+  const { user } = await apiFetch<{ user: any }>('/api/auth/me', {
+    method: 'PATCH',
+    body: JSON.stringify(profileData),
+  });
+  return normalizeProfile(user);
 };
 
 export const checkUsernameAvailability = async (username: string): Promise<boolean> => {
   const cleanUsername = username.toLowerCase().trim();
-  
-  if (cleanUsername.length < 3 || cleanUsername.length > 20) {
+  if (cleanUsername.length < 3 || cleanUsername.length > 24) {
     return false;
   }
-  
-  const usernameRegex = /^[a-z0-9_]+$/;
-  if (!usernameRegex.test(cleanUsername)) {
+  if (!/^[a-z0-9_]+$/.test(cleanUsername)) {
     return false;
   }
 
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('username')
-    .eq('username', cleanUsername);
-
-  if (error) {
-    console.warn('Could not query username availability via API:', error.message);
-    return true; 
+  try {
+    const res = await apiFetch<{ available: boolean }>(
+      `/api/auth/check-username?username=${encodeURIComponent(cleanUsername)}`
+    );
+    return Boolean(res.available);
+  } catch (err: any) {
+    console.warn('Could not query username availability via API:', err?.message);
+    return true;
   }
-
-  return data ? data.length === 0 : true;
 };

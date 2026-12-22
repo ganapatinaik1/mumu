@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchSongs, fetchSongById } from '../services/songs';
+import { fetchSongs, fetchSongById, fetchRecentlyPlayed } from '../services/songs';
 
 export const SONGS_QUERY_KEY = ['songs'] as const;
+export const RECENTLY_PLAYED_QUERY_KEY = ['recently_played'] as const;
 
 /**
  * Fetch all songs with artist and album data.
@@ -23,4 +24,15 @@ export const useSong = (id: string) =>
     queryFn: () => fetchSongById(id),
     enabled: Boolean(id),
     staleTime: 1000 * 60 * 5,
+  });
+
+/**
+ * Fetch the current user's recently played songs.
+ */
+export const useRecentlyPlayed = (enabled = true) =>
+  useQuery({
+    queryKey: RECENTLY_PLAYED_QUERY_KEY,
+    queryFn: fetchRecentlyPlayed,
+    enabled,
+    staleTime: 1000 * 30, // 30 seconds
   });

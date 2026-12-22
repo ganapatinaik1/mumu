@@ -45,7 +45,7 @@ export const PlaylistDetails: React.FC = () => {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-black/90 flex items-center justify-center">
-        <Loader2 className="h-8 w-8 text-purple-400 animate-spin" />
+        <Loader2 className="h-8 w-8 text-zinc-300 animate-spin" />
       </div>
     );
   }
@@ -143,7 +143,7 @@ export const PlaylistDetails: React.FC = () => {
             <img src={resolveCover(playlist.songs[0])!} alt="" className="w-full h-full object-cover" />
           ) : (
             <div className="w-full h-full flex items-center justify-center">
-              <Music2 className="h-16 w-16 text-purple-400/40" />
+              <Music2 className="h-16 w-16 text-zinc-300/40" />
             </div>
           )}
         </div>
@@ -159,7 +159,7 @@ export const PlaylistDetails: React.FC = () => {
               </>
             ) : (
               <>
-                <Lock className="h-3 w-3 text-purple-400" /> Private Playlist
+                <Lock className="h-3 w-3 text-zinc-300" /> Private Playlist
               </>
             )}
           </span>
@@ -170,7 +170,7 @@ export const PlaylistDetails: React.FC = () => {
         {playlist.songs.length > 0 && (
           <button
             onClick={() => playQueue(playlist.songs, 0)}
-            className="flex items-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-full font-bold text-sm shadow-xl shadow-purple-600/30 active:scale-95 transition-all"
+            className="flex items-center gap-2 px-6 py-3 bg-zinc-700 hover:bg-zinc-500 text-white rounded-full font-bold text-sm shadow-xl shadow-zinc-900/30 active:scale-95 transition-all"
           >
             <Play className="h-4 w-4 fill-current translate-x-0.5" />
             Play Playlist
@@ -203,7 +203,7 @@ export const PlaylistDetails: React.FC = () => {
                     <img src={cover} alt="" className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                      <Music2 className="h-4 w-4 text-purple-400/40" />
+                      <Music2 className="h-4 w-4 text-zinc-300/40" />
                     </div>
                   )}
                   {isCurrent && isPlaying && (
@@ -217,7 +217,7 @@ export const PlaylistDetails: React.FC = () => {
                   className="flex-1 min-w-0 cursor-pointer"
                   onClick={() => (isCurrent ? togglePlay() : playSong(song, playlist.songs))}
                 >
-                  <p className={`text-sm font-semibold truncate ${isCurrent ? 'text-purple-400' : 'text-white'}`}>
+                  <p className={`text-sm font-semibold truncate ${isCurrent ? 'text-zinc-300' : 'text-white'}`}>
                     {song.title}
                   </p>
                   <p className="text-xs text-zinc-500 truncate">{song.artist?.name ?? 'Unknown'}</p>
@@ -290,7 +290,7 @@ export const PlaylistDetails: React.FC = () => {
                     <img src={coverUrl} alt="" className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                      <Music2 className="h-6 w-6 text-purple-400/40" />
+                      <Music2 className="h-6 w-6 text-zinc-300/40" />
                     </div>
                   )}
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-xs font-bold text-white transition-opacity">
@@ -318,7 +318,7 @@ export const PlaylistDetails: React.FC = () => {
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-neutral-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-purple-500"
+                  className="w-full px-3 py-2.5 bg-neutral-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-zinc-500"
                 />
               </div>
 
@@ -331,7 +331,7 @@ export const PlaylistDetails: React.FC = () => {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={2}
-                  className="w-full px-3 py-2 bg-neutral-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-purple-500"
+                  className="w-full px-3 py-2 bg-neutral-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-zinc-500"
                 />
               </div>
 
@@ -345,7 +345,7 @@ export const PlaylistDetails: React.FC = () => {
                   type="checkbox"
                   checked={isPublic}
                   onChange={(e) => setIsPublic(e.target.checked)}
-                  className="w-5 h-5 accent-purple-600 rounded cursor-pointer"
+                  className="w-5 h-5 accent-zinc-500 rounded cursor-pointer"
                 />
               </div>
 
@@ -360,7 +360,7 @@ export const PlaylistDetails: React.FC = () => {
                 <button
                   onClick={handleSave}
                   disabled={updatePlaylist.isPending || isUploading}
-                  className="flex-1 py-3 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  className="flex-1 py-3 bg-zinc-700 hover:bg-zinc-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   {updatePlaylist.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                   Save Changes

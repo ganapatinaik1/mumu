@@ -25,7 +25,7 @@ const Row: React.FC<{
       {sub && <p className="text-[11px] text-zinc-500">{sub}</p>}
     </div>
     {badge != null && badge > 0 && (
-      <span className="bg-purple-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+      <span className="bg-zinc-700 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
         {badge}
       </span>
     )}
@@ -109,14 +109,14 @@ export const Profile: React.FC = () => {
       {/* Hero Header */}
       <div className="relative">
         {/* Gradient bg */}
-        <div className="h-36 bg-gradient-to-b from-purple-900/60 to-black" />
+        <div className="h-36 bg-gradient-to-b from-zinc-800/60 to-black" />
 
         {/* Avatar */}
         <div className="px-4 -mt-16 flex items-end gap-4 pb-4">
           <div className="relative group">
             <div className="w-24 h-24 rounded-full overflow-hidden bg-neutral-800 border-4 border-black flex items-center justify-center flex-shrink-0 shadow-xl">
               {uploadingAvatar
-                ? <Loader2 className="h-7 w-7 text-purple-400 animate-spin" />
+                ? <Loader2 className="h-7 w-7 text-zinc-300 animate-spin" />
                 : avatarUrl
                   ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
                   : <User className="h-10 w-10 text-zinc-500" />
@@ -125,7 +125,7 @@ export const Profile: React.FC = () => {
             <button
               onClick={() => avatarInputRef.current?.click()}
               disabled={uploadingAvatar}
-              className="absolute bottom-0 right-0 w-7 h-7 bg-purple-600 rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform border-2 border-black"
+              className="absolute bottom-0 right-0 w-7 h-7 bg-zinc-700 rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform border-2 border-black"
             >
               <Camera className="h-3.5 w-3.5 text-white" />
             </button>
@@ -165,7 +165,7 @@ export const Profile: React.FC = () => {
               onChange={e => setDisplayName(e.target.value)}
               disabled={loading}
               placeholder="Display name"
-              className="w-full px-4 py-3 bg-neutral-800 border border-white/8 rounded-xl text-white placeholder-zinc-600 text-sm focus:outline-none focus:border-purple-500/60 transition-colors"
+              className="w-full px-4 py-3 bg-neutral-800 border border-white/8 rounded-xl text-white placeholder-zinc-600 text-sm focus:outline-none focus:border-zinc-500/60 transition-colors"
             />
             <textarea
               value={bio}
@@ -173,12 +173,12 @@ export const Profile: React.FC = () => {
               disabled={loading}
               rows={2}
               placeholder="Your bio…"
-              className="w-full px-4 py-3 bg-neutral-800 border border-white/8 rounded-xl text-white placeholder-zinc-600 text-sm focus:outline-none focus:border-purple-500/60 transition-colors resize-none"
+              className="w-full px-4 py-3 bg-neutral-800 border border-white/8 rounded-xl text-white placeholder-zinc-600 text-sm focus:outline-none focus:border-zinc-500/60 transition-colors resize-none"
             />
             <button
               type="submit"
               disabled={loading}
-              className="py-3 rounded-xl bg-purple-600 text-white font-semibold text-sm active:scale-[0.99] transition-transform disabled:opacity-50"
+              className="py-3 rounded-xl bg-zinc-700 text-white font-semibold text-sm active:scale-[0.99] transition-transform disabled:opacity-50"
             >
               {loading ? 'Saving…' : 'Save Changes'}
             </button>
@@ -206,7 +206,7 @@ export const Profile: React.FC = () => {
                 <div className="flex gap-1.5 flex-shrink-0">
                   <button
                     onClick={() => respondMut.mutate({ id: f.id, status: 'accepted' })}
-                    className="w-8 h-8 rounded-full bg-purple-600 flex items-center justify-center active:scale-95 transition-transform"
+                    className="w-8 h-8 rounded-full bg-zinc-700 flex items-center justify-center active:scale-95 transition-transform"
                   >
                     <Check className="h-4 w-4 text-white" />
                   </button>
@@ -228,7 +228,7 @@ export const Profile: React.FC = () => {
         <div className="mb-5">
           <div className="flex items-center justify-between px-5 mb-2">
             <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Friends</p>
-            <button className="text-xs text-purple-400 font-semibold">See all</button>
+            <button className="text-xs text-zinc-300 font-semibold">See all</button>
           </div>
           <div className="flex gap-4 overflow-x-auto px-4 scrollbar-none pb-1">
             {friends.map(({ friend }) => (
@@ -237,7 +237,7 @@ export const Profile: React.FC = () => {
                 onClick={() => nav(`/user/${friend.username}`)}
                 className="flex-shrink-0 flex flex-col items-center gap-1.5 active:opacity-70 transition-opacity"
               >
-                <div className="w-14 h-14 rounded-full overflow-hidden bg-neutral-800 border-2 border-purple-500/30 flex items-center justify-center">
+                <div className="w-14 h-14 rounded-full overflow-hidden bg-neutral-800 border-2 border-zinc-500/30 flex items-center justify-center">
                   {friend.avatar_url
                     ? <img src={friend.avatar_url} alt="" className="w-full h-full object-cover" />
                     : <User className="h-6 w-6 text-zinc-500" />
@@ -260,7 +260,7 @@ export const Profile: React.FC = () => {
           <>
             <Divider />
             <Row
-              icon={<ShieldCheck className="h-5 w-5 text-purple-400" />}
+              icon={<ShieldCheck className="h-5 w-5 text-zinc-300" />}
               label="Admin Dashboard"
               sub="Manage songs and users"
               onClick={() => nav('/admin')}

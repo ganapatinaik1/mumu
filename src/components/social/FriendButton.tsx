@@ -31,7 +31,7 @@ export const FriendButton: React.FC<FriendButtonProps> = ({ targetUserId }) => {
       <button
         disabled={busy}
         onClick={() => sendReq.mutate(targetUserId)}
-        className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-purple-600 text-white text-xs font-semibold active:scale-95 transition-transform disabled:opacity-50"
+        className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-zinc-700 text-white text-xs font-semibold active:scale-95 transition-transform disabled:opacity-50"
       >
         <UserPlus className="h-3.5 w-3.5" />
         Add Friend
@@ -72,7 +72,7 @@ export const FriendButton: React.FC<FriendButtonProps> = ({ targetUserId }) => {
           <button
             disabled={busy}
             onClick={() => respondMut.mutate({ id: friendship.id, status: 'accepted' })}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-purple-600 text-white text-xs font-semibold active:scale-95 transition-transform disabled:opacity-50"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-zinc-700 text-white text-xs font-semibold active:scale-95 transition-transform disabled:opacity-50"
           >
             <Check className="h-3.5 w-3.5" />
             Accept

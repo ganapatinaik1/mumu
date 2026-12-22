@@ -32,7 +32,7 @@ const TypeIcon: React.FC<{ type: NotifType }> = ({ type }) => {
 };
 
 const typeColor: Record<NotifType, string> = {
-  friend_request: 'bg-purple-600/20 text-purple-400',
+  friend_request: 'bg-zinc-700/20 text-zinc-300',
   playlist_invite: 'bg-blue-600/20 text-blue-400',
   sync_invite: 'bg-green-600/20 text-green-400',
   system: 'bg-neutral-700 text-zinc-400',
@@ -52,10 +52,10 @@ const NotifCard: React.FC<{
     animate={{ opacity: 1, y: 0 }}
     exit={{ opacity: 0, x: -40 }}
     transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-    className={`relative bg-neutral-900 rounded-2xl border ${notif.unread ? 'border-purple-500/20' : 'border-white/5'} p-4 mb-2 mx-4`}
+    className={`relative bg-neutral-900 rounded-2xl border ${notif.unread ? 'border-zinc-500/20' : 'border-white/5'} p-4 mb-2 mx-4`}
   >
     {notif.unread && (
-      <span className="absolute top-3.5 right-3.5 h-2 w-2 rounded-full bg-purple-400" />
+      <span className="absolute top-3.5 right-3.5 h-2 w-2 rounded-full bg-zinc-400" />
     )}
 
     <div className="flex items-start gap-3">
@@ -76,7 +76,7 @@ const NotifCard: React.FC<{
           <motion.button
             whileTap={{ scale: 0.95 }}
             onClick={onAccept}
-            className="flex-1 py-2 rounded-xl bg-purple-600 text-white text-xs font-bold active:bg-purple-500 transition-colors flex items-center justify-center gap-1.5"
+            className="flex-1 py-2 rounded-xl bg-zinc-700 text-white text-xs font-bold active:bg-zinc-500 transition-colors flex items-center justify-center gap-1.5"
           >
             <Check className="h-3.5 w-3.5" /> Accept
           </motion.button>
@@ -105,7 +105,7 @@ const NotifCard: React.FC<{
     {!notif.actionable && notif.unread && (
       <button
         onClick={onRead}
-        className="mt-2 text-[11px] text-purple-400 font-semibold"
+        className="mt-2 text-[11px] text-zinc-300 font-semibold"
       >
         Mark as read
       </button>
