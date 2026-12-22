@@ -4,7 +4,7 @@ import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
 import { pool } from '../db.js';
-import { AuthRequest, requireAuth } from '../middleware/auth.js';
+import { AuthRequest, optionalAuth, requireAuth } from '../middleware/auth.js';
 
 const execFileAsync = promisify(execFile);
 const router = Router();
@@ -40,7 +40,7 @@ const searchCache = new Map<string, { results: SoundCloudResult[]; expiresAt: nu
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 // GET /api/soundcloud/search?q=...
-router.get('/search', requireAuth, async (req: AuthRequest, res: Response) => {
+router.get('/search', optionalAuth, async (req: AuthRequest, res: Response) => {
   const q = String(req.query.q || '').trim();
   if (q.length < 2) {
     res.json({ results: [] });
