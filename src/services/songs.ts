@@ -76,16 +76,27 @@ export const searchTorrents = async (
   return results ?? [];
 };
 
-export const downloadTorrent = async (item: TorrentSearchResult): Promise<void> => {
-  await apiFetch('/api/torrents/download', {
-    method: 'POST',
-    body: JSON.stringify({
-      magnet: item.magnet,
-      downloadUrl: item.downloadUrl,
-      sizeBytes: item.sizeBytes,
-      title: item.title,
-    }),
-  });
+export const downloadTorrent = async (
+  item: TorrentSearchResult
+): Promise<{ torrentId: number | null; queued?: boolean }> => {
+  return apiFetch<{ ok: boolean; torrentId: number | null; queued?: boolean }>(
+    '/api/torrents/download',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        magnet: item.magnet,
+        downloadUrl: item.downloadUrl,
+        sizeBytes: item.sizeBytes,
+        title: item.title,
+      }),
+    }
+  );
+};
+
+export const getTorrentJob = async (
+  torrentId: number
+): Promise<{ status: string; progressPct: number; song: any | null; error: string | null }> => {
+  return apiFetch(`/api/torrents/job/${torrentId}`);
 };
 
 export const incrementPlayCount = async (id: string): Promise<void> => {

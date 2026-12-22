@@ -231,6 +231,84 @@ async function resolveTorrentTarget(rawTarget: string): Promise<{ body: BodyInit
   return { body: current, contentType: 'text/plain' };
 }
 
+// Track active torrent -> imported song jobs
+const torrentJobs = new Map<
+  number,
+  { status: 'downloading' | 'importing' | 'done' | 'error'; song?: any; error?: string }
+>();
+
+async function watchAndImportTorrent(torrentId: number, fallbackTitle?: string) {
+  torrentJobs.set(torrentId, { status: 'downloading' });
+  const maxPolls = 180; // up to 6 minutes (2s interval)
+  for (let i = 0; i < maxPolls; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      const resp = await fetch(`${RQBIT_URL}/torrents/${torrentId}`);
+      if (!resp.ok) continue;
+      const info = (await resp.json()) as any;
+      const stats = info?.stats;
+      const isFinished = Boolean(info?.finished || stats?.finished || (stats?.total_bytes > 0 && stats?.progress_bytes >= stats?.total_bytes));
+      if (!isFinished) continue;
+
+      torrentJobs.set(torrentId, { status: 'importing' });
+      const files: any[] = Array.isArray(info?.details?.files) ? info.details.files : [];
+      const audioRelPaths = files
+        .map((f) => String(f.name || ''))
+        .filter((name) => AUDIO_EXTS.has(path.extname(name).toLowerCase()));
+
+      let firstSong: any = null;
+      for (const rel of audioRelPaths) {
+        const fullPath = path.join(TORRENTS_DIR, rel);
+        if (fs.existsSync(fullPath)) {
+          const res = await processAndImportAudioFile(fullPath, {});
+          if (!firstSong) firstSong = res.song;
+        }
+      }
+      if (!firstSong && fallbackTitle) {
+        const candidates = walkAudioFiles(TORRENTS_DIR).filter((p) =>
+          path.basename(p).toLowerCase().includes(fallbackTitle.toLowerCase().slice(0, 12))
+        );
+        if (candidates[0]) {
+          firstSong = (await processAndImportAudioFile(candidates[0], {})).song;
+        }
+      }
+      torrentJobs.set(torrentId, { status: 'done', song: firstSong });
+      return;
+    } catch {
+      // keep polling
+    }
+  }
+  torrentJobs.set(torrentId, { status: 'error', error: 'Torrent download timed out' });
+}
+
+// GET /api/torrents/job/:id — poll download/import progress
+router.get('/job/:id', optionalAuth, async (req: AuthRequest, res: Response) => {
+  const id = Number(req.params.id);
+  const job = torrentJobs.get(id);
+  try {
+    const resp = await fetch(`${RQBIT_URL}/torrents/${id}/stats`);
+    const stats = resp.ok ? ((await resp.json()) as any) : null;
+    const total = Number(stats?.total_bytes || 0);
+    const done = Number(stats?.progress_bytes || stats?.snapshot?.downloaded_and_checked_bytes || 0);
+    const progressPct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    res.json({
+      id,
+      status: job?.status || (stats?.finished ? 'done' : 'downloading'),
+      progressPct,
+      song: job?.song || null,
+      error: job?.error || null,
+    });
+  } catch {
+    res.json({
+      id,
+      status: job?.status || 'downloading',
+      progressPct: 0,
+      song: job?.song || null,
+      error: job?.error || null,
+    });
+  }
+});
+
 // POST /api/torrents/download — send magnet/URL to rqbit (enforces 20MB limit)
 router.post('/download', optionalAuth, async (req: AuthRequest, res: Response) => {
   const { magnet, downloadUrl, sizeBytes, title } = req.body || {};
@@ -257,7 +335,7 @@ router.post('/download', optionalAuth, async (req: AuthRequest, res: Response) =
       body: resolved.body,
     }).then(async (resp) => {
       const text = await resp.text();
-      let parsed: unknown = text;
+      let parsed: any = text;
       try {
         parsed = JSON.parse(text);
       } catch {
@@ -274,9 +352,14 @@ router.post('/download', optionalAuth, async (req: AuthRequest, res: Response) =
     ]);
 
     if ('timedOut' in outcome) {
-      // Let rqbit finish resolving magnet metadata in the background
-      rqbitPromise.catch((err) => console.error('Background rqbit add error:', err));
-      res.status(202).json({ ok: true, queued: true });
+      rqbitPromise
+        .then((r) => {
+          if (r.ok && typeof r.parsed?.id === 'number') {
+            watchAndImportTorrent(r.parsed.id, title);
+          }
+        })
+        .catch((err) => console.error('Background rqbit add error:', err));
+      res.status(202).json({ ok: true, queued: true, torrentId: null });
       return;
     }
 
@@ -284,7 +367,11 @@ router.post('/download', optionalAuth, async (req: AuthRequest, res: Response) =
       res.status(outcome.status).json({ error: 'rqbit failed to add torrent', details: outcome.parsed });
       return;
     }
-    res.status(201).json({ ok: true, torrent: outcome.parsed });
+    const torrentId = typeof outcome.parsed?.id === 'number' ? outcome.parsed.id : null;
+    if (torrentId !== null) {
+      watchAndImportTorrent(torrentId, title);
+    }
+    res.status(201).json({ ok: true, torrentId, torrent: outcome.parsed });
   } catch (err: any) {
     res.status(503).json({ error: err?.message || 'rqbit daemon is unreachable' });
   }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Download } from 'lucide-react';
+import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Download, Check, Ban } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
 import { SONGS_QUERY_KEY } from '../hooks/useSongs';
@@ -10,9 +10,11 @@ import {
   downloadSoundCloudTrack,
   searchTorrents,
   downloadTorrent,
+  getTorrentJob,
   type SoundCloudResult,
   type TorrentSearchResult,
 } from '../services/songs';
+import { normalizeSong } from '../services/normalize';
 import { resolveCover, formatDuration } from '../utils/formatTime';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
@@ -172,6 +174,7 @@ export const Search: React.FC = () => {
   const [torrentResults, setTorrentResults] = useState<TorrentSearchResult[]>([]);
   const [torrentLoading, setTorrentLoading] = useState(false);
   const [torrentError, setTorrentError] = useState<string | null>(null);
+  const [downloadingTorrentId, setDownloadingTorrentId] = useState<string | null>(null);
   const [queuedTorrentIds, setQueuedTorrentIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -223,12 +226,32 @@ export const Search: React.FC = () => {
       setTorrentError(`Skipped "${item.title}" (${item.sizeMb} MB > 20 MB limit)`);
       return;
     }
+    if (downloadingTorrentId) return;
+    setDownloadingTorrentId(item.id);
     setTorrentError(null);
     try {
-      await downloadTorrent(item);
+      const res = await downloadTorrent(item);
       setQueuedTorrentIds((prev) => new Set(prev).add(item.id));
+      if (typeof res.torrentId === 'number') {
+        for (let i = 0; i < 60; i++) {
+          await new Promise((r) => setTimeout(r, 2000));
+          const job = await getTorrentJob(res.torrentId);
+          if (job.status === 'done' && job.song) {
+            const song = normalizeSong(job.song);
+            queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
+            playSong(song, [song]);
+            break;
+          }
+          if (job.status === 'error') {
+            setTorrentError(job.error || 'Torrent download failed');
+            break;
+          }
+        }
+      }
     } catch (err: any) {
       setTorrentError(err?.message || 'Failed to send to rqbit');
+    } finally {
+      setDownloadingTorrentId(null);
     }
   };
 
@@ -357,25 +380,32 @@ export const Search: React.FC = () => {
                   </div>
                 )}
                 {torrentResults.map((item) => {
+                  const isDownloading = downloadingTorrentId === item.id;
                   const queued = queuedTorrentIds.has(item.id);
                   return (
                     <button
                       key={item.id}
-                      disabled={item.tooLarge || queued}
+                      disabled={item.tooLarge || Boolean(downloadingTorrentId)}
                       onClick={() => handleDownloadTorrent(item)}
                       className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left disabled:opacity-50"
                     >
-                      <CoverThumb url={null} fallback={<Download className="h-5 w-5 text-zinc-400" />} />
+                      <CoverThumb url={null} fallback={<Music className="h-5 w-5 text-zinc-400" />} />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold truncate text-white">{item.title}</p>
                         <p className="text-xs text-zinc-400 truncate">
                           {item.indexer} · {item.sizeMb} MB · {item.seeders} seeders
-                          {item.tooLarge ? ' · Too large (>20 MB)' : queued ? ' · Sent to rqbit' : ''}
+                          {item.tooLarge ? ' · Over 20 MB' : ''}
                         </p>
                       </div>
-                      <span className="text-[11px] font-bold text-zinc-300 flex-shrink-0">
-                        {item.tooLarge ? 'SKIP' : queued ? 'QUEUED' : 'GET'}
-                      </span>
+                      {item.tooLarge ? (
+                        <Ban className="h-4 w-4 text-zinc-500 flex-shrink-0" />
+                      ) : isDownloading ? (
+                        <Loader2 className="h-4 w-4 text-zinc-200 animate-spin flex-shrink-0" />
+                      ) : queued ? (
+                        <Check className="h-4 w-4 text-emerald-400 flex-shrink-0" />
+                      ) : (
+                        <Download className="h-4 w-4 text-zinc-400 flex-shrink-0" />
+                      )}
                     </button>
                   );
                 })}
