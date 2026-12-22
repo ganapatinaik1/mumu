@@ -6,6 +6,7 @@ import {
   Music2, Users, Crown, MessageSquare, Cast, ListMusic,
 } from 'lucide-react';
 import { usePlayer } from '../../hooks/usePlayer';
+import { usePlayerTime } from '../../contexts/PlayerContext';
 import { useSync } from '../../contexts/SyncContext';
 import { useAccentTheme } from '../../contexts/AccentThemeContext';
 import { formatTime, resolveCover } from '../../utils/formatTime';
@@ -88,10 +89,11 @@ interface Props {
 
 export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
   const {
-    currentSong, isPlaying, currentTime, duration,
+    currentSong, isPlaying,
     togglePlay, next, prev, seek,
     queue, playbackError,
   } = usePlayer();
+  const { currentTime, duration } = usePlayerTime();
   const { activeSession, connectedFriend, isController } = useSync();
 
   const [queueDrawerOpen, setQueueDrawerOpen] = useState(false);

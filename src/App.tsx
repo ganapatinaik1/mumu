@@ -1,4 +1,5 @@
 import React from 'react';
+import { MotionConfig } from 'framer-motion';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
@@ -51,7 +52,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 
 function App() {
   return (
-    <>
+    <MotionConfig reducedMotion="user" transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
       <SplashScreen duration={2400} />
       <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -99,7 +100,7 @@ function App() {
         </AccentThemeProvider>
       </AuthProvider>
     </QueryClientProvider>
-    </>
+    </MotionConfig>
   );
 }
 

@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Play, Pause, SkipBack, SkipForward, Music, Users, X } from 'lucide-react';
 import { usePlayer } from '../../hooks/usePlayer';
+import { usePlayerTime } from '../../contexts/PlayerContext';
 import { useSync } from '../../contexts/SyncContext';
 import { useAccentTheme } from '../../contexts/AccentThemeContext';
 import { resolveCover } from '../../utils/formatTime';
@@ -38,9 +39,10 @@ const MiniProgressBar: React.FC<{
 // ─── Mini Player ─────────────────────────────────────────────
 export const MusicPlayer: React.FC = () => {
   const {
-    currentSong, isPlaying, currentTime, duration,
+    currentSong, isPlaying,
     togglePlay, next, prev, seek,
   } = usePlayer();
+  const { currentTime, duration } = usePlayerTime();
 
   const { activeSession, connectedFriend, leaveSession } = useSync();
   const { accentRgb } = useAccentTheme();

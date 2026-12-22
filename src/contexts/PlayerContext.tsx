@@ -2,10 +2,12 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import React, {
   createContext,
+  useContext,
   useState,
   useEffect,
   useRef,
   useCallback,
+  useMemo,
 } from 'react';
 import type { Song, PlayerContextType, RepeatMode } from '../types/music';
 import { useSettings } from './SettingsContext';
@@ -20,6 +22,18 @@ import { DEFAULT_HEX as DEFAULT_ACCENT_HEX } from '../contexts/AccentThemeContex
 import { incrementPlayCount } from '../services/songs';
 
 export const PlayerContext = createContext<PlayerContextType | undefined>(undefined);
+
+interface PlayerTimeContextType {
+  currentTime: number;
+  duration: number;
+}
+
+export const PlayerTimeContext = createContext<PlayerTimeContextType>({
+  currentTime: 0,
+  duration: 0,
+});
+
+export const usePlayerTime = () => useContext(PlayerTimeContext);
 
 // Single persistent Audio element — never recreated, never removed from DOM.
 // NO crossOrigin header: Supabase public storage doesn't require it and it
@@ -674,38 +688,70 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, []);
 
+  const playerValue = useMemo<PlayerContextType>(
+    () => ({
+      queue,
+      currentIndex,
+      currentSong,
+      isPlaying,
+      currentTime: 0,
+      duration: 0,
+      volume,
+      isMuted,
+      repeatMode,
+      isShuffle,
+      playbackError,
+      playSong,
+      playQueue,
+      playNext,
+      addToQueue,
+      removeFromQueue,
+      reorderQueue,
+      clearQueue,
+      togglePlay,
+      next,
+      prev,
+      seek,
+      setVolume,
+      toggleMute,
+      toggleRepeat,
+      toggleShuffle,
+    }),
+    [
+      queue,
+      currentIndex,
+      currentSong,
+      isPlaying,
+      volume,
+      isMuted,
+      repeatMode,
+      isShuffle,
+      playbackError,
+      playSong,
+      playQueue,
+      playNext,
+      addToQueue,
+      removeFromQueue,
+      reorderQueue,
+      clearQueue,
+      togglePlay,
+      next,
+      prev,
+      seek,
+      setVolume,
+      toggleMute,
+      toggleRepeat,
+      toggleShuffle,
+    ]
+  );
+
+  const timeValue = useMemo(() => ({ currentTime, duration }), [currentTime, duration]);
+
   return (
-    <PlayerContext.Provider
-      value={{
-        queue,
-        currentIndex,
-        currentSong,
-        isPlaying,
-        currentTime,
-        duration,
-        volume,
-        isMuted,
-        repeatMode,
-        isShuffle,
-        playbackError,
-        playSong,
-        playQueue,
-        playNext,
-        addToQueue,
-        removeFromQueue,
-        reorderQueue,
-        clearQueue,
-        togglePlay,
-        next,
-        prev,
-        seek,
-        setVolume,
-        toggleMute,
-        toggleRepeat,
-        toggleShuffle,
-      }}
-    >
-      {children}
+    <PlayerContext.Provider value={playerValue}>
+      <PlayerTimeContext.Provider value={timeValue}>
+        {children}
+      </PlayerTimeContext.Provider>
     </PlayerContext.Provider>
   );
 };
