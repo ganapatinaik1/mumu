@@ -251,23 +251,40 @@ router.post('/download', optionalAuth, async (req: AuthRequest, res: Response) =
 
   try {
     const resolved = await resolveTorrentTarget(target);
-    const resp = await fetch(`${RQBIT_URL}/torrents?overwrite=true`, {
+    const rqbitPromise = fetch(`${RQBIT_URL}/torrents?overwrite=true`, {
       method: 'POST',
       headers: { 'Content-Type': resolved.contentType },
       body: resolved.body,
+    }).then(async (resp) => {
+      const text = await resp.text();
+      let parsed: unknown = text;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        // keep raw text
+      }
+      return { ok: resp.ok, status: resp.status, parsed };
     });
-    const text = await resp.text();
-    let parsed: unknown = text;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      // keep raw text
-    }
-    if (!resp.ok) {
-      res.status(resp.status).json({ error: 'rqbit failed to add torrent', details: parsed });
+
+    const outcome = await Promise.race([
+      rqbitPromise,
+      new Promise<{ timedOut: true }>((resolve) =>
+        setTimeout(() => resolve({ timedOut: true }), 4000)
+      ),
+    ]);
+
+    if ('timedOut' in outcome) {
+      // Let rqbit finish resolving magnet metadata in the background
+      rqbitPromise.catch((err) => console.error('Background rqbit add error:', err));
+      res.status(202).json({ ok: true, queued: true });
       return;
     }
-    res.status(201).json({ ok: true, torrent: parsed });
+
+    if (!outcome.ok) {
+      res.status(outcome.status).json({ error: 'rqbit failed to add torrent', details: outcome.parsed });
+      return;
+    }
+    res.status(201).json({ ok: true, torrent: outcome.parsed });
   } catch (err: any) {
     res.status(503).json({ error: err?.message || 'rqbit daemon is unreachable' });
   }
