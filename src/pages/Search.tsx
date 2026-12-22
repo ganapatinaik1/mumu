@@ -1,8 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Download } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
+import { SONGS_QUERY_KEY } from '../hooks/useSongs';
+import {
+  searchSoundCloud,
+  downloadSoundCloudTrack,
+  type SoundCloudResult,
+} from '../services/songs';
 import { resolveCover, formatDuration } from '../utils/formatTime';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
@@ -114,13 +121,89 @@ const SectionHeader: React.FC<{ label: string }> = ({ label }) => (
   <p className="px-4 py-1.5 text-[11px] font-bold uppercase tracking-widest text-zinc-500">{label}</p>
 );
 
+const SoundCloudRow: React.FC<{
+  item: SoundCloudResult;
+  downloadingId: string | null;
+  onSelect: (item: SoundCloudResult) => void;
+}> = ({ item, downloadingId, onSelect }) => {
+  const isDownloading = downloadingId === item.id;
+  return (
+    <button
+      disabled={Boolean(downloadingId)}
+      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left disabled:opacity-60"
+      onClick={() => onSelect(item)}
+    >
+      <CoverThumb url={item.thumbnail} fallback={<Music className="h-5 w-5 text-zinc-400" />} />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold truncate text-white">{item.title}</p>
+        <p className="text-xs text-zinc-400 truncate">
+          {item.artist} · SoundCloud
+        </p>
+      </div>
+      <span className="text-xs text-zinc-500 flex-shrink-0">{formatDuration(item.duration)}</span>
+      {isDownloading ? (
+        <Loader2 className="h-4 w-4 text-zinc-200 animate-spin flex-shrink-0" />
+      ) : (
+        <Download className="h-4 w-4 text-zinc-400 flex-shrink-0" />
+      )}
+    </button>
+  );
+};
+
 // ─── Main Search Page ─────────────────────────────────────────
 export const Search: React.FC = () => {
   const [input, setInput] = useState('');
   const [category, setCategory] = useState<SearchCategory>('all');
   const query = useDebounce(input);
+  const queryClient = useQueryClient();
+  const { playSong } = usePlayer();
 
   const { data, isLoading, isError, error } = useSearch(query);
+
+  const [scResults, setScResults] = useState<SoundCloudResult[]>([]);
+  const [scLoading, setScLoading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [scError, setScError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setScResults([]);
+      setScError(null);
+      return;
+    }
+    let cancelled = false;
+    setScLoading(true);
+    setScError(null);
+    searchSoundCloud(trimmed)
+      .then((res) => {
+        if (!cancelled) setScResults(res);
+      })
+      .catch((err) => {
+        if (!cancelled) setScError(err?.message || 'SoundCloud search failed');
+      })
+      .finally(() => {
+        if (!cancelled) setScLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [query]);
+
+  const handleSelectSoundCloud = async (item: SoundCloudResult) => {
+    if (downloadingId) return;
+    setDownloadingId(item.id);
+    setScError(null);
+    try {
+      const song = await downloadSoundCloudTrack(item);
+      queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
+      playSong(song, [song]);
+    } catch (err: any) {
+      setScError(err?.message || 'Failed to download track');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const totalResults = data
     ? data.songs.length + data.artists.length + data.albums.length + data.users.length
@@ -203,7 +286,7 @@ export const Search: React.FC = () => {
         )}
 
         {/* No results */}
-        {query && !isLoading && !isError && totalResults === 0 && (
+        {query && !isLoading && !isError && totalResults === 0 && !scLoading && scResults.length === 0 && (
           <div className="flex flex-col items-center justify-center pt-20 px-8 text-center">
             <p className="text-white font-semibold mb-1">No results for "{query}"</p>
             <p className="text-zinc-500 text-sm">Try a different search term.</p>
@@ -211,27 +294,49 @@ export const Search: React.FC = () => {
         )}
 
         {/* Results */}
-        {data && totalResults > 0 && (
+        {((data && totalResults > 0) || scResults.length > 0 || scLoading || scError) && (
           <div className="py-2">
-            {show('songs') && data.songs.length > 0 && (
+            {show('songs') && data && data.songs.length > 0 && (
               <section>
                 <SectionHeader label="Songs" />
                 {data.songs.map((s) => <SongRow key={s.id} song={s} queue={data.songs} />)}
               </section>
             )}
-            {show('artists') && data.artists.length > 0 && (
+            {show('songs') && (scLoading || scResults.length > 0 || scError) && (
+              <section className="mt-2">
+                <SectionHeader label="SoundCloud (Download & Play)" />
+                {scError && (
+                  <p className="px-4 py-1 text-xs text-red-400">{scError}</p>
+                )}
+                {scLoading && (
+                  <div className="flex items-center gap-2 px-4 py-3 text-xs text-zinc-400">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Searching SoundCloud…
+                  </div>
+                )}
+                {scResults.map((item) => (
+                  <SoundCloudRow
+                    key={item.id}
+                    item={item}
+                    downloadingId={downloadingId}
+                    onSelect={handleSelectSoundCloud}
+                  />
+                ))}
+              </section>
+            )}
+            {show('artists') && data && data.artists.length > 0 && (
               <section>
                 <SectionHeader label="Artists" />
                 {data.artists.map((a) => <ArtistRow key={a.id} artist={a} />)}
               </section>
             )}
-            {show('albums') && data.albums.length > 0 && (
+            {show('albums') && data && data.albums.length > 0 && (
               <section>
                 <SectionHeader label="Albums" />
                 {data.albums.map((a) => <AlbumRow key={a.id} album={a} />)}
               </section>
             )}
-            {show('users') && data.users.length > 0 && (
+            {show('users') && data && data.users.length > 0 && (
               <section>
                 <SectionHeader label="People" />
                 {data.users.map((u) => <UserRow key={u.id} profile={u} />)}

@@ -24,6 +24,30 @@ export const fetchRecentlyPlayed = async (): Promise<Song[]> => {
   return (history ?? []).map(normalizeSong);
 };
 
+export interface SoundCloudResult {
+  id: string;
+  title: string;
+  artist: string;
+  duration: number | null;
+  thumbnail: string | null;
+  url: string;
+}
+
+export const searchSoundCloud = async (query: string): Promise<SoundCloudResult[]> => {
+  const { results } = await apiFetch<{ results: SoundCloudResult[] }>(
+    `/api/soundcloud/search?q=${encodeURIComponent(query)}`
+  );
+  return results ?? [];
+};
+
+export const downloadSoundCloudTrack = async (track: SoundCloudResult): Promise<Song> => {
+  const { song } = await apiFetch<{ song: any }>('/api/soundcloud/download', {
+    method: 'POST',
+    body: JSON.stringify(track),
+  });
+  return normalizeSong(song);
+};
+
 export const incrementPlayCount = async (id: string): Promise<void> => {
   try {
     await apiFetch(`/api/songs/${encodeURIComponent(id)}/play`, {
