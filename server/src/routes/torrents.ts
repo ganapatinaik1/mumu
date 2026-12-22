@@ -1,0 +1,260 @@
+import { Router, Response } from 'express';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+import path from 'path';
+import fs from 'fs';
+import { pool } from '../db.js';
+import { AuthRequest, requireAdmin, requireAuth } from '../middleware/auth.js';
+
+const execFileAsync = promisify(execFile);
+const router = Router();
+
+const RQBIT_URL = (process.env.RQBIT_URL || 'http://127.0.0.1:3030').replace(/\/$/, '');
+const STORAGE_DIR = process.env.STORAGE_DIR || path.resolve('./storage');
+const TORRENTS_DIR = path.join(STORAGE_DIR, 'torrents');
+const COMPRESSED_DIR = path.join(STORAGE_DIR, 'audio-files', 'compressed');
+
+const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.aac', '.flac', '.wav', '.ogg', '.opus']);
+const ALREADY_COMPRESSED_EXTS = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.opus']);
+
+fs.mkdirSync(TORRENTS_DIR, { recursive: true });
+fs.mkdirSync(COMPRESSED_DIR, { recursive: true });
+
+interface ProbeInfo {
+  duration: number | null;
+  bitrateKbps: number | null;
+}
+
+async function probeAudio(filePath: string): Promise<ProbeInfo> {
+  try {
+    const { stdout } = await execFileAsync('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'format=duration,bit_rate',
+      '-of', 'json',
+      filePath,
+    ]);
+    const parsed = JSON.parse(stdout);
+    const duration = parsed?.format?.duration ? Math.round(Number(parsed.format.duration)) : null;
+    const bitrateKbps = parsed?.format?.bit_rate ? Math.round(Number(parsed.format.bit_rate) / 1000) : null;
+    return { duration, bitrateKbps };
+  } catch {
+    return { duration: null, bitrateKbps: null };
+  }
+}
+
+function cleanBaseName(filePath: string): string {
+  return path
+    .basename(filePath, path.extname(filePath))
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48) || 'track';
+}
+
+function titleFromFilename(filePath: string): string {
+  return path
+    .basename(filePath, path.extname(filePath))
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function walkAudioFiles(dir: string): string[] {
+  const results: string[] = [];
+  if (!fs.existsSync(dir)) return results;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkAudioFiles(full));
+    } else if (AUDIO_EXTS.has(path.extname(entry.name).toLowerCase())) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+async function processAndImportAudioFile(
+  srcPath: string,
+  options: { artistName?: string; genre?: string; targetBitrateKbps?: number } = {}
+) {
+  const ext = path.extname(srcPath).toLowerCase();
+  const targetBitrate = options.targetBitrateKbps ?? 128;
+  const probe = await probeAudio(srcPath);
+
+  const isAlreadyCompressed =
+    ALREADY_COMPRESSED_EXTS.has(ext) &&
+    probe.bitrateKbps !== null &&
+    probe.bitrateKbps <= 192;
+
+  const outExt = isAlreadyCompressed ? ext : '.mp3';
+  const outName = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${cleanBaseName(srcPath)}${outExt}`;
+  const destPath = path.join(COMPRESSED_DIR, outName);
+
+  let mode: 'copied_compressed' | 'transcoded_mp3' = 'copied_compressed';
+  if (isAlreadyCompressed) {
+    fs.copyFileSync(srcPath, destPath);
+  } else {
+    mode = 'transcoded_mp3';
+    await execFileAsync('ffmpeg', [
+      '-y',
+      '-i', srcPath,
+      '-vn',
+      '-c:a', 'libmp3lame',
+      '-b:a', `${targetBitrate}k`,
+      '-ac', '2',
+      '-ar', '44100',
+      destPath,
+    ]);
+  }
+
+  const stat = fs.statSync(destPath);
+  const finalProbe = mode === 'copied_compressed' ? probe : await probeAudio(destPath);
+
+  let artistId: string | null = null;
+  if (options.artistName?.trim()) {
+    const cleanArtist = options.artistName.trim();
+    const existing = await pool.query(
+      'SELECT id FROM public.artists WHERE LOWER(name) = LOWER($1) LIMIT 1',
+      [cleanArtist]
+    );
+    if (existing.rows[0]) {
+      artistId = existing.rows[0].id;
+    } else {
+      const created = await pool.query(
+        'INSERT INTO public.artists (name) VALUES ($1) RETURNING id',
+        [cleanArtist]
+      );
+      artistId = created.rows[0].id;
+    }
+  }
+
+  const title = titleFromFilename(srcPath);
+  const audioUrl = `/storage/audio-files/compressed/${outName}`;
+
+  const { rows } = await pool.query(
+    `INSERT INTO public.songs (
+      title, artist_id, duration, genre, audio_url,
+      bitrate_kbps, file_size_bytes, audio_format
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    RETURNING *`,
+    [
+      title,
+      artistId,
+      finalProbe.duration ?? 0,
+      options.genre || null,
+      audioUrl,
+      finalProbe.bitrateKbps ?? (isAlreadyCompressed ? null : targetBitrate),
+      stat.size,
+      outExt.replace('.', ''),
+    ]
+  );
+
+  return { song: rows[0], mode, source: path.basename(srcPath) };
+}
+
+// GET /api/torrents/status — check rqbit health & list torrents
+router.get('/status', requireAuth, requireAdmin, async (_req: AuthRequest, res: Response) => {
+  try {
+    const resp = await fetch(`${RQBIT_URL}/torrents`);
+    if (!resp.ok) {
+      res.status(502).json({ error: `rqbit returned ${resp.status}`, rqbit_online: false });
+      return;
+    }
+    const data = await resp.json();
+    res.json({ rqbit_online: true, rqbit_url: RQBIT_URL, torrents: data });
+  } catch (err: any) {
+    res.status(503).json({
+      rqbit_online: false,
+      error: err?.message || 'rqbit daemon is unreachable',
+    });
+  }
+});
+
+// POST /api/torrents/add — add magnet link or .torrent URL to rqbit
+router.post('/add', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
+  const { magnet, url } = req.body || {};
+  const target = String(magnet || url || '').trim();
+  if (!target) {
+    res.status(400).json({ error: 'Provide a magnet link or torrent URL' });
+    return;
+  }
+
+  try {
+    const resp = await fetch(`${RQBIT_URL}/torrents?overwrite=true`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: target,
+    });
+    const text = await resp.text();
+    let parsed: unknown = text;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      // keep raw text
+    }
+    if (!resp.ok) {
+      res.status(resp.status).json({ error: 'Failed to add torrent', details: parsed });
+      return;
+    }
+    res.status(201).json({ ok: true, torrent: parsed });
+  } catch (err: any) {
+    res.status(503).json({ error: err?.message || 'rqbit daemon is unreachable' });
+  }
+});
+
+// DELETE /api/torrents/:id — remove torrent from rqbit
+router.delete('/:id', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
+  const deleteFiles = req.query.delete_files === 'true';
+  try {
+    const endpoint = `${RQBIT_URL}/torrents/${encodeURIComponent(String(req.params.id))}${deleteFiles ? '/delete' : '/forget'}`;
+    const resp = await fetch(endpoint, { method: 'POST' });
+    res.status(resp.ok ? 200 : resp.status).json({ ok: resp.ok });
+  } catch (err: any) {
+    res.status(503).json({ error: err?.message || 'rqbit daemon is unreachable' });
+  }
+});
+
+// GET /api/torrents/files — list downloaded audio files ready to import
+router.get('/files', requireAuth, requireAdmin, async (_req: AuthRequest, res: Response) => {
+  const files = walkAudioFiles(TORRENTS_DIR).map((full) => {
+    const stat = fs.statSync(full);
+    return {
+      relativePath: path.relative(TORRENTS_DIR, full),
+      sizeBytes: stat.size,
+      ext: path.extname(full).toLowerCase(),
+    };
+  });
+  res.json({ files });
+});
+
+// POST /api/torrents/import — import & auto-compress (or copy if already compressed)
+router.post('/import', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
+  const { relativePath, artistName, genre, targetBitrateKbps } = req.body || {};
+  try {
+    const targets = relativePath
+      ? [path.resolve(TORRENTS_DIR, String(relativePath))]
+      : walkAudioFiles(TORRENTS_DIR);
+
+    const safeTargets = targets.filter((p) => p.startsWith(TORRENTS_DIR) && fs.existsSync(p));
+    if (safeTargets.length === 0) {
+      res.status(404).json({ error: 'No matching audio files found in torrents folder' });
+      return;
+    }
+
+    const imported = [];
+    for (const filePath of safeTargets) {
+      const result = await processAndImportAudioFile(filePath, {
+        artistName,
+        genre,
+        targetBitrateKbps: targetBitrateKbps ? Number(targetBitrateKbps) : 128,
+      });
+      imported.push(result);
+    }
+
+    res.status(201).json({ count: imported.length, imported });
+  } catch (err: any) {
+    console.error('Torrent import error:', err);
+    res.status(500).json({ error: err?.message || 'Import failed' });
+  }
+});
+
+export default router;

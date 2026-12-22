@@ -11,6 +11,7 @@ import { useSync } from '../contexts/SyncContext';
 import { resolveCover, getTimeGreeting } from '../utils/formatTime';
 import { extractCardPalette, getFallbackPalette, type CardPalette } from '../utils/cardColor';
 import { SongActionMenu } from '../components/common/SongActionMenu';
+import { AddToLibraryButton } from '../components/common/AddToLibraryButton';
 import type { Song, Playlist } from '../types/music';
 
 type HomeTab = 'all' | 'recent';
@@ -115,15 +116,19 @@ const ColoredSongCard: React.FC<ColoredSongCardProps> = React.memo(
           </p>
         </div>
 
-        {/* Right Action Icon */}
-        <div onClick={(e) => e.stopPropagation()} className="flex-shrink-0 pr-1">
+        {/* Right Actions: Spotify-style Add to Library + Menu */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`flex items-center gap-1 flex-shrink-0 pr-0.5 ${iconColor}`}
+        >
+          <AddToLibraryButton song={song} size="sm" />
           <SongActionMenu
             song={song}
             playlists={playlists}
             onPlayNext={onPlayNext}
             onAddToQueue={onAddToQueue}
           >
-            <div className={`p-2 transition-colors ${iconColor}`}>
+            <div className="p-1.5 transition-colors">
               <MoreVertical className="h-5 w-5" />
             </div>
           </SongActionMenu>
