@@ -36,11 +36,21 @@ function safeSlug(input: string): string {
   );
 }
 
+const searchCache = new Map<string, { results: SoundCloudResult[]; expiresAt: number }>();
+const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
 // GET /api/soundcloud/search?q=...
 router.get('/search', requireAuth, async (req: AuthRequest, res: Response) => {
   const q = String(req.query.q || '').trim();
-  if (!q) {
+  if (q.length < 2) {
     res.json({ results: [] });
+    return;
+  }
+
+  const cacheKey = q.toLowerCase();
+  const cached = searchCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.json({ results: cached.results, cached: true });
     return;
   }
 
@@ -48,13 +58,16 @@ router.get('/search', requireAuth, async (req: AuthRequest, res: Response) => {
     const { stdout } = await execFileAsync(
       YTDLP_BIN,
       [
+        '--no-config',
+        '--ignore-errors',
         '--dump-json',
         '--flat-playlist',
         '--no-warnings',
         '--skip-download',
-        `scsearch8:${q}`,
+        '--socket-timeout', '8',
+        `scsearch6:${q}`,
       ],
-      { timeout: 25000, maxBuffer: 10 * 1024 * 1024 }
+      { timeout: 15000, maxBuffer: 5 * 1024 * 1024 }
     );
 
     const results: SoundCloudResult[] = stdout
@@ -83,6 +96,13 @@ router.get('/search', requireAuth, async (req: AuthRequest, res: Response) => {
         }
       })
       .filter((x): x is SoundCloudResult => x !== null);
+
+    // Keep cache bounded to 100 entries on micro VM
+    if (searchCache.size >= 100) {
+      const oldestKey = searchCache.keys().next().value;
+      if (oldestKey) searchCache.delete(oldestKey);
+    }
+    searchCache.set(cacheKey, { results, expiresAt: Date.now() + SEARCH_CACHE_TTL_MS });
 
     res.json({ results });
   } catch (err: any) {

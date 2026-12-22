@@ -33,9 +33,13 @@ export interface SoundCloudResult {
   url: string;
 }
 
-export const searchSoundCloud = async (query: string): Promise<SoundCloudResult[]> => {
+export const searchSoundCloud = async (
+  query: string,
+  signal?: AbortSignal
+): Promise<SoundCloudResult[]> => {
   const { results } = await apiFetch<{ results: SoundCloudResult[] }>(
-    `/api/soundcloud/search?q=${encodeURIComponent(query)}`
+    `/api/soundcloud/search?q=${encodeURIComponent(query)}`,
+    { signal }
   );
   return results ?? [];
 };

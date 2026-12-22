@@ -154,7 +154,8 @@ const SoundCloudRow: React.FC<{
 export const Search: React.FC = () => {
   const [input, setInput] = useState('');
   const [category, setCategory] = useState<SearchCategory>('all');
-  const query = useDebounce(input);
+  const query = useDebounce(input, 300);
+  const scQuery = useDebounce(input, 600);
   const queryClient = useQueryClient();
   const { playSong } = usePlayer();
 
@@ -166,29 +167,30 @@ export const Search: React.FC = () => {
   const [scError, setScError] = useState<string | null>(null);
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (!trimmed) {
+    const trimmed = scQuery.trim();
+    if (trimmed.length < 3) {
       setScResults([]);
       setScError(null);
+      setScLoading(false);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     setScLoading(true);
     setScError(null);
-    searchSoundCloud(trimmed)
+    searchSoundCloud(trimmed, controller.signal)
       .then((res) => {
-        if (!cancelled) setScResults(res);
+        if (!controller.signal.aborted) setScResults(res);
       })
       .catch((err) => {
-        if (!cancelled) setScError(err?.message || 'SoundCloud search failed');
+        if (!controller.signal.aborted) setScError(err?.message || 'SoundCloud search failed');
       })
       .finally(() => {
-        if (!cancelled) setScLoading(false);
+        if (!controller.signal.aborted) setScLoading(false);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [query]);
+  }, [scQuery]);
 
   const handleSelectSoundCloud = async (item: SoundCloudResult) => {
     if (downloadingId) return;
