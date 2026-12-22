@@ -208,6 +208,29 @@ router.get('/search', optionalAuth, async (req: AuthRequest, res: Response) => {
   }
 });
 
+// Resolve Prowlarr HTTP download URLs (which 301/302 redirect to magnet:? or return .torrent bytes)
+async function resolveTorrentTarget(rawTarget: string): Promise<{ body: BodyInit; contentType: string }> {
+  let current = rawTarget;
+  for (let hop = 0; hop < 5; hop++) {
+    if (current.startsWith('magnet:')) {
+      return { body: current, contentType: 'text/plain' };
+    }
+    const resp = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    if (resp.status >= 300 && resp.status < 400) {
+      const loc = resp.headers.get('location');
+      if (!loc) break;
+      current = loc.startsWith('http') || loc.startsWith('magnet:') ? loc : new URL(loc, current).toString();
+      continue;
+    }
+    if (!resp.ok) {
+      throw new Error(`Torrent URL returned HTTP ${resp.status}`);
+    }
+    const buf = Buffer.from(await resp.arrayBuffer());
+    return { body: buf, contentType: 'application/x-bittorrent' };
+  }
+  return { body: current, contentType: 'text/plain' };
+}
+
 // POST /api/torrents/download — send magnet/URL to rqbit (enforces 20MB limit)
 router.post('/download', optionalAuth, async (req: AuthRequest, res: Response) => {
   const { magnet, downloadUrl, sizeBytes, title } = req.body || {};
@@ -227,10 +250,11 @@ router.post('/download', optionalAuth, async (req: AuthRequest, res: Response) =
   }
 
   try {
+    const resolved = await resolveTorrentTarget(target);
     const resp = await fetch(`${RQBIT_URL}/torrents?overwrite=true`, {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body: target,
+      headers: { 'Content-Type': resolved.contentType },
+      body: resolved.body,
     });
     const text = await resp.text();
     let parsed: unknown = text;
