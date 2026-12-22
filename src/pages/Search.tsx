@@ -158,7 +158,7 @@ export const Search: React.FC = () => {
   const [input, setInput] = useState('');
   const [category, setCategory] = useState<SearchCategory>('all');
   const query = useDebounce(input, 300);
-  const scQuery = useDebounce(input, 600);
+  const scQuery = useDebounce(input, 350);
   const queryClient = useQueryClient();
   const { playSong } = usePlayer();
 
@@ -354,9 +354,14 @@ export const Search: React.FC = () => {
                 {data.songs.map((s) => <SongRow key={s.id} song={s} queue={data.songs} />)}
               </section>
             )}
-            {show('songs') && (torrentResults.length > 0 || scResults.length > 0) && (
+            {show('songs') && (torrentResults.length > 0 || scResults.length > 0 || scLoading || torrentLoading) && (
               <section className="mt-2">
-                <SectionHeader label="More Results" />
+                <div className="flex items-center justify-between pr-4">
+                  <SectionHeader label="More Results" />
+                  {(scLoading || torrentLoading) && (
+                    <Loader2 className="h-3.5 w-3.5 text-zinc-400 animate-spin" />
+                  )}
+                </div>
                 {scResults.map((item) => (
                   <SoundCloudRow
                     key={item.id}
