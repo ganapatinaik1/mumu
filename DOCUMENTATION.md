@@ -115,3 +115,15 @@ rows).
 - Build innertubex (sdk36, AGP 9.5.3): `cd /tmp/kilo/innertubex && gradle-9.7.1 :assemble`
 - Build quackjs: `cd /tmp/kilo/quackjs && gradle-9.7.1 :assemble`
 - Install: `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`
+
+## On-device test checklist (when phone connected)
+1. Install APK. Launch. Sign in to YouTube if prompted (gate).
+2. Home: check "Made For You" and "Your Playlists" rows render; tap a card -> plays.
+3. Search: type a query; tap Artists/Albums/Playlists tabs -> native results load
+   (spinner then rows). Tap an artist -> /artist/:id page (header blur, tracks,
+   Play/Shuffle). Tap an album -> /album/:id. Tap a playlist -> /ytplaylist/:id.
+4. Player: full-screen -> Lyrics icon (MessageSquare, bottom-left) -> synced lines
+   highlight with playback; check it fetches (LRCLIB).
+5. Playback: tap a song -> should play (native innertubex extraction). Confirm
+   no 400/403 and audio advances.
+6. Covers: verify not blurry / loading (maxres upgrade + object-cover).
