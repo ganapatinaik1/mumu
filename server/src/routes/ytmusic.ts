@@ -124,7 +124,7 @@ router.get('/stream/:videoId', async (req, res: Response) => {
     const yt = await getInnertube();
     const info = await yt.getBasicInfo(videoId);
     const format = info.chooseFormat({ type: 'audio', quality: 'best' });
-    const streamUrl = format?.decipher(yt.session.player);
+    const streamUrl = format ? await format.decipher(yt.session.player) : null;
 
     if (streamUrl) {
       const headers: Record<string, string> = {};
