@@ -85,6 +85,11 @@ ANDROID_VR/IOS, 403 for TV) even with a valid logged-in cookie.
   rows in search navigate there. Detail pages got a blurred cover backdrop +
   sticky blur header.
 
+
+## Detail pages: shuffle + Your Playlists row
+- YtDetailsPage: Play + Shuffle buttons (shuffle queues shuffled tracks via
+  streamYTMusicTrack). Home: "Your Playlists" horizontal row.
+
 ## Build notes
 - Gradle 9.7.1, AGP 9.5.3, Kotlin 2.5.0, compileSdk 37, JDK 21.
 - innertubex/quackjs vendored in android/third_party (includeBuild relative paths).
