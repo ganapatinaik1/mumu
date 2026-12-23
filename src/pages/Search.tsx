@@ -10,7 +10,6 @@ import {
   streamYTMusicTrack,
   type YTMusicResult,
 } from '../services/songs';
-import { normalizeSong } from '../services/normalize';
 import { resolveCover, formatDuration } from '../utils/formatTime';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
