@@ -3,17 +3,17 @@ import type { YTMusicResult } from './songs';
 
 let ytPromise: Promise<Innertube> | null = null;
 
-function getClientInnertube(): Promise<Innertube> {
-  if (!ytPromise) {
-    ytPromise = Innertube.create({
-      client_type: ClientType.WEB,
-      retrieve_player: true,
-    }).catch((err) => {
-      ytPromise = null;
-      throw err;
-    });
-  }
-  return ytPromise;
+function getClientInnertube(clientType: ClientType = ClientType.WEB): Promise<Innertube> {
+  if (clientType === ClientType.WEB && ytPromise) return ytPromise;
+  const p = Innertube.create({
+    client_type: clientType,
+    retrieve_player: clientType === ClientType.WEB,
+  }).catch((err) => {
+    if (clientType === ClientType.WEB) ytPromise = null;
+    throw err;
+  });
+  if (clientType === ClientType.WEB) ytPromise = p;
+  return p;
 }
 
 const streamUrlCache = new Map<string, { url: string; expiresAt: number }>();
@@ -79,17 +79,28 @@ export async function resolveYTStreamUrl(videoId: string): Promise<string> {
     return cached.url;
   }
 
-  const yt = await getClientInnertube();
-  const info = await yt.getBasicInfo(videoId);
-  const format = info.chooseFormat({ type: 'audio', quality: 'best' });
-  const url = format ? await format.decipher(yt.session.player) : null;
+  // Try ANDROID and IOS first (direct URLs, no JS player decipher needed), then WEB
+  for (const ct of [ClientType.ANDROID, ClientType.IOS, ClientType.WEB]) {
+    try {
+      const yt = await getClientInnertube(ct);
+      const info = await yt.getBasicInfo(videoId);
+      const format = info.chooseFormat({ type: 'audio', quality: 'best' });
+      const url = format
+        ? ct === ClientType.WEB
+          ? await format.decipher(yt.session.player)
+          : format.url || (await format.decipher(yt.session.player))
+        : null;
 
-  if (!url) {
-    throw new Error('Could not resolve audio stream');
+      if (url) {
+        streamUrlCache.set(videoId, { url, expiresAt: Date.now() + STREAM_TTL_MS });
+        return url;
+      }
+    } catch (err) {
+      console.warn(`YT stream resolve failed for ${ct}:`, err);
+    }
   }
 
-  streamUrlCache.set(videoId, { url, expiresAt: Date.now() + STREAM_TTL_MS });
-  return url;
+  throw new Error('Could not resolve audio stream');
 }
 
 /**
