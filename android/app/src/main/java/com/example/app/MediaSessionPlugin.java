@@ -24,6 +24,7 @@ import java.net.HttpURLConnection;
 public class MediaSessionPlugin extends Plugin {
 
     private boolean isActive = false;
+    private static volatile boolean appForeground = false;
     private String currentTitle = "";
     private String currentArtist = "";
     private String currentAlbum = "";
@@ -161,58 +162,83 @@ public class MediaSessionPlugin extends Plugin {
     }
 
     private void startForegroundService() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            android.app.NotificationChannel channel = new android.app.NotificationChannel(
-                CHANNEL_ID,
-                getContext().getString(R.string.media_playback_channel),
-                android.app.NotificationManager.IMPORTANCE_LOW
-            );
-            channel.setDescription("Shows playback controls and current song info");
-            android.app.NotificationManager manager = getContext().getSystemService(android.app.NotificationManager.class);
-            if (manager != null) {
-                manager.createNotificationChannel(channel);
+        // Android 14+ forbids starting a foreground service from the background.
+        // When the app isn't visible, do a plain (background-limited) start and
+        // swallow failures so the plugin callback never crashes the bridge.
+        if (!appForeground) {
+            try {
+                Intent si = new Intent(getContext(), MediaSessionService.class);
+                si.setAction(ACTION_UPDATE_NOTIFICATION);
+                si.putExtra("state", currentState);
+                getContext().startService(si);
+            } catch (Throwable t) {
+                android.util.Log.w("MediaSessionPlugin", "Background FGS start blocked: " + t.getMessage());
             }
+            return;
         }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                android.app.NotificationChannel channel = new android.app.NotificationChannel(
+                    CHANNEL_ID,
+                    getContext().getString(R.string.media_playback_channel),
+                    android.app.NotificationManager.IMPORTANCE_LOW
+                );
+                channel.setDescription("Shows playback controls and current song info");
+                android.app.NotificationManager manager = getContext().getSystemService(android.app.NotificationManager.class);
+                if (manager != null) {
+                    manager.createNotificationChannel(channel);
+                }
+            }
 
-        Intent serviceIntent = new Intent(getContext(), MediaSessionService.class);
-        serviceIntent.setAction(ACTION_UPDATE_NOTIFICATION);
-        serviceIntent.putExtra("title", currentTitle);
-        serviceIntent.putExtra("artist", currentArtist);
-        serviceIntent.putExtra("album", currentAlbum);
-        serviceIntent.putExtra("duration", currentDuration);
-        serviceIntent.putExtra("position", currentPosition);
-        serviceIntent.putExtra("state", currentState);
-        serviceIntent.putExtra("isPlaying", true);
+            Intent serviceIntent = new Intent(getContext(), MediaSessionService.class);
+            serviceIntent.setAction(ACTION_UPDATE_NOTIFICATION);
+            serviceIntent.putExtra("title", currentTitle);
+            serviceIntent.putExtra("artist", currentArtist);
+            serviceIntent.putExtra("album", currentAlbum);
+            serviceIntent.putExtra("duration", currentDuration);
+            serviceIntent.putExtra("position", currentPosition);
+            serviceIntent.putExtra("state", currentState);
+            serviceIntent.putExtra("isPlaying", true);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ContextCompat.startForegroundService(getContext(), serviceIntent);
-        } else {
-            getContext().startService(serviceIntent);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContextCompat.startForegroundService(getContext(), serviceIntent);
+            } else {
+                getContext().startService(serviceIntent);
+            }
+        } catch (Throwable t) {
+            android.util.Log.w("MediaSessionPlugin", "FGS start failed: " + t.getMessage());
         }
     }
 
     private void sendUpdateNotificationIntent() {
-        Intent serviceIntent = new Intent(getContext(), MediaSessionService.class);
-        serviceIntent.setAction(ACTION_UPDATE_NOTIFICATION);
-        serviceIntent.putExtra("title", currentTitle);
-        serviceIntent.putExtra("artist", currentArtist);
-
-        serviceIntent.putExtra("album", currentAlbum);
-        serviceIntent.putExtra("duration", currentDuration);
-        serviceIntent.putExtra("position", currentPosition);
-        serviceIntent.putExtra("state", currentState);
-
-        getContext().startService(serviceIntent);
+        try {
+            Intent serviceIntent = new Intent(getContext(), MediaSessionService.class);
+            serviceIntent.setAction(ACTION_UPDATE_NOTIFICATION);
+            serviceIntent.putExtra("title", currentTitle);
+            serviceIntent.putExtra("artist", currentArtist);
+            serviceIntent.putExtra("album", currentAlbum);
+            serviceIntent.putExtra("duration", currentDuration);
+            serviceIntent.putExtra("position", currentPosition);
+            serviceIntent.putExtra("state", currentState);
+            getContext().startService(serviceIntent);
+        } catch (Throwable t) {
+            android.util.Log.w("MediaSessionPlugin", "update notification start failed: " + t.getMessage());
+        }
     }
 
     private void stopForegroundService() {
-        Intent serviceIntent = new Intent(getContext(), MediaSessionService.class);
-        serviceIntent.setAction(ACTION_STOP_FOREGROUND);
-        getContext().startService(serviceIntent);
+        try {
+            Intent serviceIntent = new Intent(getContext(), MediaSessionService.class);
+            serviceIntent.setAction(ACTION_STOP_FOREGROUND);
+            getContext().startService(serviceIntent);
+        } catch (Throwable t) {
+            android.util.Log.w("MediaSessionPlugin", "stop foreground failed: " + t.getMessage());
+        }
     }
 
     @Override
     protected void handleOnPause() {
+        appForeground = false;
         super.handleOnPause();
         if (!"playing".equals(currentState)) {
             stopForegroundService();
@@ -221,6 +247,7 @@ public class MediaSessionPlugin extends Plugin {
 
     @Override
     protected void handleOnResume() {
+        appForeground = true;
         super.handleOnResume();
         if (isActive && "playing".equals(currentState)) {
             sendUpdateNotificationIntent();
