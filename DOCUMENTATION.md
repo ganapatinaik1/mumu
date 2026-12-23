@@ -95,6 +95,23 @@ ANDROID_VR/IOS, 403 for TV) even with a valid logged-in cookie.
 - innertubex/quackjs vendored in android/third_party (includeBuild relative paths).
 - Tested build: android/app/build/outputs/apk/debug/app-debug.apk
 
+
+## Latest fixes (Home redesign + bugs)
+- Home fully redesigned (single For You feed, removed All/Recently tabs): square
+  "Made For You" mix grid, "Your Library" square blocks, horizontal "Recommended"
+  square cards, "Recently played" square row. Square block cards per request.
+- Song-switch bug fixed: old audio now pauses/reset IMMEDIATELY when the target
+  song changes (before the async URL resolve), so it no longer keeps playing.
+- Artist resolution: new `resolveYTArtist()` in ytmusicClient falls back through
+  artists array / artist / author / subtitle ("A • B" → A) / " - Artist" to avoid
+  "Unknown Artist".
+- Covers: enhanceCoverUrl upgrades YT thumbnails to maxres/sd/hq; detail pages and
+  Home use it.
+
+## Build note
+- Needs JDK 21 (innertubex toolchain). Temurin 21 at /tmp/jdk-21.0.13.1+2
+  (recreate if /tmp is cleaned). Gradle 9.7.1 / AGP 9.5.3 / Kotlin 2.5 / SDK 37.
+
 ## Useful commands
 - Build app: `cd android && JAVA_HOME=/tmp/kilo/jdk-21.0.13.1+2 ./gradlew :app:assembleDebug`
 
