@@ -25,7 +25,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -34,19 +33,11 @@ import kotlinx.serialization.json.put
 class YtBrowsePlugin : Plugin() {
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
-    private val json = Json { ignoreUnknownKeys = true }
-
     private fun httpClient(): HttpClient = HttpClient(OkHttp)
 
     private fun InnerTube.withCookie(cookie: String?) = apply {
         if (!cookie.isNullOrBlank()) this.cookie = cookie
     }
-
-    private fun configStore(httpClient: HttpClient) =
-        RemotePlayerConfigStore(httpClient, PlayerConfigRepository.disabled(), com.metrolist.innertubex.InnerTubeLogger.NONE)
-
-    private fun cipher(httpClient: HttpClient, store: com.metrolist.innertubex.cipher.RemotePlayerConfigStore) =
-        YouTubeCipherService(httpClient, store, com.metrolist.innertubex.InnerTubeLogger.NONE)
 
     private fun artistJson(ref: com.metrolist.innertubex.pages.ArtistRef) =
         buildJsonObject { put("name", ref.name); put("id", ref.id) }
