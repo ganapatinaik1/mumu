@@ -423,6 +423,7 @@ export const Search: React.FC = () => {
             ))}
           </div>
         )}
+        {show('albums') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
         {show('albums') && nativeRes && nativeRes.album.length > 0 && (
           <div className="pb-4">
             <SectionHeader label="Albums" />
@@ -446,6 +447,7 @@ export const Search: React.FC = () => {
                 {data.albums.map((a) => <AlbumRow key={a.id} album={a} />)}
               </section>
             )}
+            {show('playlists') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
             {show('playlists') && nativeRes && nativeRes.playlist.length > 0 && (
               <div className="pb-4">
                 <SectionHeader label="Playlists" />
