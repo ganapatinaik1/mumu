@@ -8,4 +8,4 @@ export interface SearchResults {
   users: Profile[];
 }
 
-export type SearchCategory = 'all' | 'songs' | 'artists' | 'albums' | 'users';
+export type SearchCategory = 'all' | 'songs' | 'artists' | 'albums' | 'playlists' | 'users';

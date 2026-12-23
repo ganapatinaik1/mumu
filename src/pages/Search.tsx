@@ -13,6 +13,7 @@ import {
 import { searchYTMusicClient } from '../services/ytmusicClient';
 import { resolveCover, formatDuration } from '../utils/formatTime';
 import { enhanceCoverUrl } from '../utils/formatTime';
+import { ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
 import type { Song, Artist, Album } from '../types/music';
@@ -33,6 +34,7 @@ const CATEGORIES: { id: SearchCategory; label: string }[] = [
   { id: 'songs',   label: 'Songs'   },
   { id: 'artists', label: 'Artists' },
   { id: 'albums',  label: 'Albums'  },
+  { id: 'playlists', label: 'Playlists' },
   { id: 'users',   label: 'People'  },
 ];
 
@@ -101,6 +103,50 @@ const AlbumRow: React.FC<{ album: Album }> = ({ album }) => {
   );
 };
 
+const NativeArtistRow: React.FC<{ item: BrowseItem }> = ({ item }) => {
+  const nav = useNavigate();
+  return (
+    <button
+      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
+      onClick={() => nav(`/artist/${item.id}`)}
+    >
+      <CoverThumb url={item.thumbnail} fallback={<Mic className="h-5 w-5 text-zinc-300/60" />} />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold text-white truncate">{item.title}</p>
+        <p className="text-xs text-zinc-500">Artist</p>
+      </div>
+    </button>
+  );
+};
+
+const NativeAlbumRow: React.FC<{ item: BrowseItem }> = ({ item }) => {
+  const nav = useNavigate();
+  return (
+    <button
+      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
+      onClick={() => nav(`/album/${item.id}`)}
+    >
+      <CoverThumb url={item.thumbnail} fallback={<Disc className="h-5 w-5 text-zinc-300/60" />} />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold text-white truncate">{item.title}</p>
+        <p className="text-xs text-zinc-500">
+          {item.artists?.[0]?.name ?? 'Album'} {item.year ? `· ${item.year}` : ''}
+        </p>
+      </div>
+    </button>
+  );
+};
+
+const NativePlaylistRow: React.FC<{ item: BrowseItem }> = ({ item }) => (
+  <button className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left">
+    <CoverThumb url={item.thumbnail} fallback={<Music className="h-5 w-5 text-zinc-300/60" />} />
+    <div className="flex-1 min-w-0">
+      <p className="text-sm font-semibold text-white truncate">{item.title}</p>
+      <p className="text-xs text-zinc-500">Playlist</p>
+    </div>
+  </button>
+);
+
 const UserRow: React.FC<{ profile: Profile }> = ({ profile }) => {
   const nav = useNavigate();
   return (
@@ -167,6 +213,8 @@ export const Search: React.FC = () => {
   const [ytResults, setYtResults] = useState<YTMusicResult[]>([]);
   const [ytLoading, setYtLoading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [nativeRes, setNativeRes] = useState<Record<string, BrowseItem[]> | null>(null);
+  const [nativeLoading, setNativeLoading] = useState(false);
 
   useEffect(() => {
     const trimmed = scQuery.trim();
@@ -207,6 +255,25 @@ export const Search: React.FC = () => {
       controller.abort();
     };
   }, [scQuery]);
+
+  useEffect(() => {
+    const wantBrowse = category === 'artists' || category === 'albums' || category === 'playlists';
+    if (!wantBrowse || query.trim().length < 2) {
+      setNativeRes(null);
+      return;
+    }
+    const controller = new AbortController();
+    setNativeLoading(true);
+    ytBrowseSearch(query.trim(), category === 'artists' ? 'artists' : category === 'albums' ? 'albums' : 'playlists')
+      .then((res: Record<string, BrowseItem[]>) => {
+        if (!controller.signal.aborted) setNativeRes(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setNativeLoading(false);
+      });
+    return () => controller.abort();
+  }, [category, query]);
 
   const handleSelectYTMusic = async (item: YTMusicResult) => {
     if (downloadingId) return;
@@ -338,7 +405,30 @@ export const Search: React.FC = () => {
                 ))}
               </section>
             )}
-            {show('artists') && data && data.artists.length > 0 && (
+             {show('artists') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
+        {show('artists') && nativeRes && nativeRes.artist.length > 0 && (
+          <div className="pb-4">
+            <SectionHeader label="Artists" />
+            {nativeRes.artist.map((item) => (
+              <NativeArtistRow key={item.id} item={item} />
+            ))}
+            {nativeRes.artist.length === 0 && data && data.artists.length > 0 && data.artists.map((a) => (
+              <ArtistRow key={a.id} artist={a} />
+            ))}
+          </div>
+        )}
+        {show('albums') && nativeRes && nativeRes.album.length > 0 && (
+          <div className="pb-4">
+            <SectionHeader label="Albums" />
+            {nativeRes.album.map((item) => (
+              <NativeAlbumRow key={item.id} item={item} />
+            ))}
+            {nativeRes.album.length === 0 && data && data.albums.length > 0 && data.albums.map((a) => (
+              <AlbumRow key={a.id} album={a} />
+            ))}
+          </div>
+        )}
+        {show('artists') && data && data.artists.length > 0 && (
               <section>
                 <SectionHeader label="Artists" />
                 {data.artists.map((a) => <ArtistRow key={a.id} artist={a} />)}
@@ -349,6 +439,14 @@ export const Search: React.FC = () => {
                 <SectionHeader label="Albums" />
                 {data.albums.map((a) => <AlbumRow key={a.id} album={a} />)}
               </section>
+            )}
+            {show('playlists') && nativeRes && nativeRes.playlist.length > 0 && (
+              <div className="pb-4">
+                <SectionHeader label="Playlists" />
+                {nativeRes.playlist.map((item) => (
+                  <NativePlaylistRow key={item.id} item={item} />
+                ))}
+              </div>
             )}
             {show('users') && data && data.users.length > 0 && (
               <section>

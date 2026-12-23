@@ -9,6 +9,7 @@ import { SyncProvider } from './contexts/SyncContext';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PublicRoute } from './components/PublicRoute';
+import YtDetailsPage from './components/YtDetailsPage';
 import { AdminRoute } from './components/AdminRoute';
 import { MusicPlayer } from './components/player/MusicPlayer';
 import { BottomNav } from './components/layout/BottomNav';
@@ -82,6 +83,8 @@ function App() {
                <Route path="/notifications"  element={<ProtectedRoute><AppLayout><Notifications /></AppLayout></ProtectedRoute>} />
               <Route path="/sync"           element={<ProtectedRoute><AppLayout><SyncPage /></AppLayout></ProtectedRoute>} />
               <Route path="/playlist/:id"   element={<ProtectedRoute><AppLayout><PlaylistDetails /></AppLayout></ProtectedRoute>} />
+              <Route path="/artist/:id"    element={<ProtectedRoute><AppLayout><YtDetailsPage kind="artist" /></AppLayout></ProtectedRoute>} />
+              <Route path="/album/:id"     element={<ProtectedRoute><AppLayout><YtDetailsPage kind="album" /></AppLayout></ProtectedRoute>} />
               <Route path="/user/:username" element={<ProtectedRoute><AppLayout><UserProfile /></AppLayout></ProtectedRoute>} />
 
               {/* ── Admin ── */}
