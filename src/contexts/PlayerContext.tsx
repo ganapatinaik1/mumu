@@ -20,7 +20,7 @@ import {
 import { extractDominantColor } from '../hooks/useAccentColor';
 import { DEFAULT_HEX as DEFAULT_ACCENT_HEX } from '../contexts/AccentThemeContext';
 import { incrementPlayCount } from '../services/songs';
-import { extractYTVideoId, resolveYTStreamUrl } from '../services/ytmusicClient';
+import { extractYTVideoId, extractStreamUrl } from '../services/ytmusicClient';
 
 export const PlayerContext = createContext<PlayerContextType | undefined>(undefined);
 
@@ -80,7 +80,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       const ytVideoId = extractYTVideoId(streamingUrl);
       if (ytVideoId) {
         try {
-          return await resolveYTStreamUrl(ytVideoId);
+          return await extractStreamUrl(ytVideoId);
         } catch (err) {
           console.warn('Client YT stream resolve failed, falling back:', err);
         }

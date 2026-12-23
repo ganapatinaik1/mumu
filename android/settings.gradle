@@ -1,0 +1,17 @@
+include ':app'
+include ':capacitor-cordova-android-plugins'
+project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+
+includeBuild('./third_party/innertubex') {
+    dependencySubstitution {
+        substitute module('com.github.MetrolistGroup.innertubex:innertubex') using project(':')
+    }
+}
+includeBuild('./third_party/quackjs') {
+    dependencySubstitution {
+        substitute module('com.github.MetrolistGroup.quackjs:quackjs') using project(':')
+        substitute module('com.github.MetrolistGroup.quackjs:quackjs-android') using project(':')
+    }
+}
+
+apply from: 'capacitor.settings.gradle'

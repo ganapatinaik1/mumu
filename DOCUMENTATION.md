@@ -1,0 +1,82 @@
+# MuMu — Streaming Fix & Native Extraction (Dec 23, 2026)
+
+Notes from the session that made YouTube Music playback work on the device via
+native extraction (was returning 400/403 before).
+
+## Root cause of "not playing"
+The app's old Java proxy (`YTStreamProxyPlugin`) built a minimal
+`/player` request. YouTube now requires the player-JS cipher + PO token that
+only the real engine produces, so every request was rejected (400 for
+ANDROID_VR/IOS, 403 for TV) even with a valid logged-in cookie.
+
+## Fix: reuse Metrolist's extraction engine (`innertubex`)
+- Metrolist (GPL-3.0) uses `com.github.MetrolistGroup.innertubex:innertubex`
+  (also GPL-3.0) plus `quackjs` (GPL-3.0). innertubex does the full job:
+  client selection, player cipher, PO token, signature/nsig transforms,
+  direct/HLS/SABR transport, format selection.
+- JitPack only publishes JVM jars; the Android AARs were built from source
+  with Gradle 9.7.1 + JDK 21 + Android SDK 36 (innertubex needs AGP 9.5.3,
+  quackjs AGP 9.5.3 to match; both bumped to compileSdk 36 to match the app).
+
+### Build layout (current)
+- App Gradle: **Gradle 9.7.1 + AGP 9.5.3 + Kotlin 2.5.0**, compileSdk/targetSdk 37,
+  JDK 21 (`/tmp/kilo/jdk-21.0.13.1+2`).
+- `android/settings.gradle` has `includeBuild('/tmp/kilo/innertubex')` and
+  `includeBuild('/tmp/kilo/quackjs')` with dependency substitution.
+- `android/app/build.gradle` depends on
+  `com.github.MetrolistGroup.innertubex:innertubex`,
+  `com.github.MetrolistGroup.quackjs:quackjs`, ktor client (okhttp),
+  kotlinx-coroutines/serialization, kotlin-stdlib.
+- Kotlin sources:
+  - `android/app/src/main/kotlin/com/example/app/MumuYtExtractor.kt`
+    (builds `InnerTube` + `YouTubeCipherService` + `InnerTubeExtractor`, calls
+    `extract(videoId, hints, audioQuality)`, returns `audioUrl`/`headers`/`mimeType`)
+  - `android/app/src/main/kotlin/com/example/app/YtExtractPlugin.kt`
+    (Capacitor plugin `YtExtract` -> `extract({videoId, cookie})`)
+- Registered in `MainActivity.java` via `registerPlugin(YtExtractPlugin.class)`.
+
+### Web wiring
+- `src/services/ytmusicClient.ts`:
+  - `extractStreamUrl(videoId)` calls native `YtExtract` (with cookie only when
+    not signed-in), falls back to the old Java proxy.
+  - `extractYTVideoId` now also matches `youtube.com/watch?v=` / `youtu.be/`.
+- `src/contexts/PlayerContext.tsx` uses `extractStreamUrl`.
+- `src/components/YouTubeSignInGate.tsx` + `App.tsx`: startup sign-in prompt.
+- `src/pages/Settings.tsx`: "Sign in to YouTube" (+ manual cookie fallback).
+- `YTStreamProxyPlugin.java`: fixed non-public activity crash (made
+  `YTSignInActivity` public + own file), persisted session in
+  SharedPreferences, added visitorData/full headers/signatureTimestamp (kept as
+  fallback).
+
+## Known gaps / follow-ups
+- `android/` is gitignored entirely (native project untracked). Gradle changes,
+  Kotlin sources, and includeBuild paths live on disk only.
+- includeBuild paths point to `/tmp/kilo/...` (ephemeral) — need vendoring for
+  durable builds.
+- Playback is via WebView `<audio>` of the extracted URL. Works; consider native
+  ExoPlayer later for background/robustness.
+- `extract` has a 45s plugin timeout; extraction ~2-3s.
+
+## Synced lyrics (added)
+- Native: `MumuYtExtractor.syncedLyrics(videoId, cookie, artist, title)` fetches
+  synced lyrics from **LRCLIB** (open-source, https://lrclib.net) via HttpURLConnection
+  + kotlinx serialization; parses LRC into lines. (innertubex synced lyrics are
+  iOS-only per its source comment, so LRCLIB is the Android source.)
+  Exposed via `YtExtractPlugin.lyrics({videoId, artist, title})`.
+- Web: `src/components/player/LyricsSheet.tsx` fetches synced lines and highlights
+  the active line from playback `currentTime`; FullScreenPlayer passes
+  `currentTime` and `currentSong.audio_url`.
+- LRCLIB returns `syncedLyrics` (LRC) or `plainLyrics`.
+
+## Useful commands
+- Build app: `cd android && JAVA_HOME=/tmp/kilo/jdk-21.0.13.1+2 ./gradlew :app:assembleDebug`
+
+## Next phase (approved scope)
+Fix glitches (covers resolution/size, track-switch), remove search download icon,
+then search tabs (Songs/Artists/Albums/Playlists via innertubex SearchFilter) +
+Artist/Album pages, then Home redesign (Made-for-You mixes/recommendations,
+rows).
+- Build app: `cd android && JAVA_HOME=/tmp/kilo/jdk-21.0.13.1+2 ./gradlew :app:assembleDebug`
+- Build innertubex (sdk36, AGP 9.5.3): `cd /tmp/kilo/innertubex && gradle-9.7.1 :assemble`
+- Build quackjs: `cd /tmp/kilo/quackjs && gradle-9.7.1 :assemble`
+- Install: `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`

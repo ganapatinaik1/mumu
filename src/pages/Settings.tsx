@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { getYTCookie, setYTCookie } from '../services/ytmusicClient';
+import { Capacitor } from '@capacitor/core';
+import { getYTCookie, setYTCookie, isYouTubeSignedIn, signInToYouTube, signOutFromYouTube } from '../services/ytmusicClient';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ChevronRight, Loader2, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -126,6 +127,44 @@ export const Settings: React.FC = () => {
   const [clearingCache, setClearingCache] = useState(false);
   const [ytCookie, setYtCookieState] = useState(() => getYTCookie());
   const [cookieSaved, setCookieSaved] = useState(false);
+  const [ytSignedIn, setYtSignedIn] = useState(false);
+  const [ytSigningIn, setYtSigningIn] = useState(false);
+
+  const refreshSignInState = useCallback(async () => {
+    if (!Capacitor.isNativePlatform()) {
+      setYtSignedIn(Boolean(getYTCookie()));
+      return;
+    }
+    try {
+      setYtSignedIn(await isYouTubeSignedIn());
+    } catch {
+      setYtSignedIn(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshSignInState();
+  }, [refreshSignInState]);
+
+  const handleSignIn = async () => {
+    setYtSigningIn(true);
+    try {
+      const ok = await signInToYouTube();
+      if (ok) {
+        setYtSignedIn(true);
+        const cookie = getYTCookie();
+        if (cookie) setYtCookieState(cookie);
+      }
+    } finally {
+      setYtSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOutFromYouTube();
+    setYtCookieState('');
+    setYtSignedIn(false);
+  };
 
   const handleSaveCookie = async () => {
     await setYTCookie(ytCookie);
@@ -231,20 +270,42 @@ export const Settings: React.FC = () => {
       </div>
       <SectionCard>
         <div className="px-4 py-3.5 space-y-2.5">
-          <p className="text-xs font-bold text-zinc-400">YouTube Cookie (for streaming)</p>
-          <textarea
-            value={ytCookie}
-            onChange={(e) => setYtCookieState(e.target.value)}
-            placeholder="Paste music.youtube.com Cookie header (contains SAPISID=...)"
-            rows={2}
-            className="w-full px-3 py-2 bg-zinc-900 border border-white/10 rounded-xl text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-400"
-          />
-          <button
-            onClick={handleSaveCookie}
-            className="w-full py-2 rounded-xl bg-zinc-200 hover:bg-white text-black text-xs font-bold transition-colors"
-          >
-            {cookieSaved ? 'Saved!' : 'Save Cookie'}
-          </button>
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold text-zinc-400">YouTube Music (for streaming)</p>
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${ytSignedIn ? 'bg-green-500/15 text-green-400' : 'bg-zinc-800 text-zinc-400'}`}>
+              {ytSignedIn ? 'Signed in' : 'Not signed in'}
+            </span>
+          </div>
+
+          {Capacitor.isNativePlatform() ? (
+            <button
+              onClick={ytSignedIn ? handleSignOut : handleSignIn}
+              disabled={ytSigningIn}
+              className="w-full py-2 rounded-xl bg-zinc-200 hover:bg-white text-black text-xs font-bold transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+            >
+              {ytSigningIn ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              {ytSignedIn ? 'Sign out of YouTube' : 'Sign in to YouTube'}
+            </button>
+          ) : (
+            <p className="text-[11px] text-zinc-500">Sign-in is only available in the Android app.</p>
+          )}
+
+          <details className="text-[11px] text-zinc-500">
+            <summary className="cursor-pointer font-bold text-zinc-400">Advanced: paste cookie manually</summary>
+            <textarea
+              value={ytCookie}
+              onChange={(e) => setYtCookieState(e.target.value)}
+              placeholder="Paste music.youtube.com Cookie header (contains SAPISID=...)"
+              rows={2}
+              className="w-full mt-2 px-3 py-2 bg-zinc-900 border border-white/10 rounded-xl text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-400"
+            />
+            <button
+              onClick={handleSaveCookie}
+              className="mt-2 w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold transition-colors"
+            >
+              {cookieSaved ? 'Saved!' : 'Save Cookie'}
+            </button>
+          </details>
         </div>
       </SectionCard>
 

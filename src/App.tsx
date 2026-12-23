@@ -15,6 +15,7 @@ import { BottomNav } from './components/layout/BottomNav';
 import { SplashScreen } from './components/common/SplashScreen';
 import { AndroidBackButtonHandler } from './components/common/AndroidBackButtonHandler';
 import { AmbientBackground } from './components/AmbientBackground';
+import { YouTubeSignInGate } from './components/YouTubeSignInGate';
 
 // Pages
 import { Login }           from './pages/Login';
@@ -62,7 +63,9 @@ function App() {
             <SyncProvider>
             <BrowserRouter>
               <AmbientBackground />
-              <AndroidBackButtonHandler />
+              <YouTubeSignInGate>
+                <AndroidBackButtonHandler />
+              </YouTubeSignInGate>
               <Routes>
               {/* ── Public Auth Routes ── */}
               <Route path="/login"           element={<PublicRoute><Login /></PublicRoute>} />

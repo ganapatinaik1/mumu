@@ -39,4 +39,28 @@ hs_err_pid*.log
 replay_pid*.log
 
 # Android build artifacts
-android/
+
+# Track native source/config, ignore build outputs
+!/android/app/build.gradle
+!/android/build.gradle
+!/android/settings.gradle
+!/android/gradle.properties
+!/android/gradle/wrapper/gradle-wrapper.jar
+!/android/gradle/wrapper/gradle-wrapper.properties
+!/android/variables.gradle
+!/android/app/src/**/*.kt
+!/android/app/src/main/AndroidManifest.xml
+!/android/app/src/main/res/**/*
+!/android/app/proguard-rules.pro
+!android/local.properties
+/android/app/build/
+/android/build/
+/android/capturable/
+/android/capacitor-cordova-android-plugins/build/
+/android/.gradle/
+
+# Android generated/large dirs
+/android/**/build/
+/android/**/.gradle/
+/android/node_modules/
+/android/capacitor-cordova-android-plugins/node_modules/

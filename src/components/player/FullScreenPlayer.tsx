@@ -295,6 +295,8 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
             title={currentSong.title}
             artistName={artistName}
             accentRgb={accentRgb}
+            currentTime={currentTime}
+            streamingUrl={currentSong.audio_url}
           />
         </motion.div>
       )}

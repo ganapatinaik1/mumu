@@ -5,9 +5,21 @@ import type { YTMusicResult } from './songs';
 interface YTStreamProxyPlugin {
   getBaseUrl(): Promise<{ url: string }>;
   setCookie(options: { cookie: string }): Promise<void>;
+  getSignedIn(): Promise<{ signedIn: boolean }>;
+  signIn(): Promise<{ signedIn: boolean }>;
+  signOut(): Promise<void>;
 }
 
 const YTStreamProxy = registerPlugin<YTStreamProxyPlugin>('YTStreamProxy');
+
+interface YtExtractPlugin {
+  extract(options: { videoId: string; cookie?: string }): Promise<{
+    audioUrl: string;
+    headers: Record<string, string>;
+    mimeType: string;
+  }>;
+}
+const YtExtract = registerPlugin<YtExtractPlugin>('YtExtract');
 let nativeProxyBaseUrl: string | null = null;
 const YT_COOKIE_KEY = 'mumu_yt_cookie';
 
@@ -32,10 +44,53 @@ export async function setYTCookie(cookie: string): Promise<void> {
   }
   if (Capacitor.isNativePlatform()) {
     await YTStreamProxy.setCookie({ cookie: trimmed });
+    nativeProxyBaseUrl = null;
   }
 }
 
 let ytPromise: Promise<Innertube> | null = null;
+
+export async function isYouTubeSignedIn(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  try {
+    const res = await YTStreamProxy.getSignedIn();
+    return !!res.signedIn;
+  } catch {
+    return false;
+  }
+}
+
+export async function signInToYouTube(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  try {
+    const res = await YTStreamProxy.signIn();
+    if (res?.signedIn) {
+      const cookie = getYTCookie();
+      if (cookie) await YTStreamProxy.setCookie({ cookie });
+      nativeProxyBaseUrl = null; // force re-resolve base URL / refresh
+      return true;
+    }
+    return false;
+  } catch (err) {
+    console.warn('YouTube sign-in failed:', err);
+    return false;
+  }
+}
+
+export async function signOutFromYouTube(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await YTStreamProxy.signOut();
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.removeItem(YT_COOKIE_KEY);
+  } catch {
+    // ignore
+  }
+  nativeProxyBaseUrl = null;
+}
 
 function getClientInnertube(clientType: ClientType = ClientType.WEB): Promise<Innertube> {
   if (clientType === ClientType.WEB && ytPromise) return ytPromise;
@@ -58,7 +113,10 @@ export function extractYTVideoId(audioUrl: string | null | undefined): string | 
   if (audioUrl.startsWith('ytmusic://')) {
     return audioUrl.slice('ytmusic://'.length).trim() || null;
   }
-  const match = audioUrl.match(/\/api\/ytmusic\/stream\/([a-zA-Z0-9_-]{6,20})/);
+  const match =
+    audioUrl.match(/\/api\/ytmusic\/stream\/([a-zA-Z0-9_-]{6,20})/) ||
+    audioUrl.match(/[?&]v=([a-zA-Z0-9_-]{11})/) ||
+    audioUrl.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
   return match ? match[1] : null;
 }
 
@@ -105,15 +163,26 @@ export async function searchYTMusicClient(query: string): Promise<YTMusicResult[
 }
 
 /**
- * Resolve a direct audio stream URL on the user's device via youtubei.js.
+ * Resolve a direct audio stream URL on the user's device using the native
+ * innertubex extractor (handles player cipher + PO token). Falls back to the
+ * Java proxy if extraction fails.
  */
-export async function resolveYTStreamUrl(videoId: string): Promise<string> {
-  // On native Android, use the local Java InnerTube proxy (proper User-Agent + zero 403)
+export async function extractStreamUrl(videoId: string): Promise<string> {
   if (Capacitor.isNativePlatform()) {
+    try {
+      const signedIn = await isYouTubeSignedIn();
+      const cookie = signedIn ? undefined : (getYTCookie() || undefined);
+      const res = await YtExtract.extract({ videoId, cookie });
+      if (res?.audioUrl) return res.audioUrl;
+    } catch (e) {
+      console.warn('YtExtract failed, falling back to proxy', e);
+    }
+    // Fallback: Java proxy stream endpoint
     if (!nativeProxyBaseUrl) {
-      const savedCookie = getYTCookie();
-      if (savedCookie) {
-        await YTStreamProxy.setCookie({ cookie: savedCookie });
+      const signedIn = await isYouTubeSignedIn();
+      if (!signedIn) {
+        const savedCookie = getYTCookie();
+        if (savedCookie) await YTStreamProxy.setCookie({ cookie: savedCookie });
       }
       const res = await YTStreamProxy.getBaseUrl();
       nativeProxyBaseUrl = res.url;
