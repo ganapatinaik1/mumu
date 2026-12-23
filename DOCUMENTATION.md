@@ -120,6 +120,19 @@ ANDROID_VR/IOS, 403 for TV) even with a valid logged-in cookie.
   playlists/library) fail. YouTube Music (direct Google) and native extraction
   still work. Needs Oracle VM Nginx/cert/PM2 check on the VM side.
 
+
+## Mix playback fix + shared card design + MediaSession crash fix
+- Mix tap: previously called /api/ytmusic/play (server). Now builds Songs locally
+  (ytmusic://<id>) so a mix plays even when the API is down; player resolves the
+  audio natively. Verified native homeFeed returns "Song mixes".
+- Shared design components in src/components/common/cards.tsx (Artwork, GridCard,
+  ListItem, CollectionHeader) modeled on Metrolist: square artwork 12dp (circular
+  for artists), title + muted subtitle, play overlay, blurred backdrop. Applied to
+  Search (albums/artists/playlists as square grids) and artist/album/playlist pages
+  (CollectionHeader, ListItem tracks, GridCard grids for albums/related artists).
+- Fixed Android 14 ForegroundServiceStartNotAllowedException crash in MediaSession
+  (only foreground when app is foreground; guarded with try/catch + foreground flag).
+
 ## Useful commands
 - Build app: `cd android && JAVA_HOME=/tmp/kilo/jdk-21.0.13.1+2 ./gradlew :app:assembleDebug`
 
