@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Download } from 'lucide-react';
+import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Play } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
 import { SONGS_QUERY_KEY } from '../hooks/useSongs';
@@ -12,6 +12,7 @@ import {
 } from '../services/songs';
 import { searchYTMusicClient } from '../services/ytmusicClient';
 import { resolveCover, formatDuration } from '../utils/formatTime';
+import { enhanceCoverUrl } from '../utils/formatTime';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
 import type { Song, Artist, Album } from '../types/music';
@@ -36,11 +37,14 @@ const CATEGORIES: { id: SearchCategory; label: string }[] = [
 ];
 
 // ─── Result row components ────────────────────────────────────
-const CoverThumb: React.FC<{ url: string | null; fallback: React.ReactNode }> = ({ url, fallback }) => (
-  <div className="w-12 h-12 rounded-lg overflow-hidden bg-neutral-800 flex-shrink-0 flex items-center justify-center">
-    {url ? <img src={url} alt="" className="w-full h-full object-cover" /> : fallback}
-  </div>
-);
+const CoverThumb: React.FC<{ url: string | null; fallback: React.ReactNode }> = ({ url, fallback }) => {
+  const enhanced = enhanceCoverUrl(url);
+  return (
+    <div className="w-12 h-12 rounded-lg overflow-hidden bg-neutral-800 flex-shrink-0 flex items-center justify-center">
+      {enhanced ? <img src={enhanced} alt="" loading="lazy" className="w-full h-full object-cover" /> : fallback}
+    </div>
+  );
+};
 
 const SongRow: React.FC<{ song: Song; queue: Song[] }> = ({ song, queue }) => {
   const { playSong, currentSong, isPlaying, togglePlay } = usePlayer();
@@ -143,7 +147,7 @@ const SoundCloudRow: React.FC<{
       {isDownloading ? (
         <Loader2 className="h-4 w-4 text-zinc-200 animate-spin flex-shrink-0" />
       ) : (
-        <Download className="h-4 w-4 text-zinc-400 flex-shrink-0" />
+        <Play className="h-4 w-4 text-zinc-400 flex-shrink-0" />
       )}
     </button>
   );

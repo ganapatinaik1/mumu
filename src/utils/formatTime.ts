@@ -35,9 +35,29 @@ export const getTimeGreeting = (): string => {
  * Resolve the best available cover image for a song.
  * Song-level cover overrides album cover.
  */
+
+// Prefer the highest-resolution YouTube thumbnail (maxres > hq > mq > default)
+export function enhanceCoverUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    if (/(ytimg\.com|googlevideo\.com|youtube\.com)/i.test(u.hostname)) {
+      // Only rewrite known thumbnail paths; leave streaming URLs untouched.
+      if (/\.jpg(\?.*)?$/.test(u.pathname) || u.pathname.includes('/viimg/') || /\/hqdefault\//.test(u.pathname) || /\/mqdefault\//.test(u.pathname) || /\/maxresdefault\//.test(u.pathname) || /\/sddefault\//.test(u.pathname)) {
+        const id = u.pathname.match(/\/([0-9A-Za-z_-]{11})\//)?.[1];
+        if (id) {
+          const prefer = ['maxresdefault', 'sddefault', 'hqdefault', 'mqdefault'].find((v) => u.pathname.includes(`/${v}/`)) ?? 'maxresdefault';
+          return `https://i.ytimg.com/vi/${id}/${prefer}.jpg`;
+        }
+      }
+    }
+  } catch { /* not a url */ }
+  return url;
+}
+
 export const resolveCover = (song: {
   cover_image_url?: string | null;
   album?: { cover_image_url?: string | null } | null;
 }): string | null => {
-  return song.cover_image_url ?? song.album?.cover_image_url ?? null;
+  return enhanceCoverUrl(song.cover_image_url ?? song.album?.cover_image_url ?? null);
 };
