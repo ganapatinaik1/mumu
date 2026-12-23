@@ -138,6 +138,26 @@ const ColoredSongCard: React.FC<ColoredSongCardProps> = React.memo(
 ColoredSongCard.displayName = 'ColoredSongCard';
 
 // ─── Home Page ───────────────────────────────────────────────────────────────
+const MadeForYouCard: React.FC<{
+  title: string;
+  subtitle: string;
+  cover: string | null;
+  onClick: () => void;
+}> = ({ title, subtitle, cover, onClick }) => (
+  <button
+    onClick={onClick}
+    className="w-[45%] max-w-[220px] flex items-center gap-3 rounded-xl bg-white/5 hover:bg-white/10 active:scale-[0.98] transition-all overflow-hidden text-left pr-2"
+  >
+    <div className="w-16 h-16 flex-shrink-0 overflow-hidden">
+      {cover ? <img src={cover} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full bg-zinc-800 flex items-center justify-center"><Music2 className="h-6 w-6 text-zinc-500" /></div>}
+    </div>
+    <div className="min-w-0 flex-1 py-2">
+      <p className="text-sm font-bold text-white truncate">{title}</p>
+      <p className="text-xs text-zinc-400 truncate">{subtitle}</p>
+    </div>
+  </button>
+);
+
 export const Home: React.FC = () => {
   const { user, profile } = useAuth();
   const nav = useNavigate();
@@ -294,6 +314,42 @@ export const Home: React.FC = () => {
           })}
         </div>
       </div>
+
+      {/* Made For You — quick-pick mix row (Spotify/Metrolist style) */}
+      {tab === 'for_you' && (
+        <div className="px-3 pt-1">
+          <div className="flex items-center justify-between px-1 mb-2.5">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-800/90 border border-white/10 text-xs font-bold text-zinc-200">
+              Made For You
+            </span>
+            <button onClick={() => setTab('recent')} className="text-xs font-semibold text-zinc-400 hover:text-white">
+              See all
+            </button>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-1 snap-x">
+            {recommended.slice(0, 6).map((item) => (
+              <div key={`mfy-${item.id}`} className="flex-shrink-0 snap-start">
+                <MadeForYouCard
+                  title={item.title}
+                  subtitle={item.artist}
+                  cover={item.thumbnail}
+                  onClick={() => handlePlayRecommended(item)}
+                />
+              </div>
+            ))}
+            {myPlaylists.slice(0, 4).map((pl: any) => (
+              <div key={`mfy-pl-${pl.id}`} className="flex-shrink-0 snap-start">
+                <MadeForYouCard
+                  title={pl.name || 'Playlist'}
+                  subtitle={`${pl.track_count ?? pl.songs?.length ?? 0} tracks`}
+                  cover={resolveCover(pl) ?? null}
+                  onClick={() => nav(`/playlist/${pl.id}`)}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Curated Home Feed OR Infinitely Scrollable Colored Song Cards */}
       <div className="px-3 pt-3">
