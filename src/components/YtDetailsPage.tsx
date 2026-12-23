@@ -4,7 +4,7 @@ import { ArrowLeft, Play, Shuffle, Loader2, Music, Album } from 'lucide-react';
 import { ytArtistPage, ytAlbumPage, ytPlaylistPage, type BrowsePageResult } from '../services/ytBrowse';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
 import { usePlayer } from '../hooks/usePlayer';
-import { resolveCover } from '../utils/formatTime';
+import { resolveCover, enhanceCoverUrl } from '../utils/formatTime';
 
 interface YtDetailsPageProps {
   kind: 'artist' | 'album' | 'playlist';
@@ -92,8 +92,9 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     }
   };
 
-  const coverUrl =
-    kind === 'artist' ? data?.artist?.thumbnail : kind === 'album' ? data?.album?.thumbnail : (data as any)?.playlist?.thumbnail;
+  const coverUrl = enhanceCoverUrl(
+    kind === 'artist' ? data?.artist?.thumbnail : kind === 'album' ? data?.album?.thumbnail : (data as any)?.playlist?.thumbnail,
+  );
   const title =
     kind === 'artist' ? data?.artist?.title : kind === 'album' ? data?.album?.title : (data as any)?.playlist?.title;
   const subtitle =
@@ -220,7 +221,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
                   className="flex items-center gap-3 px-2 py-2 rounded-lg active:bg-white/5 text-left"
                 >
                   <div className="w-10 h-10 rounded-md overflow-hidden bg-neutral-800 flex-shrink-0">
-                    {item.thumbnail ? <img src={item.thumbnail} alt="" className="w-full h-full object-cover" /> : <Music className="h-4 w-4 text-zinc-500 m-auto" />}
+                    {item.thumbnail ? <img src={enhanceCoverUrl(item.thumbnail) ?? ''} alt="" className="w-full h-full object-cover" /> : <Music className="h-4 w-4 text-zinc-500 m-auto" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-white truncate">{item.title}</p>
@@ -243,7 +244,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
                   className="flex flex-col items-center gap-2 w-[28%] flex-shrink-0 text-left"
                 >
                   <div className="w-full aspect-square rounded-full overflow-hidden bg-neutral-800">
-                    {r.thumbnail ? <img src={r.thumbnail} alt="" className="w-full h-full object-cover" /> : <Music className="h-6 w-6 text-zinc-500 m-auto" />}
+                    {r.thumbnail ? <img src={enhanceCoverUrl(r.thumbnail) ?? ''} alt="" className="w-full h-full object-cover" /> : <Music className="h-6 w-6 text-zinc-500 m-auto" />}
                   </div>
                   <p className="text-xs font-semibold text-white truncate w-full">{r.title}</p>
                 </button>

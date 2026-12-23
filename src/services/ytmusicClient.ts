@@ -123,6 +123,32 @@ export function extractYTVideoId(audioUrl: string | null | undefined): string | 
 /**
  * Search YouTube Music directly from the user's device (uses user's own IP).
  */
+
+/**
+ * Resolve an artist display name from an InnerTube item, trying several common
+ * shapes so tracks don't show "Unknown Artist".
+ */
+export function resolveYTArtist(item: any): string {
+  if (!item) return 'Unknown Artist';
+  const fromArr = Array.isArray(item.artists)
+    ? item.artists.map((a: any) => a?.name).filter(Boolean).join(', ')
+    : '';
+  if (fromArr) return fromArr;
+  const direct = item.artist?.name || item.artist || item.author?.name || item.owner?.name || item.uploader;
+  if (direct) return String(direct);
+  // Subtitle often looks like "Artist • Album" or "Artist"
+  const sub = item.subtitle?.text || item.subtitle || item.line3;
+  if (typeof sub === 'string' && sub.trim()) {
+    const head = sub.split(' • ')[0].split(' - ')[0].trim();
+    if (head && head.length < 120) return head;
+  }
+  // Title sometimes contains " - Artist"
+  const title = String(item.title || '');
+  const dash = title.split(' - ');
+  if (dash.length > 1 && dash[dash.length - 1].length < 120) return dash[dash.length - 1].trim();
+  return 'Unknown Artist';
+}
+
 export async function searchYTMusicClient(query: string): Promise<YTMusicResult[]> {
   const q = query.trim();
   if (q.length < 2) return [];
@@ -138,9 +164,7 @@ export async function searchYTMusicClient(query: string): Promise<YTMusicResult[
   for (const item of items) {
     const videoId = item?.id;
     if (!videoId) continue;
-    const artists = Array.isArray(item.artists)
-      ? item.artists.map((a: any) => a?.name).filter(Boolean).join(', ')
-      : item.author?.name || 'Unknown Artist';
+    const artists = resolveYTArtist(item);
     const thumbs = item.thumbnails || item.thumbnail?.contents || [];
     const thumb =
       Array.isArray(thumbs) && thumbs.length > 0
@@ -234,9 +258,7 @@ export async function fetchYTMusicRecommended(): Promise<YTMusicResult[]> {
       for (const item of items) {
         const videoId = item?.id;
         if (!videoId || typeof videoId !== 'string' || videoId.length !== 11) continue;
-        const artists = Array.isArray(item.artists)
-          ? item.artists.map((a: any) => a?.name).filter(Boolean).join(', ')
-          : item.subtitle?.text || 'YouTube Music';
+        const artists = resolveYTArtist(item);
         const thumbs = item.thumbnails || item.thumbnail?.contents || [];
         const thumb =
           Array.isArray(thumbs) && thumbs.length > 0
