@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { getYTCookie, setYTCookie } from '../services/ytmusicClient';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ChevronRight, Loader2, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
