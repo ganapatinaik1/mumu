@@ -6,16 +6,9 @@ import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
 import { SONGS_QUERY_KEY } from '../hooks/useSongs';
 import {
-  searchSoundCloud,
-  downloadSoundCloudTrack,
   searchYTMusic,
-  downloadYTMusicTrack,
-  searchTorrents,
-  downloadTorrent,
-  getTorrentJob,
-  type SoundCloudResult,
+  streamYTMusicTrack,
   type YTMusicResult,
-  type TorrentSearchResult,
 } from '../services/songs';
 import { normalizeSong } from '../services/normalize';
 import { resolveCover, formatDuration } from '../utils/formatTime';
@@ -229,7 +222,7 @@ export const Search: React.FC = () => {
     if (downloadingId) return;
     setDownloadingId(item.id);
     try {
-      const song = await downloadYTMusicTrack(item);
+      const song = await streamYTMusicTrack(item);
       queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
       playSong(song, [song]);
     } catch {

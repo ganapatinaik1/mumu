@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { Readable } from 'stream';
 import path from 'path';
 import fs from 'fs';
 import { Innertube } from 'youtubei.js';
@@ -108,6 +109,128 @@ router.get('/search', optionalAuth, async (req: AuthRequest, res: Response) => {
   } catch (err: any) {
     console.error('YTMusic search error:', err?.message || err);
     res.status(500).json({ error: 'YouTube Music search failed' });
+  }
+});
+
+// GET /api/ytmusic/stream/:videoId — stream audio directly via youtubei.js (supports Range/Sync)
+router.get('/stream/:videoId', async (req, res: Response) => {
+  const videoId = String(req.params.videoId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+    res.status(400).json({ error: 'Invalid videoId' });
+    return;
+  }
+
+  try {
+    const yt = await getInnertube();
+    const info = await yt.getBasicInfo(videoId);
+    const format = info.chooseFormat({ type: 'audio', quality: 'best' });
+    const streamUrl = format?.decipher(yt.session.player);
+
+    if (streamUrl) {
+      const headers: Record<string, string> = {};
+      if (req.headers.range) {
+        headers['Range'] = String(req.headers.range);
+      }
+      const upstream = await fetch(streamUrl, { headers });
+      if (upstream.ok || upstream.status === 206) {
+        res.status(upstream.status);
+        res.setHeader('Content-Type', upstream.headers.get('content-type') || format.mime_type || 'audio/mp4');
+        res.setHeader('Accept-Ranges', 'bytes');
+        const contentLength = upstream.headers.get('content-length');
+        if (contentLength) res.setHeader('Content-Length', contentLength);
+        const contentRange = upstream.headers.get('content-range');
+        if (contentRange) res.setHeader('Content-Range', contentRange);
+
+        if (upstream.body) {
+          Readable.fromWeb(upstream.body as any).pipe(res);
+          return;
+        }
+      }
+    }
+
+    // Fallback: direct youtubei.js ReadableStream
+    const webStream = await yt.download(videoId, { type: 'audio', quality: 'best', format: 'any' });
+    res.status(200);
+    res.setHeader('Content-Type', 'audio/mp4');
+    Readable.fromWeb(webStream as any).pipe(res);
+  } catch (err: any) {
+    console.error('YTMusic stream error:', err?.message || err);
+    if (!res.headersSent) {
+      res.status(502).json({ error: 'Failed to stream audio' });
+    }
+  }
+});
+
+// POST /api/ytmusic/play — register track in DB with /api/ytmusic/stream/:id for instant play & sync
+router.post('/play', optionalAuth, async (req: AuthRequest, res: Response) => {
+  const { id, title, artist, duration, thumbnail } = req.body || {};
+  const videoId = String(id || '').trim();
+  if (!/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+    res.status(400).json({ error: 'Valid YouTube videoId is required' });
+    return;
+  }
+
+  try {
+    const cleanTitle = String(title || 'Untitled').trim();
+    const cleanArtist = String(artist || 'Unknown Artist').trim();
+    const streamPath = `/api/ytmusic/stream/${videoId}`;
+
+    const existingSong = await pool.query(
+      `SELECT s.*,
+         CASE WHEN a.id IS NOT NULL THEN json_build_object('id', a.id, 'name', a.name, 'image_url', a.image_url, 'is_verified', a.is_verified) ELSE NULL END AS artist
+       FROM public.songs s
+       LEFT JOIN public.artists a ON a.id = s.artist_id
+       WHERE s.audio_url = $1 OR (LOWER(s.title) = LOWER($2) AND LOWER(COALESCE(a.name, '')) = LOWER($3))
+       LIMIT 1`,
+      [streamPath, cleanTitle, cleanArtist]
+    );
+    if (existingSong.rows[0]) {
+      res.json({ song: existingSong.rows[0] });
+      return;
+    }
+
+    let artistId: string | null = null;
+    if (cleanArtist) {
+      const existingArtist = await pool.query(
+        'SELECT id FROM public.artists WHERE LOWER(name) = LOWER($1) LIMIT 1',
+        [cleanArtist]
+      );
+      if (existingArtist.rows[0]) {
+        artistId = existingArtist.rows[0].id;
+      } else {
+        const created = await pool.query(
+          'INSERT INTO public.artists (name) VALUES ($1) RETURNING id',
+          [cleanArtist]
+        );
+        artistId = created.rows[0].id;
+      }
+    }
+
+    const insertRes = await pool.query(
+      `INSERT INTO public.songs (
+         title, artist_id, duration, audio_url, cover_image_url, audio_format
+       ) VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [
+        cleanTitle,
+        artistId,
+        duration ? Math.round(Number(duration)) : 0,
+        streamPath,
+        thumbnail || null,
+        'm4a',
+      ]
+    );
+
+    const song = insertRes.rows[0];
+    res.status(201).json({
+      song: {
+        ...song,
+        artist: artistId ? { id: artistId, name: cleanArtist, image_url: null, is_verified: false } : null,
+      },
+    });
+  } catch (err: any) {
+    console.error('YTMusic play register error:', err?.message || err);
+    res.status(500).json({ error: 'Failed to register stream' });
   }
 });
 

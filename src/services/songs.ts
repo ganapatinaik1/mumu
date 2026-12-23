@@ -119,6 +119,14 @@ export const searchYTMusic = async (
   return results ?? [];
 };
 
+export const streamYTMusicTrack = async (track: YTMusicResult): Promise<Song> => {
+  const { song } = await apiFetch<{ song: any }>('/api/ytmusic/play', {
+    method: 'POST',
+    body: JSON.stringify(track),
+  });
+  return normalizeSong(song);
+};
+
 export const downloadYTMusicTrack = async (track: YTMusicResult): Promise<Song> => {
   const { song } = await apiFetch<{ song: any }>('/api/ytmusic/download', {
     method: 'POST',
