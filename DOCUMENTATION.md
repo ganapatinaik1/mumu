@@ -71,6 +71,14 @@ ANDROID_VR/IOS, 403 for TV) even with a valid logged-in cookie.
 ## Useful commands
 - Build app: `cd android && JAVA_HOME=/tmp/kilo/jdk-21.0.13.1+2 ./gradlew :app:assembleDebug`
 
+## Verified / not verified
+- PROVEN on phone (RZCY40B7DWX): extraction returns stream (~2-3s), audio playback
+  advances (PLAYING, position increases). Installed APK includes lyrics native method.
+- LRCLIB verified reachable and returns syncedLyrics (tested via curl).
+- NOT verified on-device: tapping the in-fullscreen Lyrics button to open the sheet
+  (fullscreen icons have no uiautomator labels). Code path is wired; tap the
+  MessageSquare icon (bottom-left of full-screen player) to test.
+
 ## Next phase (approved scope)
 Fix glitches (covers resolution/size, track-switch), remove search download icon,
 then search tabs (Songs/Artists/Albums/Playlists via innertubex SearchFilter) +
