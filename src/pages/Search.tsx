@@ -137,15 +137,21 @@ const NativeAlbumRow: React.FC<{ item: BrowseItem }> = ({ item }) => {
   );
 };
 
-const NativePlaylistRow: React.FC<{ item: BrowseItem }> = ({ item }) => (
-  <button className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left">
-    <CoverThumb url={item.thumbnail} fallback={<Music className="h-5 w-5 text-zinc-300/60" />} />
-    <div className="flex-1 min-w-0">
-      <p className="text-sm font-semibold text-white truncate">{item.title}</p>
-      <p className="text-xs text-zinc-500">Playlist</p>
-    </div>
-  </button>
-);
+const NativePlaylistRow: React.FC<{ item: BrowseItem }> = ({ item }) => {
+  const nav = useNavigate();
+  return (
+    <button
+      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
+      onClick={() => nav(`/ytplaylist/${item.id}`)}
+    >
+      <CoverThumb url={item.thumbnail} fallback={<Music className="h-5 w-5 text-zinc-300/60" />} />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold text-white truncate">{item.title}</p>
+        <p className="text-xs text-zinc-500">Playlist</p>
+      </div>
+    </button>
+  );
+};
 
 const UserRow: React.FC<{ profile: Profile }> = ({ profile }) => {
   const nav = useNavigate();

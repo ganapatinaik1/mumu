@@ -85,6 +85,7 @@ function App() {
               <Route path="/playlist/:id"   element={<ProtectedRoute><AppLayout><PlaylistDetails /></AppLayout></ProtectedRoute>} />
               <Route path="/artist/:id"    element={<ProtectedRoute><AppLayout><YtDetailsPage kind="artist" /></AppLayout></ProtectedRoute>} />
               <Route path="/album/:id"     element={<ProtectedRoute><AppLayout><YtDetailsPage kind="album" /></AppLayout></ProtectedRoute>} />
+              <Route path="/ytplaylist/:id" element={<ProtectedRoute><AppLayout><YtDetailsPage kind="playlist" /></AppLayout></ProtectedRoute>} />
               <Route path="/user/:username" element={<ProtectedRoute><AppLayout><UserProfile /></AppLayout></ProtectedRoute>} />
 
               {/* ── Admin ── */}

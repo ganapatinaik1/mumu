@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Play, Loader2, Music, Album } from 'lucide-react';
-import { ytArtistPage, ytAlbumPage, type BrowsePageResult } from '../services/ytBrowse';
+import { ytArtistPage, ytAlbumPage, ytPlaylistPage, type BrowsePageResult } from '../services/ytBrowse';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
 import { usePlayer } from '../hooks/usePlayer';
 import { resolveCover } from '../utils/formatTime';
 
 interface YtDetailsPageProps {
-  kind: 'artist' | 'album';
+  kind: 'artist' | 'album' | 'playlist';
 }
 
 export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
@@ -22,7 +22,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    const run = kind === 'artist' ? ytArtistPage(id!) : ytAlbumPage(id!);
+    const run = kind === 'artist' ? ytArtistPage(id!) : kind === 'album' ? ytAlbumPage(id!) : ytPlaylistPage(id!);
     run
       .then((res: BrowsePageResult) => {
         if (!cancelled) {
@@ -58,12 +58,16 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     }
   };
 
-  const coverUrl = kind === 'artist' ? data?.artist?.thumbnail : data?.album?.thumbnail;
-  const title = kind === 'artist' ? data?.artist?.title : data?.album?.title;
+  const coverUrl =
+    kind === 'artist' ? data?.artist?.thumbnail : kind === 'album' ? data?.album?.thumbnail : (data as any)?.playlist?.thumbnail;
+  const title =
+    kind === 'artist' ? data?.artist?.title : kind === 'album' ? data?.album?.title : (data as any)?.playlist?.title;
   const subtitle =
     kind === 'artist'
       ? 'Artist'
-      : data?.album?.artists?.map((a: any) => a.name).join(', ') || 'Album';
+      : kind === 'album'
+        ? data?.album?.artists?.map((a: any) => a.name).join(', ') || 'Album'
+        : 'Playlist';
 
   if (loading) {
     return (
