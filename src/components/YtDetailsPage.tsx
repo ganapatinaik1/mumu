@@ -92,8 +92,14 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   const songs = (kind === 'album' ? data.songs : data.songs) || [];
 
   return (
-    <div className="flex flex-col min-h-screen bg-black/90 pb-32">
-      <div className="sticky top-0 z-20 bg-black/95 px-4 py-3 flex items-center gap-3">
+    <div className="relative flex flex-col min-h-screen bg-black/90 pb-32">
+      {coverUrl && (
+        <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+          <img src={coverUrl} alt="" className="w-full h-full object-cover opacity-25 blur-3xl scale-110" />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/85 to-black" />
+        </div>
+      )}
+      <div className="sticky top-0 z-20 bg-black/60 backdrop-blur-xl px-4 py-3 flex items-center gap-3">
         <button onClick={() => navigate(-1)} className="p-2 -ml-2 active:scale-90">
           <ArrowLeft className="h-6 w-6 text-white" />
         </button>
