@@ -16,6 +16,7 @@ import com.metrolist.innertubex.pages.YTItem
 import com.metrolist.innertubex.pages.SearchFilter
 import com.metrolist.innertubex.pages.artistPage
 import com.metrolist.innertubex.pages.albumPage
+import com.metrolist.innertubex.pages.playlistPage
 import com.metrolist.innertubex.pages.searchPage
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -269,6 +270,55 @@ class YtBrowsePlugin : Plugin() {
             } catch (t: Throwable) {
                 android.util.Log.w("YtBrowsePlugin", "albumPage failed", t)
                 call.reject("album_failed: ${t.message}")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun playlistPage(call: PluginCall) {
+        val browseId = call.getString("browseId") ?: return call.reject("missing browseId")
+        val cookie = call.getString("cookie")
+        scope.launch {
+            try {
+                val result = kotlinx.coroutines.withTimeout(25_000) {
+                    withContext(Dispatchers.IO) {
+                        val httpClient = httpClient()
+                        try {
+                            val innerTube = InnerTube(httpClient).withCookie(cookie)
+                            val page = innerTube.playlistPage(browseId)
+                            val ret = JSObject()
+                            if (page == null) {
+                                ret.put("found", false)
+                                call.resolve(ret)
+                                return@withContext
+                            }
+                            ret.put("found", true)
+                            val pl = page.playlist
+                            val playlistObj = buildJsonObject {
+                                put("id", pl.id)
+                                put("title", pl.title)
+                                put("thumbnail", pl.thumbnail)
+                                put("author", pl.author?.name)
+                            }
+                            ret.put("playlist", playlistObj.toJsObject())
+                            val songs = org.json.JSONArray()
+                            val collected = mutableListOf<YTItem>()
+                            for (section in page.sections) collected.addAll(section.items)
+                            for (item in collected) {
+                                if (item is com.metrolist.innertubex.pages.SongItem) {
+                                    songs.put(itemToJson(item).toJsObject())
+                                }
+                            }
+                            ret.put("songs", songs)
+                            call.resolve(ret)
+                        } finally {
+                            httpClient.close()
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("YtBrowsePlugin", "playlistPage failed", t)
+                call.reject("playlist_failed: ${t.message}")
             }
         }
     }
