@@ -167,32 +167,19 @@ export const Search: React.FC = () => {
 
   const { data, isLoading, isError, error } = useSearch(query);
 
-  const [scResults, setScResults] = useState<SoundCloudResult[]>([]);
-  const [scLoading, setScLoading] = useState(false);
   const [ytResults, setYtResults] = useState<YTMusicResult[]>([]);
   const [ytLoading, setYtLoading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-  const [torrentResults, setTorrentResults] = useState<TorrentSearchResult[]>([]);
-  const [torrentLoading, setTorrentLoading] = useState(false);
-  const [downloadingTorrentId, setDownloadingTorrentId] = useState<string | null>(null);
-  const [queuedTorrentIds, setQueuedTorrentIds] = useState<Set<string>>(new Set());
-
   useEffect(() => {
     const trimmed = scQuery.trim();
     if (trimmed.length < 3) {
-      setScResults([]);
-      setScLoading(false);
       setYtResults([]);
       setYtLoading(false);
-      setTorrentResults([]);
-      setTorrentLoading(false);
       return;
     }
     const controller = new AbortController();
-    setScLoading(true);
     setYtLoading(true);
-    setTorrentLoading(true);
 
     searchYTMusic(trimmed, controller.signal)
       .then((res) => {
@@ -203,30 +190,6 @@ export const Search: React.FC = () => {
       })
       .finally(() => {
         if (!controller.signal.aborted) setYtLoading(false);
-      });
-
-    searchSoundCloud(trimmed, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) setScResults(res);
-      })
-      .catch(() => {
-        // silently ignore
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setScLoading(false);
-      });
-
-    searchTorrents(trimmed, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setTorrentResults(res.filter((r) => !r.tooLarge));
-        }
-      })
-      .catch(() => {
-        // silently ignore
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setTorrentLoading(false);
       });
 
     return () => {
@@ -372,7 +335,7 @@ export const Search: React.FC = () => {
         )}
 
         {/* No results */}
-        {query && !isLoading && !isError && totalResults === 0 && !scLoading && scResults.length === 0 && (
+        {query && !isLoading && !isError && totalResults === 0 && !ytLoading && ytResults.length === 0 && (
           <div className="flex flex-col items-center justify-center pt-20 px-8 text-center">
             <p className="text-white font-semibold mb-1">No results for "{query}"</p>
             <p className="text-zinc-500 text-sm">Try a different search term.</p>
@@ -380,7 +343,7 @@ export const Search: React.FC = () => {
         )}
 
         {/* Results */}
-        {((data && totalResults > 0) || ytResults.length > 0 || ytLoading || scResults.length > 0 || scLoading || torrentResults.length > 0 || torrentLoading) && (
+        {((data && totalResults > 0) || ytResults.length > 0 || ytLoading) && (
           <div className="py-2">
             {show('songs') && data && data.songs.length > 0 && (
               <section>
@@ -388,11 +351,11 @@ export const Search: React.FC = () => {
                 {data.songs.map((s) => <SongRow key={s.id} song={s} queue={data.songs} />)}
               </section>
             )}
-            {show('songs') && (ytResults.length > 0 || torrentResults.length > 0 || scResults.length > 0 || ytLoading || scLoading || torrentLoading) && (
+            {show('songs') && (ytResults.length > 0 || ytLoading) && (
               <section className="mt-2">
                 <div className="flex items-center justify-between pr-4">
                   <SectionHeader label="More Results" />
-                  {(ytLoading || scLoading || torrentLoading) && (
+                  {ytLoading && (
                     <Loader2 className="h-3.5 w-3.5 text-zinc-400 animate-spin" />
                   )}
                 </div>
@@ -404,39 +367,6 @@ export const Search: React.FC = () => {
                     onSelect={handleSelectYTMusic}
                   />
                 ))}
-                {scResults.map((item) => (
-                  <SoundCloudRow
-                    key={item.id}
-                    item={item}
-                    downloadingId={downloadingId}
-                    onSelect={handleSelectSoundCloud}
-                  />
-                ))}
-                {torrentResults.map((item) => {
-                  const isDownloading = downloadingTorrentId === item.id;
-                  const queued = queuedTorrentIds.has(item.id);
-                  return (
-                    <button
-                      key={item.id}
-                      disabled={Boolean(downloadingTorrentId)}
-                      onClick={() => handleDownloadTorrent(item)}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left disabled:opacity-50"
-                    >
-                      <CoverThumb url={null} fallback={<Music className="h-5 w-5 text-zinc-400" />} />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold truncate text-white">{item.title}</p>
-                        <p className="text-xs text-zinc-400 truncate">{item.sizeMb} MB</p>
-                      </div>
-                      {isDownloading ? (
-                        <Loader2 className="h-4 w-4 text-zinc-200 animate-spin flex-shrink-0" />
-                      ) : queued ? (
-                        <Check className="h-4 w-4 text-emerald-400 flex-shrink-0" />
-                      ) : (
-                        <Download className="h-4 w-4 text-zinc-400 flex-shrink-0" />
-                      )}
-                    </button>
-                  );
-                })}
               </section>
             )}
             {show('artists') && data && data.artists.length > 0 && (
