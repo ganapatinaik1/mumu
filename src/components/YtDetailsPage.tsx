@@ -41,7 +41,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     };
   }, [kind, id]);
 
-  const loadAndPlay = async (item: any) => {
+  const loadAndPlay = async (item: any, queue?: any[]) => {
     try {
       const track: YTMusicResult = {
         id: item.id,
@@ -52,7 +52,10 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
         url: `https://music.youtube.com/watch?v=${item.id}`,
       };
       const song = await streamYTMusicTrack(track);
-      playSong(song, [song]);
+      const q = queue && queue.length > 0
+        ? await Promise.all(queue.slice(0, 30).map((it: any) => streamYTMusicTrack({ id: it.id, title: it.title, artist: it.artists?.[0]?.name ?? 'Unknown Artist', duration: null, thumbnail: it.thumbnail ?? null, url: `https://music.youtube.com/watch?v=${it.id}` }).catch(() => null)))
+        : [song];
+      playSong(song, q.filter((x): x is NonNullable<typeof x> => x != null));
     } catch (e) {
       // ignore
     }
@@ -165,7 +168,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
             <Shuffle className="h-5 w-5" /> Shuffle
           </button>
           <button
-            onClick={() => songs && songs.length > 0 && loadAndPlay(songs[0])}
+            onClick={() => songs && songs.length > 0 && loadAndPlay(songs[0], songs)}
             className="flex items-center gap-3 px-5 py-3 rounded-full bg-zinc-100 text-black font-bold active:scale-95 transition-transform"
           >
             <Play className="h-5 w-5 fill-current" /> Play
@@ -184,7 +187,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
               return (
                 <button
                   key={`${item.id}-${idx}`}
-                  onClick={() => loadAndPlay(item)}
+                  onClick={() => loadAndPlay(item, [item])}
                   className="flex items-center gap-3 px-2 py-2 rounded-lg active:bg-white/5 text-left"
                 >
                   <span className="w-6 text-center text-sm text-zinc-500">{idx + 1}</span>
