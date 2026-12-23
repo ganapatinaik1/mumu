@@ -231,6 +231,26 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
             </div>
           </>
         )}
+
+        {kind === 'artist' && data.related && data.related.some((r: any) => r.type === 'artist') && (
+          <>
+            <p className="text-xs font-bold uppercase tracking-widest text-zinc-400 px-2 pb-2 mt-4">Related artists</p>
+            <div className="flex gap-3 overflow-x-auto px-2 pb-4">
+              {data.related.filter((r: any) => r.type === 'artist').map((r: any, idx: number) => (
+                <button
+                  key={`rel-${r.id}-${idx}`}
+                  onClick={() => navigate(`/artist/${r.id}`)}
+                  className="flex flex-col items-center gap-2 w-[28%] flex-shrink-0 text-left"
+                >
+                  <div className="w-full aspect-square rounded-full overflow-hidden bg-neutral-800">
+                    {r.thumbnail ? <img src={r.thumbnail} alt="" className="w-full h-full object-cover" /> : <Music className="h-6 w-6 text-zinc-500 m-auto" />}
+                  </div>
+                  <p className="text-xs font-semibold text-white truncate w-full">{r.title}</p>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
