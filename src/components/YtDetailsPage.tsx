@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Loader2, Music, Album } from 'lucide-react';
+import { ArrowLeft, Play, Shuffle, Loader2, Music, Album } from 'lucide-react';
 import { ytArtistPage, ytAlbumPage, ytPlaylistPage, type BrowsePageResult } from '../services/ytBrowse';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
 import { usePlayer } from '../hooks/usePlayer';
@@ -54,6 +54,37 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
       const song = await streamYTMusicTrack(track);
       playSong(song, [song]);
     } catch (e) {
+      // ignore
+    }
+  };
+
+  const shufflePlay = async (list: any[]) => {
+    if (!list || list.length === 0) return;
+    const shuffled = [...list].sort(() => Math.random() - 0.5);
+    // load first, then queue the rest in shuffled order
+    try {
+      const first = await streamYTMusicTrack({
+        id: shuffled[0].id,
+        title: shuffled[0].title,
+        artist: shuffled[0].artists?.[0]?.name ?? 'Unknown Artist',
+        duration: null,
+        thumbnail: shuffled[0].thumbnail ?? null,
+        url: `https://music.youtube.com/watch?v=${shuffled[0].id}`,
+      });
+      const queue = await Promise.all(
+        shuffled.slice(1).map((it) =>
+          streamYTMusicTrack({
+            id: it.id,
+            title: it.title,
+            artist: it.artists?.[0]?.name ?? 'Unknown Artist',
+            duration: null,
+            thumbnail: it.thumbnail ?? null,
+            url: `https://music.youtube.com/watch?v=${it.id}`,
+          }).catch(() => null)
+        )
+      );
+      playSong(first, queue.filter((q): q is typeof first => q != null));
+    } catch {
       // ignore
     }
   };
@@ -125,12 +156,21 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
       </div>
 
       <div className="px-6 pb-4">
-        <button
-          onClick={() => songs && songs.length > 0 && loadAndPlay(songs[0])}
-          className="flex items-center gap-3 px-5 py-3 rounded-full bg-zinc-100 text-black font-bold active:scale-95 transition-transform"
-        >
-          <Play className="h-5 w-5 fill-current" /> Play
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => songs && songs.length > 0 && shufflePlay(songs)}
+            className="flex items-center gap-2 px-4 py-3 rounded-full bg-white/10 text-white font-bold active:scale-95 transition-transform"
+            title="Shuffle"
+          >
+            <Shuffle className="h-5 w-5" /> Shuffle
+          </button>
+          <button
+            onClick={() => songs && songs.length > 0 && loadAndPlay(songs[0])}
+            className="flex items-center gap-3 px-5 py-3 rounded-full bg-zinc-100 text-black font-bold active:scale-95 transition-transform"
+          >
+            <Play className="h-5 w-5 fill-current" /> Play
+          </button>
+        </div>
       </div>
 
       <div className="px-4">
