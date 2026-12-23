@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MediaSessionPlugin.class);
         registerPlugin(YTStreamProxyPlugin.class);
         registerPlugin(YtExtractPlugin.class);
+        registerPlugin(YtBrowsePlugin.class);
         super.onCreate(savedInstanceState);
 
         // Disable native overscroll / rubber-band effect on the WebView

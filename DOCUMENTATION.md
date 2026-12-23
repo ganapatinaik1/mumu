@@ -68,6 +68,21 @@ ANDROID_VR/IOS, 403 for TV) even with a valid logged-in cookie.
   `currentTime` and `currentSong.audio_url`.
 - LRCLIB returns `syncedLyrics` (LRC) or `plainLyrics`.
 
+
+## Browse feature (Phase 1) + Home Made For You (Phase 2)
+- Native `YtBrowse` plugin (`android/app/src/main/kotlin/.../YtBrowsePlugin.kt`):
+  search(query, filter) -> typed song/album/artist/playlist lists via innertubex
+  `searchPage` + `SearchFilter`; artistPage/albumPage -> artist/album + tracks.
+  Registered in MainActivity. Web layer: `src/services/ytBrowse.ts`.
+- Search tabs now include Playlists; Artists/Albums/Playlists use native browse
+  results (navigate /artist/:id, /album/:id via YtDetailsPage).
+- Home "Made For You" quick-pick row (recommended + my playlists).
+
+## Build notes
+- Gradle 9.7.1, AGP 9.5.3, Kotlin 2.5.0, compileSdk 37, JDK 21.
+- innertubex/quackjs vendored in android/third_party (includeBuild relative paths).
+- Tested build: android/app/build/outputs/apk/debug/app-debug.apk
+
 ## Useful commands
 - Build app: `cd android && JAVA_HOME=/tmp/kilo/jdk-21.0.13.1+2 ./gradlew :app:assembleDebug`
 
