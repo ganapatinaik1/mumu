@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Music2, Users, MoreVertical, Play, Pause } from 'lucide-react';
+import { Bell, Music2, Users, MoreVertical, Play, Pause, ListMusic } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../hooks/useAuth';
 import { useSongs, useRecentlyPlayed, SONGS_QUERY_KEY } from '../hooks/useSongs';
@@ -11,7 +11,7 @@ import { useSync } from '../contexts/SyncContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchYTMusicRecommended } from '../services/ytmusicClient';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
-import { resolveCover, getTimeGreeting } from '../utils/formatTime';
+import { resolveCover, getTimeGreeting, enhanceCoverUrl } from '../utils/formatTime';
 import { extractCardPalette, getFallbackPalette, type CardPalette } from '../utils/cardColor';
 import { SongActionMenu } from '../components/common/SongActionMenu';
 import type { Song, Playlist } from '../types/music';
@@ -154,6 +154,28 @@ const MadeForYouCard: React.FC<{
     <div className="min-w-0 flex-1 py-2">
       <p className="text-sm font-bold text-white truncate">{title}</p>
       <p className="text-xs text-zinc-400 truncate">{subtitle}</p>
+    </div>
+  </button>
+);
+
+const PlaylistCard: React.FC<{
+  playlist: { id: string; name: string; cover_image_url: string | null; song_count?: number; songs?: unknown[] };
+  onClick: () => void;
+}> = ({ playlist, onClick }) => (
+  <button
+    onClick={onClick}
+    className="w-[45%] max-w-[220px] flex items-center gap-3 rounded-xl bg-white/5 hover:bg-white/10 active:scale-[0.98] transition-all overflow-hidden text-left pr-2"
+  >
+    <div className="w-16 h-16 flex-shrink-0 overflow-hidden">
+      {playlist.cover_image_url ? (
+        <img src={enhanceCoverUrl(playlist.cover_image_url) ?? ''} alt="" className="w-full h-full object-cover" />
+      ) : (
+        <div className="w-full h-full bg-zinc-800 flex items-center justify-center"><ListMusic className="h-6 w-6 text-zinc-500" /></div>
+      )}
+    </div>
+    <div className="min-w-0 flex-1 py-2">
+      <p className="text-sm font-bold text-white truncate">{playlist.name}</p>
+      <p className="text-xs text-zinc-400 truncate">{playlist.song_count ?? playlist.songs?.length ?? 0} tracks</p>
     </div>
   </button>
 );
@@ -343,6 +365,30 @@ export const Home: React.FC = () => {
                   title={pl.name || 'Playlist'}
                   subtitle={`${pl.track_count ?? pl.songs?.length ?? 0} tracks`}
                   cover={resolveCover(pl) ?? null}
+                  onClick={() => nav(`/playlist/${pl.id}`)}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Your Playlists row */}
+      {tab === 'for_you' && myPlaylists.length > 0 && (
+        <div className="px-3 pt-1">
+          <div className="flex items-center justify-between px-1 mb-2.5">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-800/90 border border-white/10 text-xs font-bold text-zinc-200">
+              Your Playlists
+            </span>
+            <button onClick={() => nav('/library')} className="text-xs font-semibold text-zinc-400 hover:text-white">
+              See all
+            </button>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-1 snap-x">
+            {myPlaylists.slice(0, 8).map((pl: any) => (
+              <div key={`pl-${pl.id}`} className="flex-shrink-0 snap-start">
+                <PlaylistCard
+                  playlist={pl}
                   onClick={() => nav(`/playlist/${pl.id}`)}
                 />
               </div>
