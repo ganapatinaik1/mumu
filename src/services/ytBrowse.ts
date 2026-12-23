@@ -9,6 +9,7 @@ interface YtBrowsePlugin {
   }>;
   artistPage(options: { browseId: string; cookie?: string }): Promise<any>;
   playlistPage(options: { browseId: string; cookie?: string }): Promise<any>;
+  homeFeed(options: { cookie?: string }): Promise<{ shelves: { title: string; items: any[] }[] }>;
   albumPage(options: { browseId: string; cookie?: string }): Promise<any>;
 }
 
@@ -68,6 +69,13 @@ export async function ytBrowseSearch(
     artist: map(res.artist, 'artist'),
     playlist: map(res.playlist, 'playlist'),
   };
+}
+
+export async function ytHomeFeed(): Promise<{ title: string; items: any[] }[]> {
+  if (!Capacitor.isNativePlatform()) return [];
+  const cookie = await cookieHeader();
+  const res = await YtBrowse.homeFeed({ cookie });
+  return res?.shelves ?? [];
 }
 
 export async function ytPlaylistPage(browseId: string): Promise<any> {

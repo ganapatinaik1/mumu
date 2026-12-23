@@ -17,6 +17,7 @@ import com.metrolist.innertubex.pages.SearchFilter
 import com.metrolist.innertubex.pages.artistPage
 import com.metrolist.innertubex.pages.albumPage
 import com.metrolist.innertubex.pages.playlistPage
+import com.metrolist.innertubex.pages.home
 import com.metrolist.innertubex.pages.searchPage
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -310,6 +311,47 @@ class YtBrowsePlugin : Plugin() {
             } catch (t: Throwable) {
                 android.util.Log.w("YtBrowsePlugin", "playlistPage failed", t)
                 call.reject("playlist_failed: ${t.message}")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun homeFeed(call: PluginCall) {
+        val cookie = call.getString("cookie")
+        scope.launch {
+            try {
+                val result = kotlinx.coroutines.withTimeout(25_000) {
+                    withContext(Dispatchers.IO) {
+                        val httpClient = httpClient()
+                        try {
+                            val innerTube = InnerTube(httpClient).withCookie(cookie)
+                            val page = innerTube.home()
+                            val ret = JSObject()
+                            val shelves = org.json.JSONArray()
+                            for (section in page.sections) {
+                                val shelf = org.json.JSONArray()
+                                for (item in section.items) {
+                                    shelf.put(itemToJson(item).toJsObject())
+                                }
+                                val obj = org.json.JSONArray()
+                                // build a small object: title + items
+                                val o = JSONObject()
+                                o.put("title", section.title ?: "")
+                                val arr = org.json.JSONArray()
+                                for (item in section.items) arr.put(itemToJson(item).toJsObject())
+                                o.put("items", arr)
+                                shelves.put(o)
+                            }
+                            ret.put("shelves", shelves)
+                            call.resolve(ret)
+                        } finally {
+                            httpClient.close()
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("YtBrowsePlugin", "homeFeed failed", t)
+                call.reject("home_failed: ${t.message}")
             }
         }
     }

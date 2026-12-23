@@ -10,6 +10,7 @@ import { usePlayer } from '../hooks/usePlayer';
 import { useSync } from '../contexts/SyncContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchYTMusicRecommended } from '../services/ytmusicClient';
+import { ytHomeFeed, type BrowseItem } from '../services/ytBrowse';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
 import { resolveCover, getTimeGreeting, enhanceCoverUrl } from '../utils/formatTime';
 import { extractCardPalette, getFallbackPalette, type CardPalette } from '../utils/cardColor';
@@ -152,6 +153,20 @@ export const Home: React.FC = () => {
     staleTime: 1000 * 60 * 15,
   });
 
+  const [homeShelves, setHomeShelves] = useState<{ title: string; items: BrowseItem[] }[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    ytHomeFeed()
+      .then((shelves) => {
+        if (!cancelled) setHomeShelves(shelves || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const [loadingRecId, setLoadingRecId] = useState<string | null>(null);
 
   const handlePlayRecommended = useCallback(
@@ -285,6 +300,41 @@ export const Home: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* ── Made for you mixes / community mixes from the home feed ── */}
+      {homeShelves.length > 0 && (
+        <div className="px-4 pt-4">
+          <h2 className="text-lg font-extrabold text-white tracking-tight mb-3">Mixes</h2>
+          <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
+            {homeShelves.slice(0, 6).map((shelf, si) => (
+              <button
+                key={`mix-${si}`}
+                onClick={() => {
+                  const first = shelf.items[0];
+                  if (first && (first.type === 'song' || first.type === 'playlist')) {
+                    if (first.type === 'playlist') nav(`/ytplaylist/${first.id}`);
+                    else handlePlayRecommended({
+                      id: first.id, title: first.title, artist: first.artists?.[0]?.name ?? 'Unknown Artist',
+                      duration: null, thumbnail: first.thumbnail, url: `https://music.youtube.com/watch?v=${first.id}`,
+                    } as YTMusicResult);
+                  }
+                }}
+                className="relative w-[58%] max-w-[260px] flex-shrink-0 snap-start rounded-2xl overflow-hidden text-left active:scale-[0.98] transition-transform"
+              >
+                {shelf.items[0]?.thumbnail ? (
+                  <img src={enhanceCoverUrl(shelf.items[0].thumbnail) ?? ''} alt="" loading="lazy" className="w-full h-32 object-cover" />
+                ) : (
+                  <div className="w-full h-32 bg-zinc-800 flex items-center justify-center"><Music2 className="h-7 w-7 text-zinc-500" /></div>
+                )}
+                <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 to-black/40">
+                  <p className="text-[13px] font-extrabold text-white truncate">{shelf.title || 'Mix'}</p>
+                  <p className="text-[11px] text-white/70 truncate">{shelf.items.length} tracks</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ── Your Library: square blocks ── */}
       <div className="px-4 pt-6">
