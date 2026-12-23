@@ -312,24 +312,26 @@ export const Home: React.FC = () => {
                 onClick={() => {
                   const songItems = shelf.items.filter((it) => it.type === 'song') as BrowseItem[];
                   if (songItems.length > 0) {
-                    // Play the whole mix as a queue
-                    (async () => {
-                      const tracks: Song[] = [];
-                      for (const it of songItems.slice(0, 50)) {
-                        try {
-                          const song = await streamYTMusicTrack({
-                            id: it.id,
-                            title: it.title,
-                            artist: it.artists?.[0]?.name ?? 'Unknown Artist',
-                            duration: null,
-                            thumbnail: it.thumbnail ?? null,
-                            url: `https://music.youtube.com/watch?v=${it.id}`,
-                          });
-                          tracks.push(song);
-                        } catch { /* skip */ }
-                      }
-                      if (tracks.length > 0) playSong(tracks[0], tracks);
-                    })();
+                    // Build songs locally (no server registration) so a mix plays
+                    // even when the API is unavailable; the player resolves the
+                    // audio natively via ytmusic://<videoId>.
+                    const tracks: Song[] = songItems.slice(0, 50).map((it) => ({
+                      id: it.id,
+                      title: it.title,
+                      artist_id: null,
+                      album_id: null,
+                      duration: null,
+                      genre: null,
+                      release_year: null,
+                      audio_url: `ytmusic://${it.id}`,
+                      cover_image_url: it.thumbnail ?? null,
+                      play_count: 0,
+                      created_at: new Date().toISOString(),
+                      updated_at: new Date().toISOString(),
+                      artist: it.artists?.[0] ? { id: it.artists[0].id ?? '', name: it.artists[0].name ?? 'Unknown Artist', bio: null, image_url: null, created_at: '', updated_at: '' } : undefined,
+                      album: it.album ? { id: it.album.id ?? '', title: it.album.name ?? '', artist_id: null, cover_image_url: null, release_year: null, created_at: '', updated_at: '' } : undefined,
+                    }));
+                    if (tracks.length > 0) playSong(tracks[0], tracks);
                   } else if (shelf.items[0]?.type === 'playlist') {
                     nav(`/ytplaylist/${shelf.items[0].id}`);
                   }
