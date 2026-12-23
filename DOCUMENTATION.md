@@ -112,6 +112,14 @@ ANDROID_VR/IOS, 403 for TV) even with a valid logged-in cookie.
 - Needs JDK 21 (innertubex toolchain). Temurin 21 at /tmp/jdk-21.0.13.1+2
   (recreate if /tmp is cleaned). Gradle 9.7.1 / AGP 9.5.3 / Kotlin 2.5 / SDK 37.
 
+
+## Server status caveat (observed)
+- As of test, `https://mumu.undo.it/api/*` was UNREACHABLE from the phone and
+  from the dev box (TLS reset / :4000 closed / :80 403). Consequence: sync
+  polling logs "Failed to fetch" and server-backed features (sync, server
+  playlists/library) fail. YouTube Music (direct Google) and native extraction
+  still work. Needs Oracle VM Nginx/cert/PM2 check on the VM side.
+
 ## Useful commands
 - Build app: `cd android && JAVA_HOME=/tmp/kilo/jdk-21.0.13.1+2 ./gradlew :app:assembleDebug`
 
