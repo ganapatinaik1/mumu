@@ -8,10 +8,13 @@ import { SONGS_QUERY_KEY } from '../hooks/useSongs';
 import {
   searchSoundCloud,
   downloadSoundCloudTrack,
+  searchYTMusic,
+  downloadYTMusicTrack,
   searchTorrents,
   downloadTorrent,
   getTorrentJob,
   type SoundCloudResult,
+  type YTMusicResult,
   type TorrentSearchResult,
 } from '../services/songs';
 import { normalizeSong } from '../services/normalize';
@@ -166,6 +169,8 @@ export const Search: React.FC = () => {
 
   const [scResults, setScResults] = useState<SoundCloudResult[]>([]);
   const [scLoading, setScLoading] = useState(false);
+  const [ytResults, setYtResults] = useState<YTMusicResult[]>([]);
+  const [ytLoading, setYtLoading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const [torrentResults, setTorrentResults] = useState<TorrentSearchResult[]>([]);
@@ -178,13 +183,27 @@ export const Search: React.FC = () => {
     if (trimmed.length < 3) {
       setScResults([]);
       setScLoading(false);
+      setYtResults([]);
+      setYtLoading(false);
       setTorrentResults([]);
       setTorrentLoading(false);
       return;
     }
     const controller = new AbortController();
     setScLoading(true);
+    setYtLoading(true);
     setTorrentLoading(true);
+
+    searchYTMusic(trimmed, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) setYtResults(res);
+      })
+      .catch(() => {
+        // silently ignore
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setYtLoading(false);
+      });
 
     searchSoundCloud(trimmed, controller.signal)
       .then((res) => {
@@ -243,6 +262,20 @@ export const Search: React.FC = () => {
     }
   };
 
+  const handleSelectYTMusic = async (item: YTMusicResult) => {
+    if (downloadingId) return;
+    setDownloadingId(item.id);
+    try {
+      const song = await downloadYTMusicTrack(item);
+      queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
+      playSong(song, [song]);
+    } catch {
+      // silently ignore
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   const handleSelectSoundCloud = async (item: SoundCloudResult) => {
     if (downloadingId) return;
     setDownloadingId(item.id);
@@ -273,7 +306,8 @@ export const Search: React.FC = () => {
           <div className="relative flex items-center">
             <SearchIcon className="absolute left-3.5 h-4 w-4 text-zinc-400 pointer-events-none" />
             <input
-              type="search"
+              type="text"
+              inputMode="search"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Songs, artists, albums, people…"
@@ -346,7 +380,7 @@ export const Search: React.FC = () => {
         )}
 
         {/* Results */}
-        {((data && totalResults > 0) || scResults.length > 0 || scLoading || torrentResults.length > 0 || torrentLoading) && (
+        {((data && totalResults > 0) || ytResults.length > 0 || ytLoading || scResults.length > 0 || scLoading || torrentResults.length > 0 || torrentLoading) && (
           <div className="py-2">
             {show('songs') && data && data.songs.length > 0 && (
               <section>
@@ -354,14 +388,22 @@ export const Search: React.FC = () => {
                 {data.songs.map((s) => <SongRow key={s.id} song={s} queue={data.songs} />)}
               </section>
             )}
-            {show('songs') && (torrentResults.length > 0 || scResults.length > 0 || scLoading || torrentLoading) && (
+            {show('songs') && (ytResults.length > 0 || torrentResults.length > 0 || scResults.length > 0 || ytLoading || scLoading || torrentLoading) && (
               <section className="mt-2">
                 <div className="flex items-center justify-between pr-4">
                   <SectionHeader label="More Results" />
-                  {(scLoading || torrentLoading) && (
+                  {(ytLoading || scLoading || torrentLoading) && (
                     <Loader2 className="h-3.5 w-3.5 text-zinc-400 animate-spin" />
                   )}
                 </div>
+                {ytResults.map((item) => (
+                  <SoundCloudRow
+                    key={`yt-${item.id}`}
+                    item={item}
+                    downloadingId={downloadingId}
+                    onSelect={handleSelectYTMusic}
+                  />
+                ))}
                 {scResults.map((item) => (
                   <SoundCloudRow
                     key={item.id}

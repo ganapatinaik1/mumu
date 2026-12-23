@@ -99,6 +99,34 @@ export const getTorrentJob = async (
   return apiFetch(`/api/torrents/job/${torrentId}`);
 };
 
+export interface YTMusicResult {
+  id: string;
+  title: string;
+  artist: string;
+  duration: number | null;
+  thumbnail: string | null;
+  url: string;
+}
+
+export const searchYTMusic = async (
+  query: string,
+  signal?: AbortSignal
+): Promise<YTMusicResult[]> => {
+  const { results } = await apiFetch<{ results: YTMusicResult[] }>(
+    `/api/ytmusic/search?q=${encodeURIComponent(query)}`,
+    { signal }
+  );
+  return results ?? [];
+};
+
+export const downloadYTMusicTrack = async (track: YTMusicResult): Promise<Song> => {
+  const { song } = await apiFetch<{ song: any }>('/api/ytmusic/download', {
+    method: 'POST',
+    body: JSON.stringify(track),
+  });
+  return normalizeSong(song);
+};
+
 export const incrementPlayCount = async (id: string): Promise<void> => {
   try {
     await apiFetch(`/api/songs/${encodeURIComponent(id)}/play`, {
