@@ -1,5 +1,13 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Innertube, ClientType } from 'youtubei.js';
 import type { YTMusicResult } from './songs';
+
+interface YTStreamProxyPlugin {
+  getBaseUrl(): Promise<{ url: string }>;
+}
+
+const YTStreamProxy = registerPlugin<YTStreamProxyPlugin>('YTStreamProxy');
+let nativeProxyBaseUrl: string | null = null;
 
 let ytPromise: Promise<Innertube> | null = null;
 
@@ -74,6 +82,15 @@ export async function searchYTMusicClient(query: string): Promise<YTMusicResult[
  * Resolve a direct audio stream URL on the user's device via youtubei.js.
  */
 export async function resolveYTStreamUrl(videoId: string): Promise<string> {
+  // On native Android, use the local Java InnerTube proxy (proper User-Agent + zero 403)
+  if (Capacitor.isNativePlatform()) {
+    if (!nativeProxyBaseUrl) {
+      const res = await YTStreamProxy.getBaseUrl();
+      nativeProxyBaseUrl = res.url;
+    }
+    return `${nativeProxyBaseUrl}/stream/${videoId}`;
+  }
+
   const cached = streamUrlCache.get(videoId);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.url;
