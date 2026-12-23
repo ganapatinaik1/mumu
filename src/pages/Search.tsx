@@ -10,6 +10,7 @@ import {
   streamYTMusicTrack,
   type YTMusicResult,
 } from '../services/songs';
+import { searchYTMusicClient } from '../services/ytmusicClient';
 import { resolveCover, formatDuration } from '../utils/formatTime';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
@@ -173,12 +174,26 @@ export const Search: React.FC = () => {
     const controller = new AbortController();
     setYtLoading(true);
 
-    searchYTMusic(trimmed, controller.signal)
+    searchYTMusicClient(trimmed)
       .then((res) => {
-        if (!controller.signal.aborted) setYtResults(res);
+        if (!controller.signal.aborted) {
+          if (res.length > 0) {
+            setYtResults(res);
+          } else {
+            return searchYTMusic(trimmed, controller.signal).then((fallback) => {
+              if (!controller.signal.aborted) setYtResults(fallback);
+            });
+          }
+        }
       })
       .catch(() => {
-        // silently ignore
+        if (!controller.signal.aborted) {
+          searchYTMusic(trimmed, controller.signal)
+            .then((fallback) => {
+              if (!controller.signal.aborted) setYtResults(fallback);
+            })
+            .catch(() => {});
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setYtLoading(false);

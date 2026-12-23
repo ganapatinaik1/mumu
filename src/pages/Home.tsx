@@ -3,17 +3,20 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, Music2, Users, MoreVertical, Play, Pause } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../hooks/useAuth';
-import { useSongs, useRecentlyPlayed } from '../hooks/useSongs';
+import { useSongs, useRecentlyPlayed, SONGS_QUERY_KEY } from '../hooks/useSongs';
 import { useMyPlaylists } from '../hooks/usePlaylists';
 import { useFriendships } from '../hooks/useFriends';
 import { usePlayer } from '../hooks/usePlayer';
 import { useSync } from '../contexts/SyncContext';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { fetchYTMusicRecommended } from '../services/ytmusicClient';
+import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
 import { resolveCover, getTimeGreeting } from '../utils/formatTime';
 import { extractCardPalette, getFallbackPalette, type CardPalette } from '../utils/cardColor';
 import { SongActionMenu } from '../components/common/SongActionMenu';
 import type { Song, Playlist } from '../types/music';
 
-type HomeTab = 'all' | 'recent';
+type HomeTab = 'for_you' | 'all' | 'recent';
 
 const PAGE_SIZE = 25;
 const SMOOTH_SPRING = { type: 'spring' as const, stiffness: 380, damping: 32, mass: 0.8 };
@@ -145,9 +148,34 @@ export const Home: React.FC = () => {
   const { data: allFriendships = [] } = useFriendships(user?.id ?? '');
   const { playSong, currentSong, isPlaying, togglePlay, playNext, addToQueue } = usePlayer();
 
-  const [tab, setTab] = useState<HomeTab>('all');
+  const queryClient = useQueryClient();
+  const { data: recommended = [], isLoading: recLoading } = useQuery({
+    queryKey: ['ytmusic_recommended'],
+    queryFn: fetchYTMusicRecommended,
+    staleTime: 1000 * 60 * 15,
+  });
+
+  const [tab, setTab] = useState<HomeTab>('for_you');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [loadingRecId, setLoadingRecId] = useState<string | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
+
+  const handlePlayRecommended = useCallback(
+    async (item: YTMusicResult) => {
+      if (loadingRecId) return;
+      setLoadingRecId(item.id);
+      try {
+        const song = await streamYTMusicTrack(item);
+        queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
+        playSong(song, [song]);
+      } catch {
+        // ignore
+      } finally {
+        setLoadingRecId(null);
+      }
+    },
+    [loadingRecId, queryClient, playSong]
+  );
 
   const greeting = getTimeGreeting();
   const displayName = (profile?.display_name || profile?.username || 'there').toUpperCase();
@@ -234,9 +262,10 @@ export const Home: React.FC = () => {
           </div>
         </div>
 
-        {/* Small Top Nav Bar: All Songs | Recently Played */}
-        <div className="flex items-center gap-1.5 px-4 pb-2.5">
+        {/* Small Top Nav Bar: For You | All Songs | Recently Played */}
+        <div className="flex items-center gap-1.5 px-4 pb-2.5 overflow-x-auto scrollbar-none">
           {[
+            { id: 'for_you' as const, label: 'For You', count: null },
             { id: 'all' as const, label: 'All Songs', count: songs.length },
             { id: 'recent' as const, label: 'Recently Played', count: recentSongs.length },
           ].map((item) => {
@@ -245,7 +274,7 @@ export const Home: React.FC = () => {
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                className={`relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                   active ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
                 }`}
               >
@@ -257,16 +286,130 @@ export const Home: React.FC = () => {
                   />
                 )}
                 {item.label}
-                <span className="ml-1.5 text-[10px] text-zinc-400">{item.count}</span>
+                {item.count !== null && (
+                  <span className="ml-1.5 text-[10px] text-zinc-400">{item.count}</span>
+                )}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Infinitely Scrollable Colored Song Cards */}
+      {/* Curated Home Feed OR Infinitely Scrollable Colored Song Cards */}
       <div className="px-3 pt-3">
-        {isLoading ? (
+        {tab === 'for_you' ? (
+          <div className="space-y-6">
+            {/* Jump Back In (Recently Played) */}
+            {recentSongs.length > 0 && (
+              <section>
+                <div className="flex items-center justify-between px-1 mb-2.5">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-800/90 border border-white/10 text-xs font-bold text-zinc-200">
+                    Jump Back In
+                  </span>
+                  <button
+                    onClick={() => setTab('recent')}
+                    className="text-xs font-semibold text-zinc-400 hover:text-white"
+                  >
+                    See all
+                  </button>
+                </div>
+                <div className="flex flex-col gap-2">
+                  {recentSongs.slice(0, 4).map((song) => (
+                    <ColoredSongCard
+                      key={`jbi-${song.id}`}
+                      song={song}
+                      queue={recentSongs}
+                      isCurrent={currentSong?.id === song.id}
+                      isPlaying={isPlaying}
+                      playlists={myPlaylists}
+                      onPlay={playSong}
+                      onTogglePlay={togglePlay}
+                      onPlayNext={playNext}
+                      onAddToQueue={addToQueue}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Recommended For You (Client-Side InnerTube) */}
+            <section>
+              <div className="flex items-center justify-between px-1 mb-2.5">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-800/90 border border-white/10 text-xs font-bold text-zinc-200">
+                  Recommended For You
+                </span>
+              </div>
+              {recLoading ? (
+                <div className="space-y-2">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="h-[72px] rounded-[18px] bg-zinc-900/90 animate-pulse" />
+                  ))}
+                </div>
+              ) : recommended.length === 0 ? (
+                <div className="flex flex-col gap-2">
+                  {songs.slice(0, 6).map((song) => (
+                    <ColoredSongCard
+                      key={`rec-fallback-${song.id}`}
+                      song={song}
+                      queue={songs}
+                      isCurrent={currentSong?.id === song.id}
+                      isPlaying={isPlaying}
+                      playlists={myPlaylists}
+                      onPlay={playSong}
+                      onTogglePlay={togglePlay}
+                      onPlayNext={playNext}
+                      onAddToQueue={addToQueue}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {recommended.map((item) => {
+                    const pal = getFallbackPalette(item.id);
+                    const isBusy = loadingRecId === item.id;
+                    return (
+                      <div
+                        key={`rec-${item.id}`}
+                        onClick={() => handlePlayRecommended(item)}
+                        style={{
+                          backgroundColor: pal.bg,
+                          contentVisibility: 'auto',
+                          containIntrinsicSize: '72px',
+                        }}
+                        className="w-full flex items-center gap-3.5 px-2.5 py-2 rounded-[18px] cursor-pointer select-none active:scale-[0.985] transition-transform duration-150 shadow-md shadow-black/30"
+                      >
+                        <div className="w-14 h-14 rounded-xl overflow-hidden bg-black/25 flex-shrink-0">
+                          {item.thumbnail ? (
+                            <img src={item.thumbnail} alt="" loading="lazy" className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <Music2 className="h-6 w-6 text-white/70" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className={`text-[15px] font-bold truncate ${pal.isLight ? 'text-zinc-950' : 'text-white'}`}>
+                            {item.title}
+                          </p>
+                          <p className={`text-xs font-medium truncate mt-0.5 ${pal.isLight ? 'text-zinc-800/80' : 'text-white/75'}`}>
+                            {item.artist}
+                          </p>
+                        </div>
+                        <div className="pr-2 flex-shrink-0">
+                          {isBusy ? (
+                            <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                          ) : (
+                            <Play className={`h-5 w-5 fill-current ${pal.isLight ? 'text-zinc-900' : 'text-white'}`} />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        ) : isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 8 }).map((_, i) => (
               <div

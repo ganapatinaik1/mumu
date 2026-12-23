@@ -20,6 +20,7 @@ import {
 import { extractDominantColor } from '../hooks/useAccentColor';
 import { DEFAULT_HEX as DEFAULT_ACCENT_HEX } from '../contexts/AccentThemeContext';
 import { incrementPlayCount } from '../services/songs';
+import { extractYTVideoId, resolveYTStreamUrl } from '../services/ytmusicClient';
 
 export const PlayerContext = createContext<PlayerContextType | undefined>(undefined);
 
@@ -66,13 +67,23 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
           ? song.compressed_audio_url
           : song.audio_url;
 
-      if (!offlineCacheEnabled) return streamingUrl;
-
       // Check if this version of the song is cached (single read, no double blob load)
-      const entry = getCacheEntry(song.id);
-      if (entry && entry.quality === audioQuality) {
-        const blobUrl = await getCachedBlobUrl(song.id);
-        if (blobUrl) return blobUrl;
+      if (offlineCacheEnabled) {
+        const entry = getCacheEntry(song.id);
+        if (entry && entry.quality === audioQuality) {
+          const blobUrl = await getCachedBlobUrl(song.id);
+          if (blobUrl) return blobUrl;
+        }
+      }
+
+      // If this is a YouTube Music stream, resolve direct URL client-side on the user's IP
+      const ytVideoId = extractYTVideoId(streamingUrl);
+      if (ytVideoId) {
+        try {
+          return await resolveYTStreamUrl(ytVideoId);
+        } catch (err) {
+          console.warn('Client YT stream resolve failed, falling back:', err);
+        }
       }
 
       // Not cached — return streaming URL; cache will be saved during playback

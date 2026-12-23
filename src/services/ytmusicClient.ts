@@ -1,0 +1,134 @@
+import { Innertube, ClientType } from 'youtubei.js';
+import type { YTMusicResult } from './songs';
+
+let ytPromise: Promise<Innertube> | null = null;
+
+function getClientInnertube(): Promise<Innertube> {
+  if (!ytPromise) {
+    ytPromise = Innertube.create({
+      client_type: ClientType.WEB,
+      retrieve_player: true,
+    }).catch((err) => {
+      ytPromise = null;
+      throw err;
+    });
+  }
+  return ytPromise;
+}
+
+const streamUrlCache = new Map<string, { url: string; expiresAt: number }>();
+const STREAM_TTL_MS = 45 * 60 * 1000; // 45 minutes
+
+export function extractYTVideoId(audioUrl: string | null | undefined): string | null {
+  if (!audioUrl) return null;
+  if (audioUrl.startsWith('ytmusic://')) {
+    return audioUrl.slice('ytmusic://'.length).trim() || null;
+  }
+  const match = audioUrl.match(/\/api\/ytmusic\/stream\/([a-zA-Z0-9_-]{6,20})/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Search YouTube Music directly from the user's device (uses user's own IP).
+ */
+export async function searchYTMusicClient(query: string): Promise<YTMusicResult[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+
+  const yt = await getClientInnertube();
+  const search = await yt.music.search(q, { type: 'song' });
+
+  const results: YTMusicResult[] = [];
+  const songItems = (search as any)?.songs?.contents || [];
+  const shelfItems = ((search as any)?.contents || []).flatMap((c: any) => c?.contents || []);
+  const items = songItems.length > 0 ? songItems : shelfItems;
+
+  for (const item of items) {
+    const videoId = item?.id;
+    if (!videoId) continue;
+    const artists = Array.isArray(item.artists)
+      ? item.artists.map((a: any) => a?.name).filter(Boolean).join(', ')
+      : item.author?.name || 'Unknown Artist';
+    const thumbs = item.thumbnails || item.thumbnail?.contents || [];
+    const thumb =
+      Array.isArray(thumbs) && thumbs.length > 0
+        ? thumbs[0]?.url || thumbs[thumbs.length - 1]?.url || null
+        : null;
+    const durationSec = item.duration?.seconds ? Number(item.duration.seconds) : null;
+
+    results.push({
+      id: String(videoId),
+      title: String(item.title || 'Untitled'),
+      artist: String(artists || 'Unknown Artist'),
+      duration: durationSec,
+      thumbnail: thumb,
+      url: `https://music.youtube.com/watch?v=${videoId}`,
+    });
+    if (results.length >= 10) break;
+  }
+
+  return results;
+}
+
+/**
+ * Resolve a direct audio stream URL on the user's device via youtubei.js.
+ */
+export async function resolveYTStreamUrl(videoId: string): Promise<string> {
+  const cached = streamUrlCache.get(videoId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.url;
+  }
+
+  const yt = await getClientInnertube();
+  const info = await yt.getBasicInfo(videoId);
+  const format = info.chooseFormat({ type: 'audio', quality: 'best' });
+  const url = format ? await format.decipher(yt.session.player) : null;
+
+  if (!url) {
+    throw new Error('Could not resolve audio stream');
+  }
+
+  streamUrlCache.set(videoId, { url, expiresAt: Date.now() + STREAM_TTL_MS });
+  return url;
+}
+
+/**
+ * Fetch curated YouTube Music home recommendations directly from InnerTube.
+ */
+export async function fetchYTMusicRecommended(): Promise<YTMusicResult[]> {
+  try {
+    const yt = await getClientInnertube();
+    const home = await yt.music.getHomeFeed();
+    const results: YTMusicResult[] = [];
+    const sections = (home as any)?.sections || [];
+
+    for (const sec of sections) {
+      const items = sec?.contents || [];
+      for (const item of items) {
+        const videoId = item?.id;
+        if (!videoId || typeof videoId !== 'string' || videoId.length !== 11) continue;
+        const artists = Array.isArray(item.artists)
+          ? item.artists.map((a: any) => a?.name).filter(Boolean).join(', ')
+          : item.subtitle?.text || 'YouTube Music';
+        const thumbs = item.thumbnails || item.thumbnail?.contents || [];
+        const thumb =
+          Array.isArray(thumbs) && thumbs.length > 0
+            ? thumbs[0]?.url || thumbs[thumbs.length - 1]?.url || null
+            : null;
+
+        results.push({
+          id: videoId,
+          title: String(item.title || 'Untitled'),
+          artist: String(artists || 'YouTube Music'),
+          duration: item.duration?.seconds ? Number(item.duration.seconds) : null,
+          thumbnail: thumb,
+          url: `https://music.youtube.com/watch?v=${videoId}`,
+        });
+        if (results.length >= 16) return results;
+      }
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}

@@ -26,7 +26,8 @@
     "lucide-react": "^1.27.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "react-router-dom": "^7.18.2"
+    "react-router-dom": "^7.18.2",
+    "youtubei.js": "^18.3.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
