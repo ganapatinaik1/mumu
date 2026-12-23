@@ -62,6 +62,24 @@
 - Device screenshot confirmed on-device audio upload is still pending testing (DB had 0 songs, 1 playlist at install time; phone was on Android file picker).
 
 **Deferred / Not done**
-- Torrent music importing — explicitly deferred for a later change.
-- Git changes remain uncommitted; nothing committed or pushed.
 - Unrelated: `profiles`/Supabase tables in old schema docs (`schema.sql`, `schema_v2.sql`, `PROJECT_CONTEXT.md`) are historical; current backend is Oracle + `server/db/schema_v3.sql`.
+
+---
+
+### Dec 22, 2026 — Streaming Speed, Grey Theme & UI Redesign, `rqbit` + Prowlarr, and `yt-dlp` SoundCloud
+
+**Streaming & Performance**
+- **Nginx (`/etc/nginx/sites-enabled/mumu`)**: Enabled HTTP/2 (`listen 443 ssl http2;`) and direct `/storage/` static serving (`sendfile on`, `tcp_nopush on`, `tcp_nodelay on`, `Accept-Ranges: bytes`), bypassing Express for audio/cover-art range requests (`HTTP/2 206`).
+- **Player (`src/contexts/PlayerContext.tsx`)**: Split `PlayerTimeContext` (`usePlayerTime()`) so `timeupdate` ticks only re-render `MusicPlayer` and `FullScreenPlayer`; removed double cache blob read and redundant `audio.load()`; wired `incrementPlayCount(song.id)` into `listening_history`.
+- **UI**: Wrapped `App.tsx` in `<MotionConfig reducedMotion="user">`; removed heavy `backdrop-blur-xl` on sticky scroll headers; added `contentVisibility: 'auto'` on song/playlist cards.
+
+**UI & Theme**
+- Replaced default purple (`#8b5cf6`) with neutral grey (`#71717a` / `zinc-*`) app-wide.
+- **Home (`src/pages/Home.tsx`)**: Redesigned with `All Songs` / `Recently Played` top tabs and infinitely scrollable cover-color-matched banner cards (`src/utils/cardColor.ts`).
+- **Library (`src/pages/Library.tsx`)**: User-specific (`My Playlists`, `Public`, `Favorites`) with matching color-tinted banner cards.
+- **Menu (`src/components/common/SongActionMenu.tsx`)**: Rendered via `createPortal(..., document.body)` to prevent card clipping.
+
+**Media Sourcing (`server/src/routes/torrents.ts`, `server/src/routes/soundcloud.ts`)**
+- **Torrents (`rqbit 9.1.0` + `Prowlarr` + `ffmpeg`)**: `rqbit` running under PM2 (`127.0.0.1:3030`); `/api/torrents/search` queries Prowlarr (cached 10m, hides `>20 MB` results); `/api/torrents/download` resolves 301 magnet redirects, enforces `20 MB` max, queues in `rqbit`, and auto-imports/compresses (`128k` MP3 or direct copy if `<=192 kbps`) into `public.songs`.
+- **SoundCloud (`yt-dlp 2026.12.12`)**: `/api/soundcloud/search` (cached 10m) and `/api/soundcloud/download` (128k MP3 + cover + `public.songs` insert).
+- **Search (`src/pages/Search.tsx`)**: Streams local, SoundCloud, and torrent results immediately under **More Results** without internal source labels/logs.
