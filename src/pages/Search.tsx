@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Download, Check } from 'lucide-react';
+import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Download } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
 import { SONGS_QUERY_KEY } from '../hooks/useSongs';
@@ -123,9 +123,9 @@ const SectionHeader: React.FC<{ label: string }> = ({ label }) => (
 );
 
 const SoundCloudRow: React.FC<{
-  item: SoundCloudResult;
+  item: YTMusicResult;
   downloadingId: string | null;
-  onSelect: (item: SoundCloudResult) => void;
+  onSelect: (item: YTMusicResult) => void;
 }> = ({ item, downloadingId, onSelect }) => {
   const isDownloading = downloadingId === item.id;
   return (
@@ -190,53 +190,11 @@ export const Search: React.FC = () => {
     };
   }, [scQuery]);
 
-  const handleDownloadTorrent = async (item: TorrentSearchResult) => {
-    if (item.tooLarge || downloadingTorrentId) return;
-    setDownloadingTorrentId(item.id);
-    try {
-      const res = await downloadTorrent(item);
-      if (typeof res.torrentId === 'number') {
-        for (let i = 0; i < 60; i++) {
-          await new Promise((r) => setTimeout(r, 2000));
-          const job = await getTorrentJob(res.torrentId);
-          if (job.status === 'done' && job.song) {
-            const song = normalizeSong(job.song);
-            setQueuedTorrentIds((prev) => new Set(prev).add(item.id));
-            queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
-            playSong(song, [song]);
-            break;
-          }
-          if (job.status === 'error') {
-            break;
-          }
-        }
-      }
-    } catch {
-      // silently ignore
-    } finally {
-      setDownloadingTorrentId(null);
-    }
-  };
-
   const handleSelectYTMusic = async (item: YTMusicResult) => {
     if (downloadingId) return;
     setDownloadingId(item.id);
     try {
       const song = await streamYTMusicTrack(item);
-      queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
-      playSong(song, [song]);
-    } catch {
-      // silently ignore
-    } finally {
-      setDownloadingId(null);
-    }
-  };
-
-  const handleSelectSoundCloud = async (item: SoundCloudResult) => {
-    if (downloadingId) return;
-    setDownloadingId(item.id);
-    try {
-      const song = await downloadSoundCloudTrack(item);
       queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
       playSong(song, [song]);
     } catch {
