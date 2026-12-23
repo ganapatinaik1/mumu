@@ -123,6 +123,14 @@ export const Settings: React.FC = () => {
   const [cacheSize, setCacheSize] = useState(0);
   const [cachedSongCount, setCachedSongCount] = useState(0);
   const [clearingCache, setClearingCache] = useState(false);
+  const [ytCookie, setYtCookieState] = useState(() => getYTCookie());
+  const [cookieSaved, setCookieSaved] = useState(false);
+
+  const handleSaveCookie = async () => {
+    await setYTCookie(ytCookie);
+    setCookieSaved(true);
+    setTimeout(() => setCookieSaved(false), 2000);
+  };
 
   const refreshCacheStats = useCallback(() => {
     setCacheSize(getCacheSize());
@@ -214,6 +222,29 @@ export const Settings: React.FC = () => {
           {clearingCache ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
           Clear Cache
         </button>
+      </SectionCard>
+
+      {/* YouTube Music Cookie Section */}
+      <div className="px-4 mb-2 mt-4">
+        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">YouTube Music</p>
+      </div>
+      <SectionCard>
+        <div className="px-4 py-3.5 space-y-2.5">
+          <p className="text-xs font-bold text-zinc-400">YouTube Cookie (for streaming)</p>
+          <textarea
+            value={ytCookie}
+            onChange={(e) => setYtCookieState(e.target.value)}
+            placeholder="Paste music.youtube.com Cookie header (contains SAPISID=...)"
+            rows={2}
+            className="w-full px-3 py-2 bg-zinc-900 border border-white/10 rounded-xl text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-400"
+          />
+          <button
+            onClick={handleSaveCookie}
+            className="w-full py-2 rounded-xl bg-zinc-200 hover:bg-white text-black text-xs font-bold transition-colors"
+          >
+            {cookieSaved ? 'Saved!' : 'Save Cookie'}
+          </button>
+        </div>
       </SectionCard>
 
       {/* About Section */}

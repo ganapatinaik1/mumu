@@ -4,10 +4,36 @@ import type { YTMusicResult } from './songs';
 
 interface YTStreamProxyPlugin {
   getBaseUrl(): Promise<{ url: string }>;
+  setCookie(options: { cookie: string }): Promise<void>;
 }
 
 const YTStreamProxy = registerPlugin<YTStreamProxyPlugin>('YTStreamProxy');
 let nativeProxyBaseUrl: string | null = null;
+const YT_COOKIE_KEY = 'mumu_yt_cookie';
+
+export function getYTCookie(): string {
+  try {
+    return localStorage.getItem(YT_COOKIE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export async function setYTCookie(cookie: string): Promise<void> {
+  const trimmed = cookie.trim();
+  try {
+    if (trimmed) {
+      localStorage.setItem(YT_COOKIE_KEY, trimmed);
+    } else {
+      localStorage.removeItem(YT_COOKIE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+  if (Capacitor.isNativePlatform()) {
+    await YTStreamProxy.setCookie({ cookie: trimmed });
+  }
+}
 
 let ytPromise: Promise<Innertube> | null = null;
 
@@ -85,6 +111,10 @@ export async function resolveYTStreamUrl(videoId: string): Promise<string> {
   // On native Android, use the local Java InnerTube proxy (proper User-Agent + zero 403)
   if (Capacitor.isNativePlatform()) {
     if (!nativeProxyBaseUrl) {
+      const savedCookie = getYTCookie();
+      if (savedCookie) {
+        await YTStreamProxy.setCookie({ cookie: savedCookie });
+      }
       const res = await YTStreamProxy.getBaseUrl();
       nativeProxyBaseUrl = res.url;
     }
