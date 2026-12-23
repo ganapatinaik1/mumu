@@ -310,13 +310,28 @@ export const Home: React.FC = () => {
               <button
                 key={`mix-${si}`}
                 onClick={() => {
-                  const first = shelf.items[0];
-                  if (first && (first.type === 'song' || first.type === 'playlist')) {
-                    if (first.type === 'playlist') nav(`/ytplaylist/${first.id}`);
-                    else handlePlayRecommended({
-                      id: first.id, title: first.title, artist: first.artists?.[0]?.name ?? 'Unknown Artist',
-                      duration: null, thumbnail: first.thumbnail, url: `https://music.youtube.com/watch?v=${first.id}`,
-                    } as YTMusicResult);
+                  const songItems = shelf.items.filter((it) => it.type === 'song') as BrowseItem[];
+                  if (songItems.length > 0) {
+                    // Play the whole mix as a queue
+                    (async () => {
+                      const tracks: Song[] = [];
+                      for (const it of songItems.slice(0, 50)) {
+                        try {
+                          const song = await streamYTMusicTrack({
+                            id: it.id,
+                            title: it.title,
+                            artist: it.artists?.[0]?.name ?? 'Unknown Artist',
+                            duration: null,
+                            thumbnail: it.thumbnail ?? null,
+                            url: `https://music.youtube.com/watch?v=${it.id}`,
+                          });
+                          tracks.push(song);
+                        } catch { /* skip */ }
+                      }
+                      if (tracks.length > 0) playSong(tracks[0], tracks);
+                    })();
+                  } else if (shelf.items[0]?.type === 'playlist') {
+                    nav(`/ytplaylist/${shelf.items[0].id}`);
                   }
                 }}
                 className="relative w-[58%] max-w-[260px] flex-shrink-0 snap-start rounded-2xl overflow-hidden text-left active:scale-[0.98] transition-transform"
