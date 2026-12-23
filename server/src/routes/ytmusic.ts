@@ -71,31 +71,30 @@ router.get('/search', optionalAuth, async (req: AuthRequest, res: Response) => {
     const search = await yt.music.search(q, { type: 'song' });
 
     const results: YTMusicResult[] = [];
-    const shelves = (search as any)?.results || [];
-    for (const shelf of shelves) {
-      const items = shelf?.contents || [];
-      for (const item of items) {
-        const videoId = item?.id;
-        if (!videoId) continue;
-        const artists = Array.isArray(item.artists)
-          ? item.artists.map((a: any) => a?.name).filter(Boolean).join(', ')
-          : item.author?.name || 'Unknown Artist';
-        const thumbs = item.thumbnails || item.thumbnail?.contents || [];
-        const thumb = Array.isArray(thumbs) && thumbs.length > 0
-          ? thumbs[thumbs.length - 1]?.url || null
-          : null;
-        const durationSec = item.duration?.seconds ? Number(item.duration.seconds) : null;
+    const songItems = (search as any)?.songs?.contents || [];
+    const shelfItems = ((search as any)?.contents || []).flatMap((c: any) => c?.contents || []);
+    const items = songItems.length > 0 ? songItems : shelfItems;
 
-        results.push({
-          id: String(videoId),
-          title: String(item.title || 'Untitled'),
-          artist: String(artists || 'Unknown Artist'),
-          duration: durationSec,
-          thumbnail: thumb,
-          url: `https://music.youtube.com/watch?v=${videoId}`,
-        });
-        if (results.length >= 8) break;
-      }
+    for (const item of items) {
+      const videoId = item?.id;
+      if (!videoId) continue;
+      const artists = Array.isArray(item.artists)
+        ? item.artists.map((a: any) => a?.name).filter(Boolean).join(', ')
+        : item.author?.name || 'Unknown Artist';
+      const thumbs = item.thumbnails || item.thumbnail?.contents || [];
+      const thumb = Array.isArray(thumbs) && thumbs.length > 0
+        ? thumbs[0]?.url || thumbs[thumbs.length - 1]?.url || null
+        : null;
+      const durationSec = item.duration?.seconds ? Number(item.duration.seconds) : null;
+
+      results.push({
+        id: String(videoId),
+        title: String(item.title || 'Untitled'),
+        artist: String(artists || 'Unknown Artist'),
+        duration: durationSec,
+        thumbnail: thumb,
+        url: `https://music.youtube.com/watch?v=${videoId}`,
+      });
       if (results.length >= 8) break;
     }
 
