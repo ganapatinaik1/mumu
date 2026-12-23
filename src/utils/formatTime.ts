@@ -42,11 +42,16 @@ export function enhanceCoverUrl(url: string | null | undefined): string | null {
   try {
     const u = new URL(url);
     if (/(ytimg\.com|googlevideo\.com|youtube\.com)/i.test(u.hostname)) {
-      // Only rewrite known thumbnail paths; leave streaming URLs untouched.
-      if (/\.jpg(\?.*)?$/.test(u.pathname) || u.pathname.includes('/viimg/') || /\/hqdefault\//.test(u.pathname) || /\/mqdefault\//.test(u.pathname) || /\/maxresdefault\//.test(u.pathname) || /\/sddefault\//.test(u.pathname)) {
+      const isThumb =
+        /\.jpg(\?.*)?$/.test(u.pathname) ||
+        /\/(hqdefault|mqdefault|default|sddefault|maxresdefault)\//.test(u.pathname) ||
+        u.pathname.includes('/viimg/');
+      if (isThumb) {
         const id = u.pathname.match(/\/([0-9A-Za-z_-]{11})\//)?.[1];
         if (id) {
-          const prefer = ['maxresdefault', 'sddefault', 'hqdefault', 'mqdefault'].find((v) => u.pathname.includes(`/${v}/`)) ?? 'maxresdefault';
+          // Prefer the largest size that reliably exists for the video.
+          // maxresdefault often 404s when unavailable, so don't use it by default.
+          const prefer = ['sddefault', 'hqdefault', 'mqdefault'].find((v) => u.pathname.includes(`/${v}/`)) ?? 'sddefault';
           return `https://i.ytimg.com/vi/${id}/${prefer}.jpg`;
         }
       }

@@ -95,6 +95,44 @@ ANDROID_VR/IOS, 403 for TV) even with a valid logged-in cookie.
 - innertubex/quackjs vendored in android/third_party (includeBuild relative paths).
 - Tested build: android/app/build/outputs/apk/debug/app-debug.apk
 
+
+## Latest fixes (Home redesign + bugs)
+- Home fully redesigned (single For You feed, removed All/Recently tabs): square
+  "Made For You" mix grid, "Your Library" square blocks, horizontal "Recommended"
+  square cards, "Recently played" square row. Square block cards per request.
+- Song-switch bug fixed: old audio now pauses/reset IMMEDIATELY when the target
+  song changes (before the async URL resolve), so it no longer keeps playing.
+- Artist resolution: new `resolveYTArtist()` in ytmusicClient falls back through
+  artists array / artist / author / subtitle ("A • B" → A) / " - Artist" to avoid
+  "Unknown Artist".
+- Covers: enhanceCoverUrl upgrades YT thumbnails to maxres/sd/hq; detail pages and
+  Home use it.
+
+## Build note
+- Needs JDK 21 (innertubex toolchain). Temurin 21 at /tmp/jdk-21.0.13.1+2
+  (recreate if /tmp is cleaned). Gradle 9.7.1 / AGP 9.5.3 / Kotlin 2.5 / SDK 37.
+
+
+## Server status caveat (observed)
+- As of test, `https://mumu.undo.it/api/*` was UNREACHABLE from the phone and
+  from the dev box (TLS reset / :4000 closed / :80 403). Consequence: sync
+  polling logs "Failed to fetch" and server-backed features (sync, server
+  playlists/library) fail. YouTube Music (direct Google) and native extraction
+  still work. Needs Oracle VM Nginx/cert/PM2 check on the VM side.
+
+
+## Mix playback fix + shared card design + MediaSession crash fix
+- Mix tap: previously called /api/ytmusic/play (server). Now builds Songs locally
+  (ytmusic://<id>) so a mix plays even when the API is down; player resolves the
+  audio natively. Verified native homeFeed returns "Song mixes".
+- Shared design components in src/components/common/cards.tsx (Artwork, GridCard,
+  ListItem, CollectionHeader) modeled on Metrolist: square artwork 12dp (circular
+  for artists), title + muted subtitle, play overlay, blurred backdrop. Applied to
+  Search (albums/artists/playlists as square grids) and artist/album/playlist pages
+  (CollectionHeader, ListItem tracks, GridCard grids for albums/related artists).
+- Fixed Android 14 ForegroundServiceStartNotAllowedException crash in MediaSession
+  (only foreground when app is foreground; guarded with try/catch + foreground flag).
+
 ## Useful commands
 - Build app: `cd android && JAVA_HOME=/tmp/kilo/jdk-21.0.13.1+2 ./gradlew :app:assembleDebug`
 

@@ -309,6 +309,15 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
     let cancelled = false;
 
+    // Immediately stop any current playback the moment the target song changes,
+    // so the previous track never keeps playing while the new one loads/resolves.
+    const prevSongId = lastPlayedSongIdRef.current;
+    if (prevSongId !== song.id) {
+      audio.pause();
+      setIsPlaying(false);
+      try { audio.currentTime = 0; } catch { /* ignore */ }
+    }
+
     // Resolve URL: check cache first, fall back to streaming
     resolveAudioUrl(song).then((url) => {
       if (cancelled) return;
@@ -318,11 +327,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // Only restart audio if the current song actually changed.
       // Queue-only mutations (like playNext / addToQueue) must not interrupt playback.
-      const prevSongId = lastPlayedSongIdRef.current;
       if (prevSongId !== song.id) {
         lastPlayedSongIdRef.current = song.id;
-        // Pause any current playback immediately to free network bandwidth
-        audio.pause();
 
         // If this is a streaming URL (not blob), prepare to cache in background
         if (offlineCacheEnabled && !url.startsWith('blob:')) {

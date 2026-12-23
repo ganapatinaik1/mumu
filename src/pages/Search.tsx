@@ -13,6 +13,7 @@ import {
 import { searchYTMusicClient } from '../services/ytmusicClient';
 import { resolveCover, formatDuration } from '../utils/formatTime';
 import { enhanceCoverUrl } from '../utils/formatTime';
+import { GridCard } from '../components/common/cards';
 import { ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
@@ -103,56 +104,6 @@ const AlbumRow: React.FC<{ album: Album }> = ({ album }) => {
   );
 };
 
-const NativeArtistRow: React.FC<{ item: BrowseItem }> = ({ item }) => {
-  const nav = useNavigate();
-  return (
-    <button
-      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
-      onClick={() => nav(`/artist/${item.id}`)}
-    >
-      <CoverThumb url={item.thumbnail} fallback={<Mic className="h-5 w-5 text-zinc-300/60" />} />
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-white truncate">{item.title}</p>
-        <p className="text-xs text-zinc-500">Artist</p>
-      </div>
-    </button>
-  );
-};
-
-const NativeAlbumRow: React.FC<{ item: BrowseItem }> = ({ item }) => {
-  const nav = useNavigate();
-  return (
-    <button
-      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
-      onClick={() => nav(`/album/${item.id}`)}
-    >
-      <CoverThumb url={item.thumbnail} fallback={<Disc className="h-5 w-5 text-zinc-300/60" />} />
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-white truncate">{item.title}</p>
-        <p className="text-xs text-zinc-500">
-          {item.artists?.[0]?.name ?? 'Album'} {item.year ? `· ${item.year}` : ''}
-        </p>
-      </div>
-    </button>
-  );
-};
-
-const NativePlaylistRow: React.FC<{ item: BrowseItem }> = ({ item }) => {
-  const nav = useNavigate();
-  return (
-    <button
-      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
-      onClick={() => nav(`/ytplaylist/${item.id}`)}
-    >
-      <CoverThumb url={item.thumbnail} fallback={<Music className="h-5 w-5 text-zinc-300/60" />} />
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-white truncate">{item.title}</p>
-        <p className="text-xs text-zinc-500">Playlist</p>
-      </div>
-    </button>
-  );
-};
-
 const UserRow: React.FC<{ profile: Profile }> = ({ profile }) => {
   const nav = useNavigate();
   return (
@@ -207,6 +158,7 @@ const SoundCloudRow: React.FC<{
 
 // ─── Main Search Page ─────────────────────────────────────────
 export const Search: React.FC = () => {
+  const nav = useNavigate();
   const [input, setInput] = useState('');
   const [category, setCategory] = useState<SearchCategory>('all');
   const query = useDebounce(input, 300);
@@ -413,26 +365,40 @@ export const Search: React.FC = () => {
             )}
              {show('artists') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
         {show('artists') && nativeRes && nativeRes.artist.length > 0 && (
-          <div className="pb-4">
+          <div className="pb-5">
             <SectionHeader label="Artists" />
-            {nativeRes.artist.map((item) => (
-              <NativeArtistRow key={item.id} item={item} />
-            ))}
-            {nativeRes.artist.length === 0 && data && data.artists.length > 0 && data.artists.map((a) => (
-              <ArtistRow key={a.id} artist={a} />
-            ))}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-4">
+              {nativeRes.artist.map((item) => (
+                <GridCard
+                  key={item.id}
+                  title={item.title}
+                  artworkUrl={item.thumbnail}
+                  circular
+                  size={144}
+                  subtitle="Artist"
+                  onClick={() => nav(`/artist/${item.id}`)}
+                  onPlay={() => {}}
+                />
+              ))}
+            </div>
           </div>
         )}
         {show('albums') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
         {show('albums') && nativeRes && nativeRes.album.length > 0 && (
-          <div className="pb-4">
+          <div className="pb-5">
             <SectionHeader label="Albums" />
-            {nativeRes.album.map((item) => (
-              <NativeAlbumRow key={item.id} item={item} />
-            ))}
-            {nativeRes.album.length === 0 && data && data.albums.length > 0 && data.albums.map((a) => (
-              <AlbumRow key={a.id} album={a} />
-            ))}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-4">
+              {nativeRes.album.map((item) => (
+                <GridCard
+                  key={item.id}
+                  title={item.title}
+                  subtitle={item.artists?.[0]?.name ?? 'Album'}
+                  artworkUrl={item.thumbnail}
+                  size={144}
+                  onClick={() => nav(`/album/${item.id}`)}
+                />
+              ))}
+            </div>
           </div>
         )}
         {show('artists') && data && data.artists.length > 0 && (
@@ -449,11 +415,20 @@ export const Search: React.FC = () => {
             )}
             {show('playlists') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
             {show('playlists') && nativeRes && nativeRes.playlist.length > 0 && (
-              <div className="pb-4">
+              <div className="pb-5">
                 <SectionHeader label="Playlists" />
-                {nativeRes.playlist.map((item) => (
-                  <NativePlaylistRow key={item.id} item={item} />
-                ))}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-4">
+                  {nativeRes.playlist.map((item) => (
+                    <GridCard
+                      key={item.id}
+                      title={item.title}
+                      subtitle="Playlist"
+                      artworkUrl={item.thumbnail}
+                      size={144}
+                      onClick={() => nav(`/ytplaylist/${item.id}`)}
+                    />
+                  ))}
+                </div>
               </div>
             )}
             {show('users') && data && data.users.length > 0 && (

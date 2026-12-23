@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Shuffle, Loader2, Music, Album } from 'lucide-react';
+import { ArrowLeft, Play, Shuffle, Loader2, Music } from 'lucide-react';
 import { ytArtistPage, ytAlbumPage, ytPlaylistPage, type BrowsePageResult } from '../services/ytBrowse';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
 import { usePlayer } from '../hooks/usePlayer';
-import { resolveCover } from '../utils/formatTime';
+import { enhanceCoverUrl } from '../utils/formatTime';
+import { CollectionHeader, ListItem, GridCard } from './common/cards';
 
 interface YtDetailsPageProps {
   kind: 'artist' | 'album' | 'playlist';
@@ -92,8 +93,9 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     }
   };
 
-  const coverUrl =
-    kind === 'artist' ? data?.artist?.thumbnail : kind === 'album' ? data?.album?.thumbnail : (data as any)?.playlist?.thumbnail;
+  const coverUrl = enhanceCoverUrl(
+    kind === 'artist' ? data?.artist?.thumbnail : kind === 'album' ? data?.album?.thumbnail : (data as any)?.playlist?.thumbnail,
+  );
   const title =
     kind === 'artist' ? data?.artist?.title : kind === 'album' ? data?.album?.title : (data as any)?.playlist?.title;
   const subtitle =
@@ -123,6 +125,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     );
   }
 
+  const { currentSong, isPlaying } = usePlayer();
   const songs = (kind === 'album' ? data.songs : data.songs) || [];
 
   return (
@@ -139,24 +142,30 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
         </button>
       </div>
 
-      <div className="px-6 pb-6 flex flex-col sm:flex-row sm:items-end gap-5">
-        <div className="w-36 h-36 rounded-xl overflow-hidden bg-zinc-800 flex-shrink-0">
-          {coverUrl ? (
-            <img src={coverUrl} alt={title} className="w-full h-full object-cover" />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center">
-              {kind === 'artist' ? <Music className="h-10 w-10 text-zinc-500" /> : <Album className="h-10 w-10 text-zinc-500" />}
-            </div>
-          )}
+      <CollectionHeader
+        artworkUrl={coverUrl}
+        title={title}
+        subtitle={subtitle}
+        circular={kind === 'artist'}
+        artSize={160}
+        overline={kind === 'artist' ? 'Artist' : kind === 'album' ? 'Album' : 'Playlist'}
+      >
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => songs && songs.length > 0 && shufflePlay(songs)}
+            className="flex items-center gap-2 px-4 py-3 rounded-full bg-white/10 text-white font-bold active:scale-95 transition-transform"
+            title="Shuffle"
+          >
+            <Shuffle className="h-5 w-5" /> Shuffle
+          </button>
+          <button
+            onClick={() => songs && songs.length > 0 && loadAndPlay(songs[0], songs)}
+            className="flex items-center gap-3 px-5 py-3 rounded-full bg-zinc-100 text-black font-bold active:scale-95 transition-transform"
+          >
+            <Play className="h-5 w-5 fill-current" /> Play
+          </button>
         </div>
-        <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-widest text-zinc-400 mb-1">
-            {kind === 'artist' ? 'Artist' : 'Album'}
-          </p>
-          <h1 className="text-3xl font-bold text-white leading-tight">{title}</h1>
-          <p className="text-sm text-zinc-400 mt-1 truncate">{subtitle}</p>
-        </div>
-      </div>
+      </CollectionHeader>
 
       <div className="px-6 pb-4">
         <div className="flex items-center gap-3">
@@ -182,28 +191,19 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
         </p>
         {songs && songs.length > 0 ? (
           <div className="flex flex-col">
-            {songs.map((item: any, idx: number) => {
-              const cover = resolveCover({ cover_image_url: item.thumbnail, album: { cover_image_url: null } });
-              return (
-                <button
-                  key={`${item.id}-${idx}`}
-                  onClick={() => loadAndPlay(item, [item])}
-                  className="flex items-center gap-3 px-2 py-2 rounded-lg active:bg-white/5 text-left"
-                >
-                  <span className="w-6 text-center text-sm text-zinc-500">{idx + 1}</span>
-                  <div className="w-10 h-10 rounded-md overflow-hidden bg-neutral-800 flex-shrink-0">
-                    {cover ? <img src={cover} alt="" className="w-full h-full object-cover" /> : <Music className="h-4 w-4 text-zinc-500 m-auto" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-white truncate">{item.title}</p>
-                    <p className="text-xs text-zinc-400 truncate">
-                      {item.artists?.map((a: any) => a.name).join(', ') || 'Unknown Artist'}
-                    </p>
-                  </div>
-                  {item.duration && <span className="text-xs text-zinc-500">{item.duration}</span>}
-                </button>
-              );
-            })}
+            {songs.map((item: any, idx: number) => (
+              <ListItem
+                key={`${item.id}-${idx}`}
+                artworkUrl={item.thumbnail}
+                title={item.title}
+                subtitle={item.artists?.map((a: any) => a.name).join(', ') || 'Unknown Artist'}
+                leftBadge={<span className="text-xs text-zinc-500 w-5 inline-block">{idx + 1}</span>}
+                size={40}
+                isCurrent={currentSong?.id === item.id}
+                isPlaying={isPlaying}
+                onPlay={() => loadAndPlay(item, [item])}
+              />
+            ))}
           </div>
         ) : (
           <p className="text-zinc-500 text-sm px-2 py-4">No tracks found.</p>
@@ -212,21 +212,16 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
         {kind === 'artist' && data.albums && data.albums.length > 0 && (
           <>
             <p className="text-xs font-bold uppercase tracking-widest text-zinc-400 px-2 pb-2 mt-4">Albums</p>
-            <div className="flex flex-col">
-              {data.albums.map((item: any, idx: number) => (
-                <button
-                  key={`${item.id}-a-${idx}`}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-4">
+              {data.albums.map((item: any) => (
+                <GridCard
+                  key={item.id}
+                  title={item.title}
+                  subtitle={item.year ?? 'Album'}
+                  artworkUrl={item.thumbnail}
+                  size={140}
                   onClick={() => navigate(`/album/${item.id}`)}
-                  className="flex items-center gap-3 px-2 py-2 rounded-lg active:bg-white/5 text-left"
-                >
-                  <div className="w-10 h-10 rounded-md overflow-hidden bg-neutral-800 flex-shrink-0">
-                    {item.thumbnail ? <img src={item.thumbnail} alt="" className="w-full h-full object-cover" /> : <Music className="h-4 w-4 text-zinc-500 m-auto" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-white truncate">{item.title}</p>
-                    <p className="text-xs text-zinc-400 truncate">{item.year ?? 'Album'}</p>
-                  </div>
-                </button>
+                />
               ))}
             </div>
           </>
@@ -235,18 +230,17 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
         {kind === 'artist' && data.related && data.related.some((r: any) => r.type === 'artist') && (
           <>
             <p className="text-xs font-bold uppercase tracking-widest text-zinc-400 px-2 pb-2 mt-4">Related artists</p>
-            <div className="flex gap-3 overflow-x-auto px-2 pb-4">
-              {data.related.filter((r: any) => r.type === 'artist').map((r: any, idx: number) => (
-                <button
-                  key={`rel-${r.id}-${idx}`}
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-4">
+              {data.related.filter((r: any) => r.type === 'artist').map((r: any) => (
+                <GridCard
+                  key={r.id}
+                  title={r.title}
+                  artworkUrl={r.thumbnail}
+                  circular
+                  size={110}
+                  subtitle="Artist"
                   onClick={() => navigate(`/artist/${r.id}`)}
-                  className="flex flex-col items-center gap-2 w-[28%] flex-shrink-0 text-left"
-                >
-                  <div className="w-full aspect-square rounded-full overflow-hidden bg-neutral-800">
-                    {r.thumbnail ? <img src={r.thumbnail} alt="" className="w-full h-full object-cover" /> : <Music className="h-6 w-6 text-zinc-500 m-auto" />}
-                  </div>
-                  <p className="text-xs font-semibold text-white truncate w-full">{r.title}</p>
-                </button>
+                />
               ))}
             </div>
           </>
