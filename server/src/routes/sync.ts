@@ -94,7 +94,7 @@ router.post('/sessions', requireAuth, async (req: AuthRequest, res: Response) =>
       const pair = [hostId, guestId];
       const friendship = await db.query(
         `SELECT id FROM public.friendships WHERE status='accepted' AND
-         ((requester_id=$1 AND addressee_id=$2) OR (requester_id=$2 AND addressee_id=$1))`, pair);
+         ((requester_id=$1 AND addressee_id=$2) OR (requester_id=$2 AND addressee_id=$1)) FOR SHARE`, pair);
       if (!friendship.rowCount) return null;
       const existing = await db.query(
         `SELECT id FROM public.sync_sessions
@@ -129,6 +129,9 @@ router.patch('/sessions/:id', requireAuth, async (req: AuthRequest, res: Respons
       `UPDATE public.sync_sessions SET status=$1
        WHERE id=$2 AND (
          ($1 IN ('active','declined') AND guest_id=$3 AND status='pending'
+          AND ($1='declined' OR EXISTS (SELECT 1 FROM public.friendships f
+            WHERE f.status='accepted' AND ((f.requester_id=$4 AND f.addressee_id=$5)
+             OR (f.requester_id=$5 AND f.addressee_id=$4))))
           AND ($1='declined' OR NOT EXISTS (
             SELECT 1 FROM public.sync_sessions other WHERE other.status='active'
             AND (other.host_id IN ($4,$5) OR other.guest_id IN ($4,$5)))))
