@@ -1,3 +1,4 @@
+import { pool } from '../db.js';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
@@ -22,7 +23,7 @@ export function signToken(user: AuthUser): string {
   return jwt.sign(user, getJwtSecret(), { expiresIn: '30d' });
 }
 
-export function requireAuth(req: AuthRequest, res: Response, next: NextFunction): void {
+export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Missing or invalid Authorization header' });
@@ -32,9 +33,20 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
   try {
     const token = header.slice(7);
     req.user = jwt.verify(token, getJwtSecret()) as AuthUser;
-    next();
   } catch {
     res.status(401).json({ error: 'Invalid or expired token' });
+    return;
+  }
+  try {
+    const account = await pool.query('SELECT role FROM public.users WHERE id=$1', [req.user.id]);
+    if (!account.rowCount) {
+      res.status(401).json({error: 'Account no longer exists'});
+      return;
+    }
+    req.user.role = account.rows[0].role;
+    next();
+  } catch {
+    res.status(503).json({error: 'Account temporarily unavailable'});
   }
 }
 

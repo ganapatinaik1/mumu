@@ -1,8 +1,23 @@
+import { requireAuth, type AuthRequest } from '../middleware/auth.js';
 import { Router, Response } from 'express';
 import { pool } from '../db.js';
 import { PUBLIC_USER_COLS, formatUser } from './auth.js';
 
 const router = Router();
+
+router.delete('/me', requireAuth, async (req: AuthRequest, res: Response) => {
+  if (req.body?.confirmation !== 'DELETE') {
+    res.status(400).json({error: 'Confirmation required'});
+    return;
+  }
+  try {
+    // Foreign keys cascade personal data and preserve shared catalog entries.
+    await pool.query('DELETE FROM public.users WHERE id=$1', [req.user!.id]);
+    res.sendStatus(204);
+  } catch {
+    res.status(500).json({error: 'Could not delete account'});
+  }
+});
 
 // GET /api/users/by-username/:username
 router.get('/by-username/:username', async (req, res: Response) => {

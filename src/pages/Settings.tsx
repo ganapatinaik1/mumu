@@ -1,3 +1,5 @@
+import { apiFetch } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { getYTCookie, setYTCookie, isYouTubeSignedIn, signInToYouTube, signOutFromYouTube } from '../services/ytmusicClient';
@@ -115,6 +117,22 @@ const AudioQualitySetting: React.FC = () => {
 
 // ─── Settings Page ────────────────────────────────────────────
 export const Settings: React.FC = () => {
+  const { signOut } = useAuth();
+  const [deleting, setDeleting] = useState(false);
+  async function deleteAccount() {
+    if (deleting || window.prompt('Permanently delete your MuMu profile, playlists, likes, history and friendships? Type DELETE to confirm.') !== 'DELETE') return;
+    setDeleting(true);
+    try {
+      await apiFetch('/api/users/me', {method:'DELETE', body: JSON.stringify({confirmation:'DELETE'})});
+    } catch {
+      setDeleting(false);
+      window.alert('Deletion could not be confirmed. Check your connection and try again.');
+      return;
+    }
+    await signOut();
+    await clearAllCache().catch(console.warn);
+    window.location.replace('/login');
+  }
   const nav = useNavigate();
   const {
     offlineCacheEnabled,
@@ -309,6 +327,9 @@ export const Settings: React.FC = () => {
         </div>
       </SectionCard>
 
+      <button disabled={deleting} onClick={deleteAccount} className="mx-4 rounded-2xl bg-red-950/40 px-5 py-4 text-sm font-bold text-red-300">
+        {deleting ? 'Deleting…' : 'Delete MuMu account'}
+      </button>
       {/* About Section */}
       <div className="px-4 mb-2 mt-4">
         <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">About</p>

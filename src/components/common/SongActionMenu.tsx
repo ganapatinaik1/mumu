@@ -1,3 +1,4 @@
+import { useBackDismiss } from '../../hooks/useBackDismiss';
 import React, { useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -21,6 +22,7 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
 
   const [isOpen, setIsOpen] = useState(false);
   const [showPlaylistSelect, setShowPlaylistSelect] = useState(false);
+  useBackDismiss(isOpen, () => showPlaylistSelect ? setShowPlaylistSelect(false) : setIsOpen(false));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
