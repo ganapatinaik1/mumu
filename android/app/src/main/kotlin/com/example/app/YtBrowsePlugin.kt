@@ -72,6 +72,7 @@ class YtBrowsePlugin : Plugin() {
             put("artists", buildJsonArray { item.artists.forEach { add(artistJson(it)) } })
             put("album", item.album?.let { albumJson(it) } ?: kotlinx.serialization.json.JsonNull)
             put("duration", item.durationSeconds?.toString())
+            put("videoType", item.musicVideoType)
             put("explicit", item.explicit)
         }
         is AlbumItem -> buildJsonObject {
@@ -222,6 +223,14 @@ class YtBrowsePlugin : Plugin() {
             remember(ret, queue.items.continuation, "radio", id)
         }
         ret.put("found", page != null || ret.optJSONArray("songs")?.length() != 0)
+    }
+
+    @PluginMethod
+    fun recommendations(call: PluginCall) = request(call) { ret ->
+        val id = requireNotNull(call.getString("videoId"))
+        require(id.matches(Regex("[a-zA-Z0-9_-]{11}")))
+        val radio = watchQueue(videoId = id, playlistId = "RDAMVM$id")
+        ret.put("songs", items(radio.items.items.filter { it.id != id }.take(24)))
     }
 
     @PluginMethod

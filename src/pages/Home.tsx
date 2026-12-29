@@ -9,13 +9,14 @@ import { useMyPlaylists } from '../hooks/usePlaylists';
 import { useFriendships } from '../hooks/useFriends';
 import { usePlayer } from '../hooks/usePlayer';
 import { useSync } from '../contexts/SyncContext';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchYTMusicRecommended } from '../services/ytmusicClient';
 import { DiscoveryShelf } from '../components/DiscoveryShelf';
 import { historyFor, type Listen } from '../components/ListeningHistory';
 import { extractYTVideoId } from '../services/ytmusicClient';
 import { useBackDismiss } from '../hooks/useBackDismiss';
-import { continuePage, feedSong, ytHomeFeed, ytBrowseSearch, ytArtistPage, type BrowseItem } from '../services/ytBrowse';
+import { selectSeeds, quickPicks, rediscover } from '../services/taste';
+import { songRadio, continuePage, feedSong, ytHomeFeed, ytBrowseSearch, ytArtistPage, type BrowseItem } from '../services/ytBrowse';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
 import { resolveCover, getTimeGreeting, enhanceCoverUrl } from '../utils/formatTime';
 import { extractCardPalette, getFallbackPalette, type CardPalette } from '../utils/cardColor';
@@ -241,9 +242,14 @@ export const Home: React.FC = () => {
     const song = known.get(row.song_id);
     return song ? [{song, row}] : [];
   });
-  const score = (song:Song) => weights.get(song.artist?.name.toLowerCase() || '') || 0;
-  const pool = [...new Map([...feed,...recentSongs].map(song=>[extractYTVideoId(song.audio_url) ?? song.id,song])).values()];
-  const picks = pool.sort((a,b)=>score(b)-score(a)).slice(0,6);
+  const seeds = selectSeeds(local,home?.taste ?? [],serverRecent);
+  const radios = useQueries({queries:seeds.map(videoId=>({
+    queryKey:['radio',user.id,videoId],
+    queryFn:()=>songRadio(videoId),
+    enabled:!link && tab==='For you', staleTime:3600000, gcTime:7200000, retry:false,
+  }))});
+  const pool = [...known.values()];
+  const picks = quickPicks(radios.map(r=>r.data || []),feed,recentSongs,weights);
   const repeat = [...new Map([...pool.filter(song=>(taste.get(extractYTVideoId(song.audio_url) || '')?.plays || 0)>1),
     ...ranked.filter(({row})=>row.listens>1).map(({song})=>song)].map(song=>[song.id,song])).values()];
   const forgotten = ranked.filter(({row}) => row.liked_at &&
@@ -348,12 +354,17 @@ export const Home: React.FC = () => {
         {feedQuery.isFetching && <p className="px-4 pt-3 text-sm text-zinc-400">Updating recommendations…</p>}
         {feedQuery.isError && <button className="p-4 text-zinc-300" onClick={()=>feedQuery.refetch()}>Couldn’t load this feed · Retry</button>}
         {!link && tab==='For you' && section('Quick picks', picks)}
+        {!link && tab==='For you' && radios.slice(0,2).map((radio,i)=>{
+          const source = recentSongs.find(song=>extractYTVideoId(song.audio_url)===seeds[i]);
+          const items = radio.data?.filter(it=>!picks.some(song=>song.id===it.id)) ?? [];
+          return source && items.length>0 ? <DiscoveryShelf key={seeds[i]} shelf={{title:'Because you played '+source.title,items}}/> : null;
+        })}
         {!link && !!related?.length && <DiscoveryShelf shelf={{title:'Artists like '+(pool.find(s=>s.artist?.name.toLowerCase()===seed)?.artist?.name || seed), items:related}}/>}
         {!link && !!community?.length && <DiscoveryShelf shelf={{title:'From the community',items:community}}/>}
         {homeShelves.map((shelf,i)=><DiscoveryShelf key={i} shelf={shelf} browse={item=>{setLink(item);window.scrollTo(0,0);}}/>)}
         {feedQuery.hasNextPage && <button disabled={feedQuery.isFetching} className="m-4 px-5 py-2 bg-zinc-800 rounded-full text-sm" onClick={()=>feedQuery.fetchNextPage()}>More recommendations</button>}
         {!link && tab==='For you' && section('On repeat', repeat.slice(0,4))}
-        {!link && tab==='For you' && section('Forgotten favorites', forgotten.slice(0,4))}
+        {!link && tab==='For you' && section('Forgotten favorites', [...rediscover(local),...forgotten].slice(0,4))}
       </>}
       {!link && (tab === "Library" || tab === "For you") && <>
       {/* ── Your Library: square blocks ── */}
