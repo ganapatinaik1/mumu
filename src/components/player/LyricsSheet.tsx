@@ -1,61 +1,80 @@
-import React, { useEffect, useState } from 'react';
+import {useEffect, useRef, useState} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, Mic2, Loader2 } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
-import { registerPlugin } from '@capacitor/core';
+import { ChevronDown } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+import { usePlayer } from '../../hooks/usePlayer';
+import { extractYTVideoId } from '../../services/ytmusicClient';
 
-interface LyricsSheetProps {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  artistName: string;
-  accentRgb: string; // "r, g, b"
-  videoId?: string | null;
-  currentTime?: number;
-  streamingUrl?: string | null;
-}
-
-interface YtExtractPlugin {
-  lyrics(options: { videoId: string; cookie?: string; artist?: string; title?: string }): Promise<{ lines: { text: string; start: number; end: number }[] }>;
-}
-const YtExtract = registerPlugin<YtExtractPlugin>('YtExtract');
-
-const YT_ID = /(?:youtu\.be\/|v=|\/embed\/|\/v\/|\/e\/)([A-Za-z0-9_-]{11})/;
-
-export const LyricsSheet: React.FC<LyricsSheetProps> = ({ open, onClose, title, artistName, accentRgb, videoId, currentTime, streamingUrl }) => {
-  const [lines, setLines] = useState<{ text: string; start: number; end: number }[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // resolve videoId from explicit prop or the streaming url
-  const resolvedVideoId = videoId || (streamingUrl ? (streamingUrl.match(YT_ID)?.[1] ?? null) : null);
-
-  useEffect(() => {
-    if (!open) return;
-    setLines(null);
-    setError(null);
-    if (!resolvedVideoId || !Capacitor.isNativePlatform()) {
-      setError('Lyrics are only available in the Android app for now.');
-      return;
+type Line = {at:number|null;text:string};
+function parseLyrics(raw:string):Line[] {
+  const rows = raw.replace(/^\uFEFF/,'').split(/\r?\n/);
+  const offset = Number(raw.match(/\[offset:([+-]?\d+)\]/i)?.[1] || 0)/1000;
+  const timed:Line[] = [];
+  const plain:Line[] = [];
+  for (const row of rows) {
+    const stamps = /\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?\]/g;
+    const text = row.replace(stamps,'').trim();
+    if (!text || /^\[(ar|ti|al|by|offset|length|re|ve):/i.test(text)) continue;
+    plain.push({at:null,text});
+    for (const stamp of row.matchAll(stamps)) {
+      const seconds = Number(stamp[1])*60 + Number(stamp[2]) + Number('0.'+(stamp[3] || '0'));
+      timed.push({text,at:Math.max(0,seconds-offset)});
     }
-    setLoading(true);
-    YtExtract.lyrics({ videoId: resolvedVideoId!, artist: artistName, title })
-      .then((res) => {
-        if (res?.lines?.length) setLines(res.lines);
-        else setError('Lyrics not found for this track.');
-      })
-      .catch(() => setError('Lyrics not available for this track.'))
-      .finally(() => setLoading(false));
-  }, [open, resolvedVideoId, title, artistName]);
+  }
+  return timed.length ? timed.sort((a,b)=>a.at!-b.at!) : plain;
+}
 
-  // find active line
-  const activeIdx = lines && currentTime != null
-    ? lines.findIndex((l) => currentTime >= l.start && currentTime < (l.end || l.start + 5000))
-    : -1;
+type Props = {open:boolean;onClose:()=>void;title:string;artistName:string;accentRgb:string;
+  currentTime?:number;streamingUrl?:string|null;trackId:string};
 
-  return (
-    <AnimatePresence>
-      {open && (
+export function LyricsSheet(props:Props) {
+  const {user} = useAuth();
+  const id = extractYTVideoId(props.streamingUrl) || props.trackId;
+  if (!user) return null;
+  const storageKey = 'mumu:lyrics:'+user.id+':'+id;
+  return <LocalLyrics key={storageKey} {...props} storageKey={storageKey}/>;
+}
+
+function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,storageKey}:Props & {storageKey:string}) {
+  const {seek} = usePlayer();
+  const [lines,setLines] = useState<Line[]>(()=>{
+    try { return parseLyrics(localStorage.getItem(storageKey) || ''); } catch { return []; }
+  });
+  const [error,setError] = useState('');
+  const [follow,setFollow] = useState(true);
+  const activeLine = useRef<HTMLButtonElement>(null);
+  const pending = useRef(0);
+  useEffect(()=>()=>{pending.current++;},[]);
+  const timed = lines[0]?.at != null;
+  const active = timed ? lines.reduce((index,line,i)=>line.at!<=currentTime?i:index,-1) : -1;
+  useEffect(()=>{
+    if (open && follow) activeLine.current?.scrollIntoView({block:'center',behavior:'smooth'});
+  },[open,follow,active,lines]);
+
+  async function load(file:File) {
+    const request = ++pending.current;
+    try {
+      if (file.size>200000) return setError('Choose a text file under 200 KB.');
+      const raw = await file.text();
+      if (request!==pending.current) return;
+      const parsed = parseLyrics(raw);
+      if (!parsed.length || parsed.length>3000 || raw.includes('\0')) return setError('Choose a valid LRC or plain text file.');
+      localStorage.setItem(storageKey,raw);
+      setLines(parsed);
+      setFollow(true);
+      setError('');
+    } catch { setError('Could not save lyrics. Check available storage.'); }
+  }
+  function remove() {
+    pending.current++;
+    try {
+      localStorage.removeItem(storageKey);
+      setLines([]);
+      setError('');
+    } catch {setError('Could not remove lyrics.');}
+  }
+  return <AnimatePresence>
+    {open && (
         <motion.div
           className="fixed inset-0 z-[121] flex flex-col"
           initial={{ y: '100%' }}
@@ -79,56 +98,33 @@ export const LyricsSheet: React.FC<LyricsSheetProps> = ({ open, onClose, title, 
               <div className="w-10" />
             </div>
 
-            <div className="flex-1 overflow-y-auto px-6 py-6">
-              {loading && (
-                <div className="h-full flex flex-col items-center justify-center gap-3 text-white/60">
-                  <Loader2 className="h-7 w-7 animate-spin" />
-                  <span className="text-sm">Fetching lyrics…</span>
-                </div>
-              )}
-
-              {!loading && error && (
-                <div className="h-full flex flex-col items-center justify-center gap-3 text-center">
-                  <Mic2 className="h-8 w-8 text-white/30" />
-                  <p className="text-white/60 text-sm leading-relaxed">{error}</p>
-                </div>
-              )}
-
-              {!loading && !error && lines && lines.length > 0 && (
-                <div className="relative">
-                  {/* anchor so the active line sits near the vertical center */}
-                  <div style={{ transform: 'translateY(-35%)' }}>
-                    {lines.map((line, i) => {
-                      const active = i === activeIdx;
-                      return (
-                        <p
-                          key={i}
-                          className={`whitespace-pre-wrap transition-all duration-300 ${
-                            active
-                              ? 'text-white font-bold text-xl leading-relaxed my-4 scale-[1.02]'
-                              : 'text-white/45 text-base leading-relaxed my-2'
-                          }`}
-                        >
-                          {line.text}
-                        </p>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {!loading && !error && lines && lines.length === 0 && (
-                <div className="h-full flex flex-col items-center justify-center gap-3 text-center">
-                  <Mic2 className="h-8 w-8 text-white/30" />
-                  <p className="text-white/50 text-sm">No lyrics found for this track.</p>
-                </div>
-              )}
+            <div className="px-6">
+              <h2 className="text-xl font-bold truncate text-white">{title}</h2>
+              <p className="text-sm text-zinc-400 truncate">{artistName}</p>
+              <div className="flex gap-4 py-4 text-sm">
+                <label className="rounded-full bg-white text-black font-semibold px-4 py-2">
+                  {lines.length ? 'Replace file' : 'Import lyrics'}
+                  <input className="sr-only" type="file" accept=".lrc,.txt,text/plain" onChange={e=>{
+                    const file=e.target.files?.[0];
+                    e.target.value='';
+                    if(file) void load(file);
+                  }}/>
+                </label>
+                {lines.length>0 && <button onClick={remove}>Remove</button>}
+                {timed && !follow && <button onClick={()=>setFollow(true)}>Follow song</button>}
+              </div>
+              {error && <p role="alert" className="text-red-300">{error}</p>}
             </div>
-
-            <div className="h-24 flex-shrink-0" />
+            <div className="flex-1 overflow-y-auto px-6 pb-32" onTouchMove={()=>setFollow(false)} onWheel={()=>setFollow(false)}>
+              {!lines.length && <p className="text-white/60 text-sm">Choose your own timed .lrc or plain .txt file. Lyrics stay on this device for your MuMu profile.</p>}
+              {lines.map((line,i)=>line.at===null
+                ? <p key={i} className="text-lg text-white/80 my-3">{line.text}</p>
+                : <button key={i} ref={i===active?activeLine:null} aria-current={i===active}
+                    className={'block w-full py-3 text-left text-xl font-bold '+(i===active?'text-white':'text-white/45')}
+                    onClick={()=>{seek(line.at!);setFollow(true);}}>{line.text}</button>)}
+            </div>
           </div>
         </motion.div>
       )}
-    </AnimatePresence>
-  );
-};
+    </AnimatePresence>;
+}
