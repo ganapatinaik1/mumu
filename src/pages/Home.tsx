@@ -1,11 +1,10 @@
 import { apiFetch } from '../services/api';
-import { normalizeSong } from '../services/normalize';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Music2, Users, MoreVertical, Play, Pause, ListMusic, Library, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuth } from '../hooks/useAuth';
-import { useSongs, useRecentlyPlayed, SONGS_QUERY_KEY } from '../hooks/useSongs';
+import { useRecentlyPlayed, SONGS_QUERY_KEY } from '../hooks/useSongs';
 import { useMyPlaylists } from '../hooks/usePlaylists';
 import { useFriendships } from '../hooks/useFriends';
 import { usePlayer } from '../hooks/usePlayer';
@@ -138,10 +137,28 @@ const ColoredSongCard: React.FC<ColoredSongCardProps> = React.memo(
 ColoredSongCard.displayName = 'ColoredSongCard';
 
 // ─── Home Page ───────────────────────────────────────────────────────────────
+function feedSong(it: BrowseItem): Song {
+  return {
+    id: it.id,
+    title: it.title,
+    artist_id: null,
+    album_id: null,
+    duration: null,
+    genre: null,
+    release_year: null,
+    audio_url: `ytmusic://${it.id}`,
+    cover_image_url: it.thumbnail ?? null,
+    play_count: 0,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    artist: it.artists?.[0] ? { id: it.artists[0].id ?? '', name: it.artists[0].name ?? 'Unknown Artist', bio: null, image_url: null, created_at: '', updated_at: '' } : undefined,
+    album: it.album ? { id: it.album.id ?? '', title: it.album.name ?? '', artist_id: null, cover_image_url: null, release_year: null, created_at: '', updated_at: '' } : undefined,
+  };
+}
+
 export const Home: React.FC = () => {
   const { user, profile } = useAuth();
   const nav = useNavigate();
-  const { data: songs = [], isLoading: songsLoading } = useSongs();
   const { data: recentSongs = [], isLoading: recentLoading } = useRecentlyPlayed(Boolean(user));
   const { data: myPlaylists = [] } = useMyPlaylists(user?.id);
   const { pendingRequests } = useSync();
@@ -191,11 +208,21 @@ export const Home: React.FC = () => {
   const [tab, setTab] = useState('For you');
   const {data: home} = useQuery({
     queryKey: ['home', user?.id],
-    queryFn: () => apiFetch<Record<string, unknown[]>>('/api/catalog/home'),
+    queryFn: () => apiFetch<{activity: {song_id:string; listens:number; last_play:string; liked_at:string}[]}>('/api/catalog/home'),
     staleTime: 60000,
     retry: false,
   });
-  const picks = home?.picks.map(normalizeSong) ?? (recentSongs.length ? recentSongs : songs).slice(0,6);
+  const feed = homeShelves.flatMap(shelf => shelf.items.filter(item => item.type === 'song').map(feedSong));
+  const known = new Map([...recentSongs, ...feed].map(song => [song.id, song]));
+  const activity = home?.activity ?? [];
+  const ranked = activity.flatMap(row => {
+    const song = known.get(row.song_id);
+    return song ? [{song, row}] : [];
+  });
+  const picks = [...new Map([...feed, ...recentSongs].map(song => [song.id, song])).values()].slice(0,6);
+  const repeat = ranked.filter(({row}) => row.listens > 1).map(({song}) => song);
+  const forgotten = ranked.filter(({row}) => row.liked_at &&
+    Date.now() - Date.parse(row.last_play || row.liked_at) > 14 * 86400000).map(({song}) => song);
   const section = (title: string, tracks: Song[]) => tracks.length > 0 && (
     <section className="px-4 pt-5">
       <div className="flex items-center justify-between mb-3">
@@ -289,10 +316,13 @@ export const Home: React.FC = () => {
         <p className="p-6 text-zinc-400">{recentLoading ? 'Loading…' : 'Songs you play will appear here.'}</p>)}
       {tab === 'For you' && <>
         {section('Quick picks', picks)}
-        {section('On repeat', home?.repeat.map(normalizeSong).slice(0,4) ?? [])}
-        {section('Forgotten favorites', home?.forgotten.map(normalizeSong).slice(0,4) ?? [])}
+        {section('On repeat', repeat.slice(0,4))}
+        {section('Forgotten favorites', forgotten.slice(0,4))}
       </>}
-      {tab === 'Discover' && section('New in MuMu', home?.fresh.map(normalizeSong) ?? songs.slice(0,12))}
+      {tab === 'Discover' && homeShelves.map((shelf, index) => {
+        const tracks = shelf.items.filter(item => item.type === 'song').slice(0,5).map(feedSong);
+        return <React.Fragment key={index}>{section(shelf.title || 'Explore', tracks)}</React.Fragment>;
+      })}
       {(tab === 'For you' || tab === 'Discover') && <>
       {/* ── Made for you mixes / community mixes from the home feed ── */}
       {homeShelves.length > 0 && (
@@ -308,22 +338,7 @@ export const Home: React.FC = () => {
                     // Build songs locally (no server registration) so a mix plays
                     // even when the API is unavailable; the player resolves the
                     // audio natively via ytmusic://<videoId>.
-                    const tracks: Song[] = songItems.slice(0, 50).map((it) => ({
-                      id: it.id,
-                      title: it.title,
-                      artist_id: null,
-                      album_id: null,
-                      duration: null,
-                      genre: null,
-                      release_year: null,
-                      audio_url: `ytmusic://${it.id}`,
-                      cover_image_url: it.thumbnail ?? null,
-                      play_count: 0,
-                      created_at: new Date().toISOString(),
-                      updated_at: new Date().toISOString(),
-                      artist: it.artists?.[0] ? { id: it.artists[0].id ?? '', name: it.artists[0].name ?? 'Unknown Artist', bio: null, image_url: null, created_at: '', updated_at: '' } : undefined,
-                      album: it.album ? { id: it.album.id ?? '', title: it.album.name ?? '', artist_id: null, cover_image_url: null, release_year: null, created_at: '', updated_at: '' } : undefined,
-                    }));
+                    const tracks = songItems.slice(0, 50).map(feedSong);
                     if (tracks.length > 0) playSong(tracks[0], tracks);
                   } else {
                     const type = shelf.items[0].type;
@@ -467,9 +482,9 @@ export const Home: React.FC = () => {
       )}
 
       {/* Loading/empty for the fallback list when recommended is empty */}
-      {tab === 'For you' && !songsLoading && !recLoading && !picks.length && !recommended.length &&
+      {tab === 'For you' && !recentLoading && !recLoading && !picks.length && !recommended.length &&
         <button className="m-4 text-zinc-300" onClick={() => nav('/search')}>Find music in Search →</button>}
-      {songsLoading && recentLoading && recommended.length === 0 && (
+      {recLoading && recentLoading && recommended.length === 0 && (
         <div className="px-4 pt-6 space-y-2">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="h-24 rounded-2xl bg-zinc-900/90 animate-pulse" />

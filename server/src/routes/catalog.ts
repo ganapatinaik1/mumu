@@ -172,38 +172,22 @@ router.delete('/albums/:id', requireAuth, requireAdmin, async (req: AuthRequest,
   }
 });
 
-// GET /api/catalog/history/me
+// Personal listening signals only. Clients resolve items from their own feed.
 router.get('/home', requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const { rows } = await pool.query(
       `WITH plays AS (
-         SELECT song_id, count(*) AS listens, max(played_at) AS last_play
+         SELECT song_id, count(*)::int AS listens, max(played_at) AS last_play
          FROM public.listening_history WHERE user_id=$1 GROUP BY song_id
-       ), ranked AS (
-         SELECT s.*, json_build_object('id',a.id,'name',a.name) AS artist,
-           row_number() OVER (ORDER BY
-             (l.song_id IS NOT NULL)::int * 3 + ln(1 + coalesce(p.listens,0))
-             + random() * 2 DESC) AS pick,
-           row_number() OVER (ORDER BY s.created_at DESC) AS fresh,
-           row_number() OVER (ORDER BY p.listens DESC NULLS LAST, p.last_play DESC) AS repeats,
-           p.listens, p.last_play, l.liked_at
-         FROM public.songs s LEFT JOIN plays p ON p.song_id=s.id
-         LEFT JOIN public.liked_songs l ON l.song_id=s.id AND l.user_id=$1
-         LEFT JOIN public.artists a ON a.id=s.artist_id
+       ), likes AS (
+         SELECT song_id, liked_at FROM public.liked_songs WHERE user_id=$1
        )
-       SELECT * FROM ranked WHERE pick<=6 OR fresh<=12 OR repeats<=12
-         OR (liked_at IS NOT NULL AND coalesce(last_play,liked_at)<now()-interval '14 days')`,
-      [req.user!.id]);
-    const top = (field: string, n: number) =>
-      rows.filter(r => r[field] <= n).sort((a,b) => a[field]-b[field]);
-    res.json({
-      picks: top('pick',6), fresh: top('fresh',12),
-      repeat: top('repeats',12).filter(r => r.listens > 1),
-      forgotten: rows.filter(r => r.liked_at &&
-        Date.now()-new Date(r.last_play || r.liked_at).getTime() > 14*86400000).slice(0,12)
-    });
+       SELECT song_id, listens, last_play, liked_at
+       FROM plays FULL JOIN likes USING (song_id)
+       ORDER BY listens DESC NULLS LAST, last_play DESC LIMIT 500`, [req.user!.id]);
+    res.json({activity: rows});
   } catch {
-    res.status(500).json({error: 'Could not load home'});
+    res.status(500).json({error: 'Could not load listening activity'});
   }
 });
 
