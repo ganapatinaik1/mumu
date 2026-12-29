@@ -1,3 +1,5 @@
+import { apiFetch } from '../services/api';
+import { normalizeSong } from '../services/normalize';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Music2, Users, MoreVertical, Play, Pause, ListMusic, Library, Loader2 } from 'lucide-react';
@@ -148,7 +150,7 @@ export const Home: React.FC = () => {
 
   const queryClient = useQueryClient();
   const { data: recommended = [], isLoading: recLoading } = useQuery({
-    queryKey: ['ytmusic_recommended'],
+    queryKey: ['ytmusic_recommended', user?.id],
     queryFn: fetchYTMusicRecommended,
     staleTime: 1000 * 60 * 15,
   });
@@ -186,8 +188,41 @@ export const Home: React.FC = () => {
     [loadingRecId, queryClient, playSong]
   );
 
+  const [tab, setTab] = useState('For you');
+  const {data: home} = useQuery({
+    queryKey: ['home', user?.id],
+    queryFn: () => apiFetch<Record<string, unknown[]>>('/api/catalog/home'),
+    staleTime: 60000,
+    retry: false,
+  });
+  const picks = home?.picks.map(normalizeSong) ?? (recentSongs.length ? recentSongs : songs).slice(0,6);
+  const section = (title: string, tracks: Song[]) => tracks.length > 0 && (
+    <section className="px-4 pt-5">
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-lg font-extrabold tracking-tight text-white">{title}</h2>
+        <button className="rounded-full px-3 py-1.5 text-xs font-bold border border-white/10 bg-zinc-800 text-white"
+          onClick={() => playSong(tracks[0], tracks)}>Play all</button>
+      </div>
+      <div className="flex flex-col gap-2">
+        {tracks.map(song => (
+              <ColoredSongCard
+                key={`all-${song.id}`}
+                song={song}
+                queue={tracks}
+                isCurrent={currentSong?.id === song.id}
+                isPlaying={isPlaying}
+                playlists={myPlaylists}
+                onPlay={playSong}
+                onTogglePlay={togglePlay}
+                onPlayNext={playNext}
+                onAddToQueue={addToQueue}
+              />
+        ))}
+      </div>
+    </section>
+  );
   const greeting = getTimeGreeting();
-  const displayName = (profile?.display_name || profile?.username || 'there').toUpperCase();
+  const displayName = (profile?.display_name || profile?.username || 'there');
 
   const unreadFriendRequests = allFriendships.filter(
     (f) => f.status === 'pending' && f.addressee_id === user?.id
@@ -241,72 +276,30 @@ export const Home: React.FC = () => {
           </div>
         </div>
 
-        {/* Greeting stays; single "For You" feed (no All/Recently tabs) */}
-      </div>
-
-      {/* ── Made For You: square mix cards ── */}
-      <div className="px-4 pt-4">
-        <div className="flex items-end justify-between mb-3">
-          <h2 className="text-lg font-extrabold text-white tracking-tight">Made For You</h2>
-          <button
-            onClick={() => nav('/library')}
-            className="text-xs font-bold text-zinc-400 hover:text-white"
-          >
-            See all
-          </button>
+        <div className="flex gap-1 px-4 pb-2 overflow-x-auto scrollbar-none">
+          {['For you','Recent','Discover','Library'].map(t =>
+            <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}
+              className="relative px-3.5 py-1.5 text-xs font-bold text-zinc-400 aria-pressed:text-white whitespace-nowrap">
+              {tab === t && <motion.div layoutId="homeTab" className="absolute inset-0 bg-zinc-800 rounded-full border border-white/10" />}
+              <span className="relative">{t}</span>
+            </button>)}
         </div>
-        {recLoading ? (
-          <div className="grid grid-cols-2 gap-3">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="aspect-square rounded-2xl bg-zinc-900/90 animate-pulse" />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            {recommended.slice(0, 8).map((item, i) => {
-              const pal = getFallbackPalette(item.id);
-              const isBusy = loadingRecId === item.id;
-              return (
-                <motion.button
-                  key={`mfy-${item.id}`}
-                  initial={{ opacity: 0, scale: 0.96 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: i * 0.03, duration: 0.2 }}
-                  onClick={() => handlePlayRecommended(item)}
-                  className="group relative aspect-square rounded-2xl overflow-hidden text-left active:scale-[0.98] transition-transform cursor-pointer shadow-lg shadow-black/30"
-                >
-                  {item.thumbnail ? (
-                    <img
-                      src={enhanceCoverUrl(item.thumbnail) ?? ''}
-                      alt=""
-                      loading="lazy"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center" style={{ backgroundColor: pal.bg }}>
-                      <Music2 className={`h-8 w-8 ${pal.isLight ? 'text-zinc-900' : 'text-white'}`} />
-                    </div>
-                  )}
-                  <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/85 to-transparent">
-                    <p className="text-sm font-extrabold text-white leading-tight truncate">{item.title}</p>
-                    <p className="text-[11px] text-white/70 truncate mt-0.5">{item.artist}</p>
-                  </div>
-                  <span className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/90 text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 fill-current" />}
-                  </span>
-                </motion.button>
-              );
-            })}
-          </div>
-        )}
       </div>
-
+      {tab === 'Recent' && (section('Recently played', recentSongs) ||
+        <p className="p-6 text-zinc-400">{recentLoading ? 'Loading…' : 'Songs you play will appear here.'}</p>)}
+      {tab === 'For you' && <>
+        {section('Quick picks', picks)}
+        {section('On repeat', home?.repeat.map(normalizeSong).slice(0,4) ?? [])}
+        {section('Forgotten favorites', home?.forgotten.map(normalizeSong).slice(0,4) ?? [])}
+      </>}
+      {tab === 'Discover' && section('New in MuMu', home?.fresh.map(normalizeSong) ?? songs.slice(0,12))}
+      {(tab === 'For you' || tab === 'Discover') && <>
       {/* ── Made for you mixes / community mixes from the home feed ── */}
       {homeShelves.length > 0 && (
         <div className="px-4 pt-4">
           <h2 className="text-lg font-extrabold text-white tracking-tight mb-3">Mixes</h2>
           <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
-            {homeShelves.slice(0, 6).map((shelf, si) => (
+            {homeShelves.filter(s => s.items.length).slice(0, 12).map((shelf, si) => (
               <button
                 key={`mix-${si}`}
                 onClick={() => {
@@ -332,8 +325,9 @@ export const Home: React.FC = () => {
                       album: it.album ? { id: it.album.id ?? '', title: it.album.name ?? '', artist_id: null, cover_image_url: null, release_year: null, created_at: '', updated_at: '' } : undefined,
                     }));
                     if (tracks.length > 0) playSong(tracks[0], tracks);
-                  } else if (shelf.items[0]?.type === 'playlist') {
-                    nav(`/ytplaylist/${shelf.items[0].id}`);
+                  } else {
+                    const type = shelf.items[0].type;
+                    nav(`/${type === 'playlist' ? 'ytplaylist' : type}/${shelf.items[0].id}`);
                   }
                 }}
                 className="relative w-[58%] max-w-[260px] flex-shrink-0 snap-start rounded-2xl overflow-hidden text-left active:scale-[0.98] transition-transform"
@@ -345,7 +339,7 @@ export const Home: React.FC = () => {
                 )}
                 <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 to-black/40">
                   <p className="text-[13px] font-extrabold text-white truncate">{shelf.title || 'Mix'}</p>
-                  <p className="text-[11px] text-white/70 truncate">{shelf.items.length} tracks</p>
+                  <p className="text-[11px] text-white/70 truncate">{shelf.items.length} items</p>
                 </div>
               </button>
             ))}
@@ -353,6 +347,8 @@ export const Home: React.FC = () => {
         </div>
       )}
 
+      </>}
+      {(tab === "Library" || tab === "For you") && <>
       {/* ── Your Library: square blocks ── */}
       <div className="px-4 pt-6">
         <h2 className="text-lg font-extrabold text-white tracking-tight mb-3">Your Library</h2>
@@ -370,7 +366,7 @@ export const Home: React.FC = () => {
             </div>
           </button>
 
-          {myPlaylists.slice(0, 1).map((pl: any) => (
+          {myPlaylists.slice(0, tab === 'Library' ? undefined : 3).map((pl: any) => (
             <button
               key={`libpl-${pl.id}`}
               onClick={() => nav(`/playlist/${pl.id}`)}
@@ -391,12 +387,11 @@ export const Home: React.FC = () => {
       </div>
 
       {/* ── Recommended: horizontal square cards ── */}
+      </>}
+      {(tab === 'Discover' || tab === 'For you') && recommended.length > 0 && <>
       <div className="px-4 pt-6">
         <div className="flex items-end justify-between mb-3">
           <h2 className="text-lg font-extrabold text-white tracking-tight">Recommended</h2>
-          <button onClick={() => nav('/library')} className="text-xs font-bold text-zinc-400 hover:text-white">
-            See all
-          </button>
         </div>
         <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
           {recommended.slice(0, 14).map((item, i) => {
@@ -437,11 +432,12 @@ export const Home: React.FC = () => {
       </div>
 
       {/* Recently played (compact row) — keeps the feature without the old tab */}
-      {recentSongs.length > 0 && (
+      </>}
+      {tab === 'For you' && recentSongs.length > 0 && (
         <div className="px-4 pt-6">
           <div className="flex items-end justify-between mb-3">
             <h2 className="text-lg font-extrabold text-white tracking-tight">Recently played</h2>
-            <button onClick={() => nav('/library')} className="text-xs font-bold text-zinc-400 hover:text-white">
+            <button onClick={() => setTab('Recent')} className="text-xs font-bold text-zinc-400 hover:text-white">
               See all
             </button>
           </div>
@@ -471,28 +467,8 @@ export const Home: React.FC = () => {
       )}
 
       {/* Loading/empty for the fallback list when recommended is empty */}
-      {!recLoading && recommended.length === 0 && songs.length > 0 && (
-        <div className="px-4 pt-6">
-          <h2 className="text-lg font-extrabold text-white tracking-tight mb-3">All songs</h2>
-          <div className="flex flex-col gap-2">
-            {songs.slice(0, 12).map((song) => (
-              <ColoredSongCard
-                key={`all-${song.id}`}
-                song={song}
-                queue={songs}
-                isCurrent={currentSong?.id === song.id}
-                isPlaying={isPlaying}
-                playlists={myPlaylists}
-                onPlay={playSong}
-                onTogglePlay={togglePlay}
-                onPlayNext={playNext}
-                onAddToQueue={addToQueue}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
+      {tab === 'For you' && !songsLoading && !recLoading && !picks.length && !recommended.length &&
+        <button className="m-4 text-zinc-300" onClick={() => nav('/search')}>Find music in Search →</button>}
       {songsLoading && recentLoading && recommended.length === 0 && (
         <div className="px-4 pt-6 space-y-2">
           {Array.from({ length: 6 }).map((_, i) => (

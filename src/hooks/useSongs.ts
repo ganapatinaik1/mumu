@@ -1,3 +1,4 @@
+import { useAuth } from './useAuth';
 import { useQuery } from '@tanstack/react-query';
 import { fetchSongs, fetchSongById, fetchRecentlyPlayed } from '../services/songs';
 
@@ -31,7 +32,7 @@ export const useSong = (id: string) =>
  */
 export const useRecentlyPlayed = (enabled = true) =>
   useQuery({
-    queryKey: RECENTLY_PLAYED_QUERY_KEY,
+    queryKey: [...RECENTLY_PLAYED_QUERY_KEY, useAuth().user?.id],
     queryFn: fetchRecentlyPlayed,
     enabled,
     staleTime: 1000 * 30, // 30 seconds
