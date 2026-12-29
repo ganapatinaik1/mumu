@@ -663,7 +663,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       const action = data?.action;
       if (action === 'play') { audio.play().catch(console.warn); setIsPlaying(true); notifySyncControl('play'); }
       else if (action === 'pause') { audio.pause(); setIsPlaying(false); notifySyncControl('pause'); }
-      else if (action === 'stop') { audio.pause(); setIsPlaying(false); }
+      else if (action === 'stop') { audio.pause(); setIsPlaying(false); notifySyncControl('pause'); }
       else if (action === 'next') { next(); }
       else if (action === 'previous') { prev(); }
       else if (action === 'seek' && data?.position !== undefined) { seek(data.position); }

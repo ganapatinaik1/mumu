@@ -108,6 +108,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let offset = 0, best = Infinity, lastSent = 0;
     let pending: any = null;
     let timer: number;
+    let failures = 0;
     let remoteQueue: typeof queue | undefined;
     let remoteIndex = -1;
     let loading = false;
@@ -120,7 +121,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (target >= audio.duration) return;
       if (Math.abs(audio.currentTime - target) > 0.45) audio.currentTime = target;
       if (!snapshot.isPlaying) audio.pause();
-      else if (audio.paused && !audio.ended) audio.play().catch(console.warn);
+      else if (audio.paused && (!audio.ended || target < audio.duration - 1)) audio.play().catch(console.warn);
     }
     function ready() {
       loading = false;
@@ -149,6 +150,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...(command ? {method: 'POST', body: JSON.stringify({...command, baseRevision: revision})} : {})
         });
         if (closed) return;
+        failures = 0;
         const elapsed = Date.now() - start;
         if (elapsed <= best && response.serverTime) {
           best = elapsed;
@@ -183,12 +185,13 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } catch (error: any) {
         if (closed) return;
+        failures = Math.min(5, failures + 1);
         if (error.message === 'Session not found' || error.message === 'Inactive session') setActiveSession(null);
         else if (command && !pending && (error instanceof TypeError || error.name === 'TimeoutError')) pending = command;
         else console.warn('Playback sync', error.message);
       } finally {
         busy = false;
-        if (!closed) timer = window.setTimeout(pump, pending && initialized ? 30 : 450);
+        if (!closed) timer = window.setTimeout(pump, failures ? 300 * 2 ** failures : pending && initialized ? 30 : 450);
       }
     }
     localChange.current = () => {
@@ -198,6 +201,15 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (currentSong?.id !== snapshot?.song.id) send('track', true);
       else send('queue');
     };
+    // Only the last controller advances the queue, including shuffle and repeat.
+    const ended = (event: Event) => {
+      if (!snapshot) return;
+      if (snapshot.senderId !== user.id) event.stopImmediatePropagation();
+      else window.setTimeout(() => {
+        if (!closed && audio.ended) send('control', false);
+      }, 100);
+    };
+    audio.addEventListener('ended', ended, true);
     const control = (e: Event) => send('control', (e as CustomEvent).detail.action === 'play');
     const seek = () => send('seek');
     const resume = () => { if (!document.hidden) { best = Infinity; void pump(); } };
@@ -208,6 +220,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void pump();
     return () => {
       closed = true;
+      audio.removeEventListener('ended', ended, true);
       clearTimeout(timer);
       localChange.current = () => {};
       window.removeEventListener('mumu-sync-control', control);
@@ -241,7 +254,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) return;
     await apiFetch('/api/sync/sessions', {
       method: 'POST',
-      body: JSON.stringify({ host_id: friendId, guest_id: user.id }),
+      body: JSON.stringify({ guest_id: friendId }),
     });
     fetchPendingAndSent();
   };
