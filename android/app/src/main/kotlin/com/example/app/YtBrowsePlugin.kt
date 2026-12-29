@@ -24,6 +24,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.serialization.json.buildJsonArray
@@ -34,7 +35,21 @@ import kotlinx.serialization.json.put
 class YtBrowsePlugin : Plugin() {
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
-    private fun httpClient(): HttpClient = HttpClient(OkHttp)
+    private val client = HttpClient(OkHttp)
+    private data class Cursor(val tube: InnerTube, val token: PageContinuation, val kind: String, val id: String?)
+    private val cursors = android.util.LruCache<String, Cursor>(128)
+    override fun handleOnDestroy() {
+        scope.cancel()
+        client.close()
+        cursors.evictAll()
+        super.handleOnDestroy()
+    }
+    private fun InnerTube.remember(ret: JSObject, token: PageContinuation?, kind: String, id: String? = null) {
+        if (token == null) return
+        val key = java.util.UUID.randomUUID().toString()
+        cursors.put(key, Cursor(this, token, kind, id))
+        ret.put("cursor", key)
+    }
 
     private fun InnerTube.withCookie(cookie: String?) = apply {
         val saved = context.getSharedPreferences("yt_stream_prefs", 0).getString("yt_cookie", null)
@@ -112,13 +127,10 @@ class YtBrowsePlugin : Plugin() {
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val client = httpClient()
-                    try {
-                        val tube = InnerTube(client).withCookie(call.getString("cookie"))
-                        val response = JSObject()
-                        kotlinx.coroutines.withTimeout(25000) { tube.block(response) }
-                        response
-                    } finally { client.close() }
+                    val tube = InnerTube(client).withCookie(call.getString("cookie"))
+                    val response = JSObject()
+                    kotlinx.coroutines.withTimeout(20000) { tube.block(response) }
+                    response
                 }
                 call.resolve(result)
             } catch (e: Exception) {
@@ -139,7 +151,9 @@ class YtBrowsePlugin : Plugin() {
             "videos" -> SearchFilter.VIDEOS
             else -> null
         }
-        val results = searchPage(query, filter).items
+        val page = searchPage(query, filter)
+        remember(ret, page.continuation, "search")
+        val results = page.items
         ret.put("song", items(results.filterIsInstance<SongItem>()))
         ret.put("artist", items(results.filterIsInstance<ArtistItem>()))
         ret.put("album", items(results.filterIsInstance<AlbumItem>()))
@@ -157,18 +171,26 @@ class YtBrowsePlugin : Plugin() {
         ret.put("songs", items(page.sections.flatMap { it.items }.filterIsInstance<SongItem>()))
     }
 
-    private suspend fun InnerTube.tracks(first: List<YTItem>, next: PageContinuation?, ret: JSObject) {
-        val songs = first.filterIsInstance<SongItem>().toMutableList()
-        var cursor = next
-        repeat(2) {
-            val token = cursor ?: return@repeat
-            val page = kotlinx.coroutines.withTimeoutOrNull(3500) {
-                runCatching { moreItems(token) }.getOrNull()
+    @PluginMethod
+    fun continuePage(call: PluginCall) = request(call) { ret ->
+        val cursor = requireNotNull(cursors.get(requireNotNull(call.getString("cursor"))))
+        require(cursor.tube.cookie == cookie)
+        with(cursor.tube) {
+            if (cursor.kind == "home") {
+                val page = moreSections(cursor.token)
+                ret.put("shelves", shelves(page.sections))
+                remember(ret, page.continuation, "home")
+            } else {
+                val page = when (cursor.kind) {
+                    "radio" -> moreQueue(cursor.token, cursor.id)
+                    "search" -> moreSearchResults(cursor.token)
+                    else -> moreItems(cursor.token)
+                }
+                ret.put("songs", items(page.items.filterIsInstance<SongItem>()))
+                if (cursor.kind == "search") ret.put("results", items(page.items))
+                remember(ret, page.continuation, cursor.kind, cursor.id)
             }
-            cursor = page?.continuation
-            if (page != null) songs.addAll(page.items.filterIsInstance<SongItem>())
         }
-        ret.put("songs", items(songs))
     }
 
     @PluginMethod
@@ -179,7 +201,8 @@ class YtBrowsePlugin : Plugin() {
         ret.put("subtitle", page.type)
         ret.put("description", page.description)
         ret.put("sections", shelves(page.sections))
-        tracks(page.songs, page.songsContinuation, ret)
+        ret.put("songs", items(page.songs))
+        remember(ret, page.songsContinuation, "tracks")
     }
 
     @PluginMethod
@@ -190,11 +213,13 @@ class YtBrowsePlugin : Plugin() {
             ret.put("playlist", json(page.playlist))
             ret.put("description", page.description)
             ret.put("subtitle", page.countText)
-            tracks(page.items.items, page.items.continuation, ret)
+            ret.put("songs", items(page.items.items.filterIsInstance<SongItem>()))
+            remember(ret, page.items.continuation, "tracks")
         }
         if ((ret.optJSONArray("songs")?.length() ?: 0) == 0) {
             val queue = watchQueue(playlistId = id)
             ret.put("songs", items(queue.items.items))
+            remember(ret, queue.items.continuation, "radio", id)
         }
         ret.put("found", page != null || ret.optJSONArray("songs")?.length() != 0)
     }
@@ -209,16 +234,7 @@ class YtBrowsePlugin : Plugin() {
             browsePage(id, params)
         }
         ret.put("chips", items(page.chips))
-        val sections = page.sections.toMutableList()
-        var cursor = page.continuation
-        repeat(2) {
-            val token = cursor ?: return@repeat
-            val more = kotlinx.coroutines.withTimeoutOrNull(3000) {
-                runCatching { moreSections(token) }.getOrNull()
-            }
-            cursor = more?.continuation
-            if (more != null) sections.addAll(more.sections)
-        }
-        ret.put("shelves", shelves(sections))
+        ret.put("shelves", shelves(page.sections))
+        remember(ret, page.continuation, "home")
     }
 }

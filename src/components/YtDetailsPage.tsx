@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Play, Shuffle, Loader2, Music } from 'lucide-react';
-import { ytArtistPage, ytAlbumPage, ytPlaylistPage, type BrowsePageResult } from '../services/ytBrowse';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { useAuth } from '../hooks/useAuth';
+import { continuePage, ytArtistPage, ytAlbumPage, ytPlaylistPage, type BrowsePageResult } from '../services/ytBrowse';
 import { DiscoveryShelf } from './DiscoveryShelf';
 import { feedSong, type BrowseItem } from '../services/ytBrowse';
 import { usePlayer } from '../hooks/usePlayer';
@@ -17,35 +19,24 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   const navigate = useNavigate();
   const { playQueue, currentSong, isPlaying, togglePlay } = usePlayer();
   const origin = useLocation().state?.item as BrowseItem | undefined;
-  const [retry, setRetry] = useState(0);
-  const [data, setData] = useState<BrowsePageResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    const run = kind === 'artist' ? ytArtistPage(id!) : kind === 'album' ? ytAlbumPage(id!) : ytPlaylistPage(id!);
-    run
-      .then((res: BrowsePageResult) => {
-        if (!cancelled) {
-          setData(res);
-          if (!res?.found) setError('Could not load this page.');
-        }
-      })
-      .catch((e: any) => {
-        if (!cancelled) setError(e?.message || 'Failed to load.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [kind, id, retry]);
-
-  const songs: BrowseItem[] = data?.songs ?? [];
+  const {user} = useAuth();
+  const pages = useInfiniteQuery({
+    queryKey:['collection', user?.id, kind, id],
+    initialPageParam:'',
+    queryFn: async ({pageParam}):Promise<BrowsePageResult> => {
+      if (pageParam) return continuePage(pageParam);
+      const result = await (kind === 'artist' ? ytArtistPage(id!) : kind === 'album' ? ytAlbumPage(id!) : ytPlaylistPage(id!));
+      if (!result.found) throw new Error('Collection unavailable');
+      return result;
+    },
+    getNextPageParam:(page,all)=>all.slice(0,-1).some(p=>p.cursor===page.cursor) ? undefined : page.cursor,
+    staleTime:300000, retry:1,
+  });
+  const data = pages.data?.pages[0];
+  const loading = pages.isPending;
+  const error = !data && pages.error?.message;
+  const songs: BrowseItem[] = [...new Map<string,BrowseItem>((pages.data?.pages ?? [])
+    .flatMap(page=>page.songs ?? []).map(item=>[item.id,item])).values()];
   const meta = data?.artist ?? data?.album ?? data?.playlist ?? origin;
   const coverUrl = enhanceCoverUrl(meta?.thumbnail || origin?.thumbnail);
   const title = meta?.title || origin?.title || 'Mix';
@@ -74,7 +65,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   if (error || !data?.found) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-black text-center gap-4 px-6">
-        <button onClick={()=>setRetry(v=>v+1)}>Retry</button>
+        <button onClick={()=>pages.refetch()}>Retry</button>
         <Music className="h-10 w-10 text-zinc-600" />
         <p className="text-zinc-400">{error || 'Not found'}</p>
         <button onClick={() => navigate(-1)} className="text-sm text-zinc-300 underline">
@@ -126,7 +117,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
         {data.album?.artists?.map(a => <button key={a.name} disabled={!a.id} onClick={() => navigate('/artist/'+a.id)}
           className="mr-2 mb-4 bg-zinc-800 rounded-full px-3 py-2 text-sm">{a.name}</button>)}
         {data.description && <details className="text-sm text-zinc-400 mb-4 whitespace-pre-line"><summary>About {title}</summary>{data.description}</details>}
-        {songs.length === 0 && <button className="py-4 text-zinc-400" onClick={()=>setRetry(v=>v+1)}>No tracks loaded · Retry</button>}
+        {songs.length === 0 && <button className="py-4 text-zinc-400" onClick={()=>pages.refetch()}>No tracks loaded · Retry</button>}
         {songs.map((it,i) => {
           const time = Number(it.duration);
           return <div key={it.id+i} className="flex items-center gap-3 py-2">
@@ -142,6 +133,8 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
           </div>;
         })}
       </div>
+      {pages.hasNextPage && <button className="m-4 py-3 rounded-full bg-zinc-800" disabled={pages.isFetching}
+        onClick={()=>pages.fetchNextPage()}>{pages.isFetchingNextPage ? 'Loading…' : pages.isFetchNextPageError ? 'Retry loading tracks' : 'Load more tracks'}</button>}
       {data.sections?.map((s,i) => <DiscoveryShelf key={i} shelf={{...s,items:s.items.filter(it=>it.type !== 'song')}}/>)}
     </div>
   );

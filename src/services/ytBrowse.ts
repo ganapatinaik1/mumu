@@ -2,7 +2,9 @@ import type { Song } from '../types/music';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 interface YtBrowsePlugin {
+  continuePage(options:{cookie?:string;cursor:string}):Promise<BrowsePageResult>;
   search(options: { query: string; filter?: string; cookie?: string }): Promise<{
+    cursor?:string;
     song: any[];
     album: any[];
     artist: any[];
@@ -10,7 +12,7 @@ interface YtBrowsePlugin {
   }>;
   artistPage(options: { browseId: string; cookie?: string }): Promise<any>;
   playlistPage(options: { browseId: string; cookie?: string }): Promise<any>;
-  homeFeed(options: { cookie?: string; browseId?: string; params?: string | null }): Promise<{ shelves: Shelf[]; chips: BrowseItem[] }>;
+  homeFeed(options: { cookie?: string; browseId?: string; params?: string | null }): Promise<{ cursor?:string; shelves: Shelf[]; chips: BrowseItem[] }>;
   albumPage(options: { browseId: string; cookie?: string }): Promise<any>;
 }
 
@@ -42,6 +44,9 @@ export interface BrowseItem {
 }
 
 export interface BrowsePageResult {
+  cursor?: string;
+  results?: BrowseItem[];
+  shelves?: Shelf[];
   found?: boolean;
   sections?: Shelf[];
   description?: string;
@@ -83,7 +88,7 @@ export async function ytBrowseSearch(
 
 export interface Shelf { title: string; items: BrowseItem[]; more?: BrowseItem }
 export async function ytHomeFeed(link?: BrowseItem) {
-  if (!Capacitor.isNativePlatform()) return { shelves: [] as Shelf[], chips: [] as BrowseItem[] };
+  if (!Capacitor.isNativePlatform()) return { cursor:undefined, shelves: [] as Shelf[], chips: [] as BrowseItem[] };
   return YtBrowse.homeFeed({cookie: await cookieHeader(), browseId: link?.id || undefined, params: link?.params});
 }
 
@@ -123,3 +128,7 @@ export function feedSong(it: BrowseItem): Song {
   };
 }
 
+
+export async function continuePage(cursor:string) {
+  return YtBrowse.continuePage({cursor,cookie:await cookieHeader()});
+}
