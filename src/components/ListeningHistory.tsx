@@ -1,0 +1,45 @@
+import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { audio } from '../contexts/PlayerContext';
+import { usePlayer } from '../hooks/usePlayer';
+import { useAuth } from '../hooks/useAuth';
+import { apiFetch } from '../services/api';
+import { extractYTVideoId } from '../services/ytmusicClient';
+import type { Song } from '../types/music';
+
+export type Listen = {video_id:string; artist:string; plays:number; last_play:string; song?: Song};
+export function historyFor(id:string): Listen[] {
+  try { return JSON.parse(localStorage.getItem('mumu:listens:'+id) || '[]'); }
+  catch { return []; }
+}
+export function ListeningHistory() {
+  const {user} = useAuth();
+  const {currentSong} = usePlayer();
+  const cache = useQueryClient();
+  useEffect(() => {
+    const videoId = extractYTVideoId(currentSong?.audio_url);
+    if (!user || !currentSong || !videoId) return;
+    const song = currentSong;
+    let previous = audio.currentTime, heard = 0;
+    function progress() {
+      const delta = audio.currentTime - previous;
+      previous = audio.currentTime;
+      if (!audio.paused && !audio.seeking && delta > 0 && delta < 2) heard += delta;
+      if (heard < Math.min(20,(audio.duration || 60)/2)) return;
+      audio.removeEventListener('timeupdate',progress);
+      const artist = song.artist?.name || '';
+      const list = historyFor(user.id);
+      const plays = (list.find(it=>it.video_id===videoId)?.plays || 0)+1;
+      const entry = {video_id:videoId,artist,plays,last_play:new Date().toISOString(),song};
+      try {
+        localStorage.setItem('mumu:listens:'+user.id, JSON.stringify([entry,...list.filter(it=>it.video_id!==videoId)].slice(0,150)));
+      } catch { /* Server history can still work without local space. */ }
+      cache.setQueryData(['listens',user.id],historyFor(user.id));
+      void apiFetch('/api/catalog/listens',{method:'POST',body:JSON.stringify({videoId,artist})})
+        .then(()=>cache.invalidateQueries({queryKey:['home',user.id]})).catch(()=>{});
+    }
+    audio.addEventListener('timeupdate',progress);
+    return ()=>audio.removeEventListener('timeupdate',progress);
+  },[currentSong?.id,user?.id,cache]);
+  return null;
+}

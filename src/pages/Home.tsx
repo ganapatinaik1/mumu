@@ -11,7 +11,11 @@ import { usePlayer } from '../hooks/usePlayer';
 import { useSync } from '../contexts/SyncContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchYTMusicRecommended } from '../services/ytmusicClient';
-import { ytHomeFeed, type BrowseItem } from '../services/ytBrowse';
+import { DiscoveryShelf } from '../components/DiscoveryShelf';
+import { historyFor, type Listen } from '../components/ListeningHistory';
+import { extractYTVideoId } from '../services/ytmusicClient';
+import { useBackDismiss } from '../hooks/useBackDismiss';
+import { feedSong, ytHomeFeed, ytBrowseSearch, ytArtistPage, type BrowseItem } from '../services/ytBrowse';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
 import { resolveCover, getTimeGreeting, enhanceCoverUrl } from '../utils/formatTime';
 import { extractCardPalette, getFallbackPalette, type CardPalette } from '../utils/cardColor';
@@ -137,29 +141,10 @@ const ColoredSongCard: React.FC<ColoredSongCardProps> = React.memo(
 ColoredSongCard.displayName = 'ColoredSongCard';
 
 // ─── Home Page ───────────────────────────────────────────────────────────────
-function feedSong(it: BrowseItem): Song {
-  return {
-    id: it.id,
-    title: it.title,
-    artist_id: null,
-    album_id: null,
-    duration: null,
-    genre: null,
-    release_year: null,
-    audio_url: `ytmusic://${it.id}`,
-    cover_image_url: it.thumbnail ?? null,
-    play_count: 0,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    artist: it.artists?.[0] ? { id: it.artists[0].id ?? '', name: it.artists[0].name ?? 'Unknown Artist', bio: null, image_url: null, created_at: '', updated_at: '' } : undefined,
-    album: it.album ? { id: it.album.id ?? '', title: it.album.name ?? '', artist_id: null, cover_image_url: null, release_year: null, created_at: '', updated_at: '' } : undefined,
-  };
-}
-
 export const Home: React.FC = () => {
   const { user, profile } = useAuth();
   const nav = useNavigate();
-  const { data: recentSongs = [], isLoading: recentLoading } = useRecentlyPlayed(Boolean(user));
+  const { data: serverRecent = [], isLoading: recentLoading } = useRecentlyPlayed(Boolean(user));
   const { data: myPlaylists = [] } = useMyPlaylists(user?.id);
   const { pendingRequests } = useSync();
   const { data: allFriendships = [] } = useFriendships(user?.id ?? '');
@@ -172,20 +157,19 @@ export const Home: React.FC = () => {
     staleTime: 1000 * 60 * 15,
   });
 
-  const [homeShelves, setHomeShelves] = useState<{ title: string; items: BrowseItem[] }[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    ytHomeFeed()
-      .then((shelves) => {
-        if (!cancelled) setHomeShelves(shelves || []);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
+  const [link, setLink] = useState<BrowseItem>();
+  const feedQuery = useQuery({
+    queryKey: ['discovery',user?.id,link?.id,link?.params],
+    queryFn: () => ytHomeFeed(link),
+    staleTime: 600000,
+    retry: false,
+  });
+  const homeShelves = feedQuery.data?.shelves ?? [];
+  const {data: local = []} = useQuery({
+    queryKey:['listens',user?.id], queryFn:()=>historyFor(user.id), staleTime:Infinity,
+  });
+  const recentSongs = [...new Map([...local.flatMap(row=>row.song ? [row.song] : []), ...serverRecent]
+    .map(song=>[extractYTVideoId(song.audio_url) ?? song.id,song])).values()];
   const [loadingRecId, setLoadingRecId] = useState<string | null>(null);
 
   const handlePlayRecommended = useCallback(
@@ -208,9 +192,41 @@ export const Home: React.FC = () => {
   const [tab, setTab] = useState('For you');
   const {data: home} = useQuery({
     queryKey: ['home', user?.id],
-    queryFn: () => apiFetch<{activity: {song_id:string; listens:number; last_play:string; liked_at:string}[]}>('/api/catalog/home'),
+    queryFn: () => apiFetch<{taste?:Listen[]; activity: {song_id:string; listens:number; last_play:string; liked_at:string}[]}>('/api/catalog/home'),
     staleTime: 60000,
     retry: false,
+  });
+  useBackDismiss(!!link || tab !== 'For you', () => link ? setLink(undefined) : setTab('For you'));
+  const taste = new Map<string,Listen>();
+  for (const entry of [...local,...(home?.taste ?? [])]) {
+    const old = taste.get(entry.video_id);
+    if (!old || old.plays < entry.plays) taste.set(entry.video_id,entry);
+  }
+  const weights = new Map<string,number>();
+  const boost = (artist:string,score:number) => {
+    const name = artist.trim().toLowerCase();
+    if (name && name !== 'unknown artist') weights.set(name,(weights.get(name) || 0)+score);
+  };
+  for (const row of taste.values()) {
+    const days = Math.max(0,(Date.now()-Date.parse(row.last_play))/86400000);
+    boost(row.artist,Math.log2(1+row.plays)/(1+days/21));
+  }
+  serverRecent.slice(0,12).forEach((song,i)=>boost(song.artist?.name || '',1/(i+1)));
+  const seed = [...weights].sort((a,b)=>b[1]-a[1])[0]?.[0];
+  const {data: related} = useQuery({
+    queryKey:['similar-artists',user.id,seed], enabled:!!seed && !link,
+    queryFn:async()=>{
+      const artists = (await ytBrowseSearch(seed!,'artists')).artist;
+      const match = artists.find(it=>it.title.toLowerCase()===seed) || artists[0];
+      if (!match) return [];
+      const page = await ytArtistPage(match.id);
+      return (page.sections ?? []).flatMap(s=>s.items.filter(i=>i.type==='artist' && i.id!==match.id));
+    },staleTime:1800000, retry:false,
+  });
+  const {data: community} = useQuery({
+    queryKey:['community',user.id,seed],enabled:!!seed && !link,
+    queryFn:async()=> (await ytBrowseSearch(seed!,'community')).playlist,
+    staleTime:1800000,retry:false,
   });
   const feed = homeShelves.flatMap(shelf => shelf.items.filter(item => item.type === 'song').map(feedSong));
   const known = new Map([...recentSongs, ...feed].map(song => [song.id, song]));
@@ -219,8 +235,11 @@ export const Home: React.FC = () => {
     const song = known.get(row.song_id);
     return song ? [{song, row}] : [];
   });
-  const picks = [...new Map([...feed, ...recentSongs].map(song => [song.id, song])).values()].slice(0,6);
-  const repeat = ranked.filter(({row}) => row.listens > 1).map(({song}) => song);
+  const score = (song:Song) => weights.get(song.artist?.name.toLowerCase() || '') || 0;
+  const pool = [...new Map([...feed,...recentSongs].map(song=>[extractYTVideoId(song.audio_url) ?? song.id,song])).values()];
+  const picks = pool.sort((a,b)=>score(b)-score(a)).slice(0,6);
+  const repeat = [...new Map([...pool.filter(song=>(taste.get(extractYTVideoId(song.audio_url) || '')?.plays || 0)>1),
+    ...ranked.filter(({row})=>row.listens>1).map(({song})=>song)].map(song=>[song.id,song])).values()];
   const forgotten = ranked.filter(({row}) => row.liked_at &&
     Date.now() - Date.parse(row.last_play || row.liked_at) > 14 * 86400000).map(({song}) => song);
   const section = (title: string, tracks: Song[]) => tracks.length > 0 && (
@@ -305,7 +324,7 @@ export const Home: React.FC = () => {
 
         <div className="flex gap-1 px-4 pb-2 overflow-x-auto scrollbar-none">
           {['For you','Recent','Discover','Library'].map(t =>
-            <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}
+            <button key={t} aria-pressed={tab === t} onClick={() => { setLink(undefined); setTab(t); }}
               className="relative px-3.5 py-1.5 text-xs font-bold text-zinc-400 aria-pressed:text-white whitespace-nowrap">
               {tab === t && <motion.div layoutId="homeTab" className="absolute inset-0 bg-zinc-800 rounded-full border border-white/10" />}
               <span className="relative">{t}</span>
@@ -314,56 +333,22 @@ export const Home: React.FC = () => {
       </div>
       {tab === 'Recent' && (section('Recently played', recentSongs) ||
         <p className="p-6 text-zinc-400">{recentLoading ? 'Loading…' : 'Songs you play will appear here.'}</p>)}
-      {tab === 'For you' && <>
-        {section('Quick picks', picks)}
-        {section('On repeat', repeat.slice(0,4))}
-        {section('Forgotten favorites', forgotten.slice(0,4))}
-      </>}
-      {tab === 'Discover' && homeShelves.map((shelf, index) => {
-        const tracks = shelf.items.filter(item => item.type === 'song').slice(0,5).map(feedSong);
-        return <React.Fragment key={index}>{section(shelf.title || 'Explore', tracks)}</React.Fragment>;
-      })}
       {(tab === 'For you' || tab === 'Discover') && <>
-      {/* ── Made for you mixes / community mixes from the home feed ── */}
-      {homeShelves.length > 0 && (
-        <div className="px-4 pt-4">
-          <h2 className="text-lg font-extrabold text-white tracking-tight mb-3">Mixes</h2>
-          <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
-            {homeShelves.filter(s => s.items.length).slice(0, 12).map((shelf, si) => (
-              <button
-                key={`mix-${si}`}
-                onClick={() => {
-                  const songItems = shelf.items.filter((it) => it.type === 'song') as BrowseItem[];
-                  if (songItems.length > 0) {
-                    // Build songs locally (no server registration) so a mix plays
-                    // even when the API is unavailable; the player resolves the
-                    // audio natively via ytmusic://<videoId>.
-                    const tracks = songItems.slice(0, 50).map(feedSong);
-                    if (tracks.length > 0) playSong(tracks[0], tracks);
-                  } else {
-                    const type = shelf.items[0].type;
-                    nav(`/${type === 'playlist' ? 'ytplaylist' : type}/${shelf.items[0].id}`);
-                  }
-                }}
-                className="relative w-[58%] max-w-[260px] flex-shrink-0 snap-start rounded-2xl overflow-hidden text-left active:scale-[0.98] transition-transform"
-              >
-                {shelf.items[0]?.thumbnail ? (
-                  <img src={enhanceCoverUrl(shelf.items[0].thumbnail) ?? ''} alt="" loading="lazy" className="w-full h-32 object-cover" />
-                ) : (
-                  <div className="w-full h-32 bg-zinc-800 flex items-center justify-center"><Music2 className="h-7 w-7 text-zinc-500" /></div>
-                )}
-                <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 to-black/40">
-                  <p className="text-[13px] font-extrabold text-white truncate">{shelf.title || 'Mix'}</p>
-                  <p className="text-[11px] text-white/70 truncate">{shelf.items.length} items</p>
-                </div>
-              </button>
-            ))}
-          </div>
+        <div className="flex gap-2 overflow-x-auto scrollbar-none px-4 pt-3">
+          {link && <button className="rounded-full bg-white text-black text-sm px-4 py-2 whitespace-nowrap" onClick={()=>setLink(undefined)}>× {link.title}</button>}
+          {feedQuery.data?.chips.map((chip,i)=><button key={i} onClick={()=>setLink(chip)} className="bg-zinc-800 rounded-full px-4 py-2 whitespace-nowrap text-sm text-white">{chip.title}</button>)}
+          <button onClick={()=>feedQuery.refetch()} className="text-zinc-400 px-2 text-sm">Refresh</button>
         </div>
-      )}
-
+        {feedQuery.isFetching && <p className="px-4 pt-3 text-sm text-zinc-400">Updating recommendations…</p>}
+        {feedQuery.isError && <button className="p-4 text-zinc-300" onClick={()=>feedQuery.refetch()}>Couldn’t load this feed · Retry</button>}
+        {!link && tab==='For you' && section('Quick picks', picks)}
+        {!link && !!related?.length && <DiscoveryShelf shelf={{title:'Artists like '+(pool.find(s=>s.artist?.name.toLowerCase()===seed)?.artist?.name || seed), items:related}}/>}
+        {!link && !!community?.length && <DiscoveryShelf shelf={{title:'From the community',items:community}}/>}
+        {homeShelves.map((shelf,i)=><DiscoveryShelf key={i} shelf={shelf} browse={item=>{setLink(item);window.scrollTo(0,0);}}/>)}
+        {!link && tab==='For you' && section('On repeat', repeat.slice(0,4))}
+        {!link && tab==='For you' && section('Forgotten favorites', forgotten.slice(0,4))}
       </>}
-      {(tab === "Library" || tab === "For you") && <>
+      {!link && (tab === "Library" || tab === "For you") && <>
       {/* ── Your Library: square blocks ── */}
       <div className="px-4 pt-6">
         <h2 className="text-lg font-extrabold text-white tracking-tight mb-3">Your Library</h2>
@@ -403,7 +388,7 @@ export const Home: React.FC = () => {
 
       {/* ── Recommended: horizontal square cards ── */}
       </>}
-      {(tab === 'Discover' || tab === 'For you') && recommended.length > 0 && <>
+      {(tab === 'Discover' || tab === 'For you') && !link && recommended.length > 0 && <>
       <div className="px-4 pt-6">
         <div className="flex items-end justify-between mb-3">
           <h2 className="text-lg font-extrabold text-white tracking-tight">Recommended</h2>
@@ -448,7 +433,7 @@ export const Home: React.FC = () => {
 
       {/* Recently played (compact row) — keeps the feature without the old tab */}
       </>}
-      {tab === 'For you' && recentSongs.length > 0 && (
+      {!link && tab === 'For you' && recentSongs.length > 0 && (
         <div className="px-4 pt-6">
           <div className="flex items-end justify-between mb-3">
             <h2 className="text-lg font-extrabold text-white tracking-tight">Recently played</h2>

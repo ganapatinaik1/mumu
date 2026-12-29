@@ -117,7 +117,7 @@ const AudioQualitySetting: React.FC = () => {
 
 // ─── Settings Page ────────────────────────────────────────────
 export const Settings: React.FC = () => {
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const [deleting, setDeleting] = useState(false);
   async function deleteAccount() {
     if (deleting || window.prompt('Permanently delete your MuMu profile, playlists, likes, history and friendships? Type DELETE to confirm.') !== 'DELETE') return;
@@ -129,6 +129,7 @@ export const Settings: React.FC = () => {
       window.alert('Deletion could not be confirmed. Check your connection and try again.');
       return;
     }
+    localStorage.removeItem('mumu:listens:'+user?.id);
     await signOut();
     await clearAllCache().catch(console.warn);
     window.location.replace('/login');
