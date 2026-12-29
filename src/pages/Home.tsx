@@ -5,7 +5,7 @@ import { Bell, Music2, Users, MoreVertical, Play, Pause, ListMusic, Library, Loa
 import { motion } from 'framer-motion';
 import { useAuth } from '../hooks/useAuth';
 import { useRecentlyPlayed, SONGS_QUERY_KEY } from '../hooks/useSongs';
-import { useMyPlaylists } from '../hooks/usePlaylists';
+import { useFavoriteSongs, useMyPlaylists } from '../hooks/usePlaylists';
 import { useFriendships } from '../hooks/useFriends';
 import { usePlayer } from '../hooks/usePlayer';
 import { useSync } from '../contexts/SyncContext';
@@ -147,6 +147,7 @@ export const Home: React.FC = () => {
   const nav = useNavigate();
   const { data: serverRecent = [], isLoading: recentLoading } = useRecentlyPlayed(Boolean(user));
   const { data: myPlaylists = [] } = useMyPlaylists(user?.id);
+  const {data: favorites = []} = useFavoriteSongs(user?.id);
   const { pendingRequests } = useSync();
   const { data: allFriendships = [] } = useFriendships(user?.id ?? '');
   const { playSong, currentSong, isPlaying, togglePlay, playNext, addToQueue } = usePlayer();
@@ -203,13 +204,15 @@ export const Home: React.FC = () => {
     queryKey: ['home', user?.id],
     queryFn: () => apiFetch<{taste?:Listen[]; activity: {song_id:string; listens:number; last_play:string; liked_at:string}[]}>('/api/catalog/home'),
     staleTime: 60000,
+    refetchInterval: 300000,
     retry: false,
   });
   useBackDismiss(!!link || tab !== 'For you', () => link ? setLink(undefined) : setTab('For you'));
   const taste = new Map<string,Listen>();
   for (const entry of [...local,...(home?.taste ?? [])]) {
     const old = taste.get(entry.video_id);
-    if (!old || old.plays < entry.plays) taste.set(entry.video_id,entry);
+    taste.set(entry.video_id,!old ? entry : {...entry, plays:Math.max(old.plays,entry.plays),
+      last_play:Date.parse(old.last_play)>Date.parse(entry.last_play) ? old.last_play : entry.last_play});
   }
   const weights = new Map<string,number>();
   const boost = (artist:string,score:number) => {
@@ -220,6 +223,7 @@ export const Home: React.FC = () => {
     const days = Math.max(0,(Date.now()-Date.parse(row.last_play))/86400000);
     boost(row.artist,Math.log2(1+row.plays)/(1+days/21));
   }
+  favorites.slice(0,30).forEach(song=>boost(song.artist?.name || '',0.4));
   serverRecent.slice(0,12).forEach((song,i)=>boost(song.artist?.name || '',1/(i+1)));
   const seed = [...weights].sort((a,b)=>b[1]-a[1])[0]?.[0];
   const {data: related} = useQuery({
@@ -238,13 +242,13 @@ export const Home: React.FC = () => {
     staleTime:1800000,retry:false,
   });
   const feed = homeShelves.flatMap(shelf => shelf.items.filter(item => item.type === 'song').map(feedSong));
-  const known = new Map([...recentSongs, ...feed].map(song => [song.id, song]));
+  const known = new Map([...favorites, ...recentSongs, ...feed].map(song => [song.id, song]));
   const activity = home?.activity ?? [];
   const ranked = activity.flatMap(row => {
     const song = known.get(row.song_id);
     return song ? [{song, row}] : [];
   });
-  const seeds = selectSeeds(local,home?.taste ?? [],serverRecent);
+  const seeds = selectSeeds(local,home?.taste ?? [],[...serverRecent,...favorites]);
   const radios = useQueries({queries:seeds.map(videoId=>({
     queryKey:['radio',user.id,videoId],
     queryFn:()=>songRadio(videoId),
@@ -361,7 +365,7 @@ export const Home: React.FC = () => {
         {feedQuery.isError && <button className="p-4 text-zinc-300" onClick={()=>feedQuery.refetch()}>Couldn’t load this feed · Retry</button>}
         {!link && tab==='For you' && section('Quick picks', picks)}
         {!link && tab==='For you' && radios.slice(0,2).map((radio,i)=>{
-          const source = recentSongs.find(song=>extractYTVideoId(song.audio_url)===seeds[i]);
+          const source = [...recentSongs,...favorites].find(song=>extractYTVideoId(song.audio_url)===seeds[i]);
           const items = radio.data?.filter(it=>!picks.some(song=>song.id===it.id)) ?? [];
           return source && items.length>0 ? <DiscoveryShelf key={seeds[i]} shelf={{title:'Because you played '+source.title,items}}/> : null;
         })}

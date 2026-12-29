@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { audio } from '../contexts/PlayerContext';
 import { usePlayer } from '../hooks/usePlayer';
@@ -16,6 +16,7 @@ export function ListeningHistory() {
   const {user} = useAuth();
   const {currentSong} = usePlayer();
   const cache = useQueryClient();
+  const owner = useRef<{song:string;account:string} | null>(null);
   useEffect(()=>{
     if (!user) return;
     const controller = new AbortController();
@@ -43,7 +44,11 @@ export function ListeningHistory() {
   },[user?.id,cache]);
   useEffect(() => {
     const videoId = extractYTVideoId(currentSong?.audio_url);
+    if (!currentSong) owner.current = null;
     if (!user || !currentSong || !videoId) return;
+    // Do not assign an already playing track to a newly signed-in profile.
+    if (owner.current?.song === currentSong.id && owner.current.account !== user.id) return;
+    owner.current = {song:currentSong.id,account:user.id};
     const song = currentSong;
     let previous = audio.currentTime, heard = 0, saved = 0;
     const day = new Date().toISOString().slice(0,10);

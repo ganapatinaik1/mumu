@@ -33,7 +33,14 @@ Load more tracks fetch the next page. Play and shuffle operate on loaded tracks.
   or older likes when a matching track is available.
 * Account-scoped listening summaries store video ID, artist, play count and
   last play on the API. Local daily totals remain on device. Without the API
-  update, qualified listening still works locally. Missed posts are not backfilled.
+  update, qualified listening still works locally. New writes queue locally for up to 30 days or 300 plays. A reconnect, resume,
+  startup, qualified play or two-minute timer drains up to three batches of 25.
+  Acknowledged IDs are removed. Old builds did not retain event IDs, so their
+  unacknowledged totals remain device-only to avoid double counting. The server
+  stores idempotency receipts for 32 days, pruned at the next successful write.
+  Server counts and local counts merge by maximum, never by blind addition.
+  Saved favorites supply artist boosts and fallback radio seeds. Home refreshes
+  active remote summaries every five minutes and on app resume.
   Provider sessions can be shared on a device, so raw provider shelves may overlap
   between profiles even when local recommendations diverge.
 
