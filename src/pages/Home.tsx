@@ -177,18 +177,20 @@ export const Home: React.FC = () => {
   });
   const recentSongs = [...new Map([...local.flatMap(row=>row.song ? [row.song] : []), ...serverRecent]
     .map(song=>[extractYTVideoId(song.audio_url) ?? song.id,song])).values()];
+  const [playFailed, setPlayFailed] = useState(false);
   const [loadingRecId, setLoadingRecId] = useState<string | null>(null);
 
   const handlePlayRecommended = useCallback(
     async (item: YTMusicResult) => {
       if (loadingRecId) return;
+      setPlayFailed(false);
       setLoadingRecId(item.id);
       try {
         const song = await streamYTMusicTrack(item);
         queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
         playSong(song, [song]);
       } catch {
-        // ignore
+        setPlayFailed(true);
       } finally {
         setLoadingRecId(null);
       }
@@ -249,7 +251,11 @@ export const Home: React.FC = () => {
     enabled:!link && tab==='For you', staleTime:3600000, gcTime:7200000, retry:false,
   }))});
   const pool = [...known.values()];
-  const picks = quickPicks(radios.map(r=>r.data || []),feed,recentSongs,weights);
+  const fallback = recommended.map(item=>feedSong({
+    type:'song', id:item.id, title:item.title, artists:[{name:item.artist,id:null}],
+    duration:item.duration?.toString(), thumbnail:item.thumbnail,
+  }));
+  const picks = quickPicks(radios.map(r=>r.data || []),feed.length ? feed : fallback,recentSongs,weights);
   const repeat = [...new Map([...pool.filter(song=>(taste.get(extractYTVideoId(song.audio_url) || '')?.plays || 0)>1),
     ...ranked.filter(({row})=>row.listens>1).map(({song})=>song)].map(song=>[song.id,song])).values()];
   const forgotten = ranked.filter(({row}) => row.liked_at &&
@@ -412,6 +418,7 @@ export const Home: React.FC = () => {
           <h2 className="text-lg font-extrabold text-white tracking-tight">Recommended</h2>
         </div>
         <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
+          {playFailed && <p role="alert" className="text-sm text-zinc-300">Unable to start playback. Tap a track to retry.</p>}
           {recommended.slice(0, 14).map((item, i) => {
             const pal = getFallbackPalette(item.id);
             const isBusy = loadingRecId === item.id;

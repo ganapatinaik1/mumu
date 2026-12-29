@@ -129,6 +129,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
               </div>
             </button>
             {time>0 && <span className="text-xs text-zinc-400">{Math.floor(time/60)}:{String(time%60).padStart(2,'0')}</span>}
+            {it.artists?.[0]?.id && kind !== 'artist' && <button className="text-xs text-zinc-300 py-3" onClick={()=>navigate('/artist/'+it.artists![0].id)}>Artist ↗</button>}
             {it.album?.id && kind !== 'album' && <button className="text-xs text-zinc-300 py-3" onClick={()=>navigate('/album/'+it.album!.id)}>Album ↗</button>}
           </div>;
         })}

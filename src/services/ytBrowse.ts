@@ -64,7 +64,7 @@ export interface BrowsePageResult {
 export async function ytBrowseSearch(
   query: string,
   filter: 'all' | 'songs' | 'videos' | 'albums' | 'artists' | 'playlists' | 'community'
-): Promise<Record<string, BrowseItem[]>> {
+): Promise<{song:BrowseItem[];artist:BrowseItem[];album:BrowseItem[];playlist:BrowseItem[];cursor?:string}> {
   if (!Capacitor.isNativePlatform()) return { song: [], album: [], artist: [], playlist: [] };
   const cookie = await cookieHeader();
   const res = await YtBrowse.search({ query, filter: filter === 'all' ? undefined : filter, cookie });
@@ -81,6 +81,7 @@ export async function ytBrowseSearch(
       year: it.year ?? null,
     }));
   return {
+    cursor:res.cursor,
     song: map(res.song, 'song'),
     album: map(res.album, 'album'),
     artist: map(res.artist, 'artist'),

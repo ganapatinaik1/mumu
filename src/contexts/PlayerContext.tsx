@@ -370,7 +370,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
           });
 
         // Record play in listening_history & increment play_count
-        incrementPlayCount(song.id);
+        // Native provider IDs use ListeningHistory, not the UUID catalog endpoint.
+        if (!song.audio_url?.startsWith('ytmusic://')) incrementPlayCount(song.id);
 
         // Preload next track in background after 10s so current track stream is established
         preloadTimerRef.current = setTimeout(() => preloadNextTrack(), 10000);

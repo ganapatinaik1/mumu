@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../hooks/useAuth';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Play } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
@@ -14,7 +15,7 @@ import { searchYTMusicClient } from '../services/ytmusicClient';
 import { resolveCover, formatDuration } from '../utils/formatTime';
 import { enhanceCoverUrl } from '../utils/formatTime';
 import { GridCard } from '../components/common/cards';
-import { ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
+import { continuePage, ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
 import type { Song, Artist, Album } from '../types/music';
@@ -171,8 +172,31 @@ export const Search: React.FC = () => {
   const [ytResults, setYtResults] = useState<YTMusicResult[]>([]);
   const [ytLoading, setYtLoading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [nativeRes, setNativeRes] = useState<Record<string, BrowseItem[]> | null>(null);
-  const [nativeLoading, setNativeLoading] = useState(false);
+  const {user} = useAuth();
+  const term = query.trim();
+  const browse = useInfiniteQuery({
+    queryKey:['native-search',user?.id,category,term],
+    enabled:term.length >= 2 && ['all','artists','albums','playlists'].includes(category),
+    staleTime:300000, retry:false, initialPageParam:[] as string[],
+    queryFn:async ({pageParam})=>{
+      if (pageParam.length) {
+        const next = await Promise.all(pageParam.map(continuePage));
+        return {items:next.flatMap(n=>n.results ?? []), cursors:next.flatMap(n=>n.cursor?[n.cursor]:[])};
+      }
+      const filters = category === 'playlists' ? ['playlists','community'] as const :
+        [category === 'artists' || category === 'albums' ? category : 'all'] as const;
+      const answers = await Promise.allSettled(filters.map(filter=>ytBrowseSearch(term,filter)));
+      const pages = answers.flatMap(answer=>answer.status === 'fulfilled' ? [answer.value] : []);
+      if (!pages.length) throw new Error('Search unavailable');
+      return {items:pages.flatMap(page=>[...page.artist,...page.album,...page.playlist]),
+        cursors:pages.flatMap(page=>page.cursor?[page.cursor]:[])};
+    },
+    getNextPageParam:last=>last.cursors.length ? last.cursors : undefined,
+  });
+  const nativeLoading = browse.isLoading;
+  const items = browse.data?.pages.flatMap(page=>page.items) ?? [];
+  const byType = (type:BrowseItem['type'])=>[...new Map(items.filter(i=>i.type===type).map(i=>[i.id,i])).values()];
+  const nativeRes = {artist:byType('artist'),album:byType('album'),playlist:byType('playlist')};
 
   useEffect(() => {
     const trimmed = scQuery.trim();
@@ -213,33 +237,6 @@ export const Search: React.FC = () => {
       controller.abort();
     };
   }, [scQuery]);
-
-  useEffect(() => {
-    const wantBrowse = category === 'all' || category === 'artists' || category === 'albums' || category === 'playlists';
-    if (!wantBrowse || query.trim().length < 2) {
-      setNativeLoading(false);
-      setNativeRes(null);
-      return;
-    }
-    const controller = new AbortController();
-    setNativeRes(null);
-    setNativeLoading(true);
-    (async () => {
-      const term = query.trim();
-      if (category !== 'playlists') return ytBrowseSearch(term, category === 'artists' || category === 'albums' ? category : 'all');
-      const pages = await Promise.allSettled([ytBrowseSearch(term,'playlists'),ytBrowseSearch(term,'community')]);
-      const items = pages.flatMap(page => page.status === 'fulfilled' ? page.value.playlist : []);
-      return {artist:[],album:[],song:[],playlist:[...new Map(items.map(i=>[i.id,i])).values()]};
-    })()
-      .then((res: Record<string, BrowseItem[]>) => {
-        if (!controller.signal.aborted) setNativeRes(res);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) setNativeLoading(false);
-      });
-    return () => controller.abort();
-  }, [category, query]);
 
   const handleSelectYTMusic = async (item: YTMusicResult) => {
     if (downloadingId) return;
@@ -337,8 +334,9 @@ export const Search: React.FC = () => {
           </div>
         )}
 
+        {browse.isError && <button className="px-4 py-3 text-zinc-300" onClick={()=>browse.refetch()}>Retry music search</button>}
         {/* No results */}
-        {query && !isLoading && !nativeLoading && !hasBrowse && !isError && totalResults === 0 && !ytLoading && ytResults.length === 0 && (
+        {query && !isLoading && !nativeLoading && !browse.isError && !hasBrowse && !isError && totalResults === 0 && !ytLoading && ytResults.length === 0 && (
           <div className="flex flex-col items-center justify-center pt-20 px-8 text-center">
             <p className="text-white font-semibold mb-1">No results for "{query}"</p>
             <p className="text-zinc-500 text-sm">Try a different search term.</p>
@@ -447,6 +445,9 @@ export const Search: React.FC = () => {
                 </div>
               </div>
             )}
+            {browse.hasNextPage && <button className="px-4 py-3 text-zinc-300" disabled={browse.isFetching} onClick={()=>browse.fetchNextPage()}>
+              {browse.isFetchingNextPage ? 'Loading…' : 'More results'}
+            </button>}
             {show('users') && data && data.users.length > 0 && (
               <section>
                 <SectionHeader label="People" />

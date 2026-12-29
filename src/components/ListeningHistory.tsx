@@ -26,6 +26,7 @@ export function ListeningHistory() {
       const delta = audio.currentTime - previous;
       previous = audio.currentTime;
       if (!audio.paused && !audio.seeking && delta > 0 && delta < 2) heard += delta;
+      else return;
       if (heard < Math.min(20,(audio.duration || 60)/2)) return;
       if (saved && heard - saved < 30) return;
       const first = saved === 0;
