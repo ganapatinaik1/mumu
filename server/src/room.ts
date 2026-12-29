@@ -5,7 +5,7 @@ export function transition(room: Room, actor: string, input: any, now: number) {
   const revision = prev?.revision ?? 0;
   const modern = input?.commandId !== undefined;
   const key = actor + '/' + input?.commandId;
-  const history: string[] = revision ? prev.recentCommands : [];
+  const history: string[] = Array.isArray(prev?.recentCommands) ? prev.recentCommands : [];
   if (modern && history.includes(key)) return { status: 200, state: prev };
   if (modern && (!/^[a-zA-Z0-9-]{8,64}$/.test(input.commandId) ||
       !Number.isSafeInteger(input.baseRevision))) return { status: 400 };

@@ -33,13 +33,15 @@ const FRIENDSHIP_SELECT = `
 
 // GET /api/friends?userId=...
 router.get('/', requireAuth, async (req: AuthRequest, res: Response) => {
-  const targetUserId = String(req.query.userId || req.user!.id);
+  const me = req.user!.id;
+  const targetUserId = String(req.query.userId || me);
   try {
     const { rows } = await pool.query(
       `${FRIENDSHIP_SELECT}
-       WHERE f.requester_id = $1 OR f.addressee_id = $1
+       WHERE (f.requester_id = $1 OR f.addressee_id = $1)
+         AND ($1 = $2 OR f.status = 'accepted')
        ORDER BY f.created_at DESC`,
-      [targetUserId]
+      [targetUserId, me]
     );
     res.json({ friendships: rows });
   } catch (err) {
@@ -117,7 +119,7 @@ router.patch('/:id', requireAuth, async (req: AuthRequest, res: Response) => {
     const upd = await pool.query(
       `UPDATE public.friendships
        SET status = $1
-       WHERE id = $2 AND (addressee_id = $3 OR requester_id = $3)
+       WHERE id = $2 AND addressee_id = $3 AND (status = 'pending' OR status = $1)
        RETURNING id`,
       [status, req.params.id, req.user!.id]
     );
@@ -137,8 +139,15 @@ router.patch('/:id', requireAuth, async (req: AuthRequest, res: Response) => {
 router.delete('/:id', requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     await pool.query(
-      `DELETE FROM public.friendships
-       WHERE id = $1 AND (requester_id = $2 OR addressee_id = $2)`,
+      `WITH removed AS (
+         DELETE FROM public.friendships
+         WHERE id = $1 AND (requester_id = $2 OR addressee_id = $2)
+         RETURNING requester_id, addressee_id
+       )
+       UPDATE public.sync_sessions s SET status='ended', sync_state=NULL
+       FROM removed r WHERE s.status IN ('pending','active')
+         AND ((s.host_id=r.requester_id AND s.guest_id=r.addressee_id)
+           OR (s.host_id=r.addressee_id AND s.guest_id=r.requester_id))`,
       [req.params.id, req.user!.id]
     );
     res.json({ deleted: true });

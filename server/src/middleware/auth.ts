@@ -50,13 +50,15 @@ export async function requireAuth(req: AuthRequest, res: Response, next: NextFun
   }
 }
 
-export function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction): void {
+export async function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   if (header?.startsWith('Bearer ')) {
     try {
-      req.user = jwt.verify(header.slice(7), getJwtSecret()) as AuthUser;
+      const claims = jwt.verify(header.slice(7), getJwtSecret()) as AuthUser;
+      const account = await pool.query('SELECT role FROM public.users WHERE id=$1', [claims.id]);
+      if (account.rowCount) req.user = {...claims, role: account.rows[0].role};
     } catch {
-      // Ignore invalid optional token
+      // Optional endpoints continue anonymously without verified membership.
     }
   }
   next();
