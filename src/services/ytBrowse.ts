@@ -1,3 +1,4 @@
+import type { Song } from '../types/music';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 interface YtBrowsePlugin {
@@ -9,7 +10,7 @@ interface YtBrowsePlugin {
   }>;
   artistPage(options: { browseId: string; cookie?: string }): Promise<any>;
   playlistPage(options: { browseId: string; cookie?: string }): Promise<any>;
-  homeFeed(options: { cookie?: string }): Promise<{ shelves: { title: string; items: any[] }[] }>;
+  homeFeed(options: { cookie?: string; browseId?: string; params?: string | null }): Promise<{ shelves: Shelf[]; chips: BrowseItem[] }>;
   albumPage(options: { browseId: string; cookie?: string }): Promise<any>;
 }
 
@@ -26,7 +27,11 @@ async function cookieHeader(): Promise<string | undefined> {
 }
 
 export interface BrowseItem {
-  type: 'song' | 'album' | 'artist' | 'playlist';
+  author?: string;
+  subtitle?: string;
+  explicit?: boolean;
+  params?: string | null;
+  type: 'link' | 'song' | 'album' | 'artist' | 'playlist';
   id: string;
   title: string;
   thumbnail: string | null;
@@ -38,6 +43,10 @@ export interface BrowseItem {
 
 export interface BrowsePageResult {
   found?: boolean;
+  sections?: Shelf[];
+  description?: string;
+  subtitle?: string;
+  playlist?: BrowseItem;
   artist?: { id: string; title: string; thumbnail: string | null };
   album?: { id: string; title: string; thumbnail: string | null; artists?: { name: string; id: string | null }[]; year?: string | null };
   songs?: any[];
@@ -47,13 +56,14 @@ export interface BrowsePageResult {
 
 export async function ytBrowseSearch(
   query: string,
-  filter: 'all' | 'songs' | 'videos' | 'albums' | 'artists' | 'playlists'
+  filter: 'all' | 'songs' | 'videos' | 'albums' | 'artists' | 'playlists' | 'community'
 ): Promise<Record<string, BrowseItem[]>> {
   if (!Capacitor.isNativePlatform()) return { song: [], album: [], artist: [], playlist: [] };
   const cookie = await cookieHeader();
   const res = await YtBrowse.search({ query, filter: filter === 'all' ? undefined : filter, cookie });
   const map = (arr: any[] = [], type: string): BrowseItem[] =>
     (arr || []).map((it) => ({
+      ...it,
       type: it.type ?? type,
       id: it.id,
       title: it.title,
@@ -71,11 +81,10 @@ export async function ytBrowseSearch(
   };
 }
 
-export async function ytHomeFeed(): Promise<{ title: string; items: any[] }[]> {
-  if (!Capacitor.isNativePlatform()) return [];
-  const cookie = await cookieHeader();
-  const res = await YtBrowse.homeFeed({ cookie });
-  return res?.shelves ?? [];
+export interface Shelf { title: string; items: BrowseItem[]; more?: BrowseItem }
+export async function ytHomeFeed(link?: BrowseItem) {
+  if (!Capacitor.isNativePlatform()) return { shelves: [] as Shelf[], chips: [] as BrowseItem[] };
+  return YtBrowse.homeFeed({cookie: await cookieHeader(), browseId: link?.id || undefined, params: link?.params});
 }
 
 export async function ytPlaylistPage(browseId: string): Promise<any> {
@@ -95,3 +104,22 @@ export async function ytAlbumPage(browseId: string): Promise<BrowsePageResult> {
   const cookie = await cookieHeader();
   return YtBrowse.albumPage({ browseId, cookie });
 }
+export function feedSong(it: BrowseItem): Song {
+  return {
+    id: it.id,
+    title: it.title,
+    artist_id: it.artists?.[0]?.id ?? null,
+    album_id: it.album?.id ?? null,
+    duration: Number(it.duration) || null,
+    genre: null,
+    release_year: null,
+    audio_url: `ytmusic://${it.id}`,
+    cover_image_url: it.thumbnail ?? null,
+    play_count: 0,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    artist: it.artists?.[0] ? { id: it.artists[0].id ?? '', name: it.artists[0].name ?? 'Unknown Artist', bio: null, image_url: null, created_at: '', updated_at: '' } : undefined,
+    album: it.album ? { id: it.album.id ?? '', title: it.album.name ?? '', artist_id: null, cover_image_url: null, release_year: null, created_at: '', updated_at: '' } : undefined,
+  };
+}
+

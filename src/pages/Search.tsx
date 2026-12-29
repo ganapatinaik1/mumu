@@ -215,14 +215,22 @@ export const Search: React.FC = () => {
   }, [scQuery]);
 
   useEffect(() => {
-    const wantBrowse = category === 'artists' || category === 'albums' || category === 'playlists';
+    const wantBrowse = category === 'all' || category === 'artists' || category === 'albums' || category === 'playlists';
     if (!wantBrowse || query.trim().length < 2) {
+      setNativeLoading(false);
       setNativeRes(null);
       return;
     }
     const controller = new AbortController();
+    setNativeRes(null);
     setNativeLoading(true);
-    ytBrowseSearch(query.trim(), category === 'artists' ? 'artists' : category === 'albums' ? 'albums' : 'playlists')
+    (async () => {
+      const term = query.trim();
+      if (category !== 'playlists') return ytBrowseSearch(term, category === 'artists' || category === 'albums' ? category : 'all');
+      const pages = await Promise.allSettled([ytBrowseSearch(term,'playlists'),ytBrowseSearch(term,'community')]);
+      const items = pages.flatMap(page => page.status === 'fulfilled' ? page.value.playlist : []);
+      return {artist:[],album:[],song:[],playlist:[...new Map(items.map(i=>[i.id,i])).values()]};
+    })()
       .then((res: Record<string, BrowseItem[]>) => {
         if (!controller.signal.aborted) setNativeRes(res);
       })
@@ -247,6 +255,7 @@ export const Search: React.FC = () => {
     }
   };
 
+  const hasBrowse = Boolean(nativeRes && (nativeRes.artist.length || nativeRes.album.length || nativeRes.playlist.length));
   const totalResults = data
     ? data.songs.length + data.artists.length + data.albums.length + data.users.length
     : 0;
@@ -329,7 +338,7 @@ export const Search: React.FC = () => {
         )}
 
         {/* No results */}
-        {query && !isLoading && !isError && totalResults === 0 && !ytLoading && ytResults.length === 0 && (
+        {query && !isLoading && !nativeLoading && !hasBrowse && !isError && totalResults === 0 && !ytLoading && ytResults.length === 0 && (
           <div className="flex flex-col items-center justify-center pt-20 px-8 text-center">
             <p className="text-white font-semibold mb-1">No results for "{query}"</p>
             <p className="text-zinc-500 text-sm">Try a different search term.</p>
@@ -337,8 +346,15 @@ export const Search: React.FC = () => {
         )}
 
         {/* Results */}
-        {((data && totalResults > 0) || ytResults.length > 0 || ytLoading) && (
+        {(nativeLoading || hasBrowse || (data && totalResults > 0) || ytResults.length > 0 || ytLoading) && (
           <div className="py-2">
+            {category === 'all' && nativeRes?.artist[0] && (
+              <button className="mx-4 mb-4 flex items-center gap-4 rounded-2xl bg-zinc-900 p-4 text-left w-[calc(100%-2rem)]" onClick={()=>nav('/artist/'+nativeRes.artist[0].id)}>
+                <img className="size-20 rounded-full object-cover" src={nativeRes.artist[0].thumbnail || undefined} alt=""/>
+                <div><p className="text-xs text-zinc-400">Artist</p><p className="text-xl text-white font-bold">{nativeRes.artist[0].title}</p>
+                <p className="text-sm text-zinc-400">{nativeRes.artist[0].subtitle}</p></div>
+              </button>
+            )}
             {show('songs') && data && data.songs.length > 0 && (
               <section>
                 <SectionHeader label="Songs" />
@@ -364,20 +380,20 @@ export const Search: React.FC = () => {
               </section>
             )}
              {show('artists') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
-        {show('artists') && nativeRes && nativeRes.artist.length > 0 && (
+        {show('artists') && nativeRes && nativeRes.artist.length > (category === 'all' ? 1 : 0) && (
           <div className="pb-5">
             <SectionHeader label="Artists" />
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-4">
-              {nativeRes.artist.map((item) => (
+              {nativeRes.artist.slice(category === "all" ? 1 : 0).map((item) => (
                 <GridCard
                   key={item.id}
                   title={item.title}
                   artworkUrl={item.thumbnail}
                   circular
                   size={144}
-                  subtitle="Artist"
+                  subtitle={item.subtitle || "Artist"}
                   onClick={() => nav(`/artist/${item.id}`)}
-                  onPlay={() => {}}
+                  
                 />
               ))}
             </div>
@@ -392,7 +408,7 @@ export const Search: React.FC = () => {
                 <GridCard
                   key={item.id}
                   title={item.title}
-                  subtitle={item.artists?.[0]?.name ?? 'Album'}
+                  subtitle={[item.artists?.[0]?.name || 'Album', item.year].filter(Boolean).join(' · ')}
                   artworkUrl={item.thumbnail}
                   size={144}
                   onClick={() => nav(`/album/${item.id}`)}
@@ -401,13 +417,13 @@ export const Search: React.FC = () => {
             </div>
           </div>
         )}
-        {show('artists') && data && data.artists.length > 0 && (
+        {show('artists') && !nativeRes?.artist.length && data && data.artists.length > 0 && (
               <section>
                 <SectionHeader label="Artists" />
                 {data.artists.map((a) => <ArtistRow key={a.id} artist={a} />)}
               </section>
             )}
-            {show('albums') && data && data.albums.length > 0 && (
+            {show('albums') && !nativeRes?.album.length && data && data.albums.length > 0 && (
               <section>
                 <SectionHeader label="Albums" />
                 {data.albums.map((a) => <AlbumRow key={a.id} album={a} />)}
@@ -422,7 +438,7 @@ export const Search: React.FC = () => {
                     <GridCard
                       key={item.id}
                       title={item.title}
-                      subtitle="Playlist"
+                      subtitle={item.author || item.subtitle || "Playlist"}
                       artworkUrl={item.thumbnail}
                       size={144}
                       onClick={() => nav(`/ytplaylist/${item.id}`)}
