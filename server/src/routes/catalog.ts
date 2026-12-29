@@ -1,3 +1,4 @@
+import discovery from './discovery.js';
 import { Router, Response } from 'express';
 import { pool } from '../db.js';
 import { AuthRequest, requireAdmin, requireAuth } from '../middleware/auth.js';
@@ -172,45 +173,7 @@ router.delete('/albums/:id', requireAuth, requireAdmin, async (req: AuthRequest,
   }
 });
 
-// Store qualified listens, never provider credentials or media.
-router.post('/listens', requireAuth, async (req: AuthRequest, res: Response) => {
-  const {videoId, artist} = req.body || {};
-  if (typeof videoId !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(videoId) ||
-      typeof artist !== 'string' || artist.length > 200) {
-    res.status(400).json({error:'Invalid listen'});
-    return;
-  }
-  try {
-    await pool.query(
-      `INSERT INTO public.discovery_history(user_id,video_id,artist) VALUES ($1,$2,$3)
-       ON CONFLICT(user_id,video_id) DO UPDATE SET plays=discovery_history.plays+1,
-         last_play=now(), artist=excluded.artist
-       WHERE discovery_history.last_play < now()-interval '15 seconds'`, [req.user!.id,videoId,artist]);
-    res.sendStatus(204);
-  } catch { res.status(503).json({error:'Listening history unavailable'}); }
-});
-
-// Personal listening signals only. Clients resolve items from their own feed.
-router.get('/home', requireAuth, async (req: AuthRequest, res: Response) => {
-  try {
-    const { rows } = await pool.query(
-      `WITH plays AS (
-         SELECT song_id, count(*)::int AS listens, max(played_at) AS last_play
-         FROM public.listening_history WHERE user_id=$1 GROUP BY song_id
-       ), likes AS (
-         SELECT song_id, liked_at FROM public.liked_songs WHERE user_id=$1
-       )
-       SELECT song_id, listens, last_play, liked_at
-       FROM plays FULL JOIN likes USING (song_id)
-       ORDER BY listens DESC NULLS LAST, last_play DESC LIMIT 500`, [req.user!.id]);
-    const taste = await pool.query(
-      'SELECT video_id,artist,plays,last_play FROM public.discovery_history WHERE user_id=$1 ORDER BY last_play DESC LIMIT 250',
-      [req.user!.id]);
-    res.json({activity: rows, taste:taste.rows});
-  } catch {
-    res.status(500).json({error: 'Could not load listening activity'});
-  }
-});
+router.use(discovery);
 
 router.get('/history/me', requireAuth, async (req: AuthRequest, res: Response) => {
   try {

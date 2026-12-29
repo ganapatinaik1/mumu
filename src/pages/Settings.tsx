@@ -129,6 +129,7 @@ export const Settings: React.FC = () => {
       window.alert('Deletion could not be confirmed. Check your connection and try again.');
       return;
     }
+    localStorage.removeItem('mumu:pending-listens:'+user?.id);
     localStorage.removeItem('mumu:listens:'+user?.id);
     await signOut();
     await clearAllCache().catch(console.warn);

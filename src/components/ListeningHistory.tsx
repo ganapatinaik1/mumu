@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { audio } from '../contexts/PlayerContext';
 import { usePlayer } from '../hooks/usePlayer';
 import { useAuth } from '../hooks/useAuth';
-import { apiFetch } from '../services/api';
+import { enqueue, reconcile } from '../services/listeningQueue';
 import { extractYTVideoId } from '../services/ytmusicClient';
 import type { Song } from '../types/music';
 
@@ -16,6 +16,31 @@ export function ListeningHistory() {
   const {user} = useAuth();
   const {currentSong} = usePlayer();
   const cache = useQueryClient();
+  useEffect(()=>{
+    if (!user) return;
+    const controller = new AbortController();
+    const flush = async () => {
+      if (await reconcile(user.id,controller.signal) && !controller.signal.aborted)
+        void cache.invalidateQueries({queryKey:['home',user.id]});
+    };
+    const resume = () => {
+      if (document.hidden) return;
+      void flush();
+      void cache.invalidateQueries({queryKey:['home',user.id]});
+    };
+    void flush();
+    const timer = window.setInterval(flush,120000);
+    window.addEventListener('online',resume);
+    window.addEventListener('mumu-listened',flush);
+    document.addEventListener('visibilitychange',resume);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('online',resume);
+      window.removeEventListener('mumu-listened',flush);
+      document.removeEventListener('visibilitychange',resume);
+    };
+  },[user?.id,cache]);
   useEffect(() => {
     const videoId = extractYTVideoId(currentSong?.audio_url);
     if (!user || !currentSong || !videoId) return;
@@ -44,8 +69,10 @@ export function ListeningHistory() {
       } catch { /* Server history can still work without local space. */ }
       cache.setQueryData(['listens',user.id],historyFor(user.id));
       if (!first) return;
-      void apiFetch('/api/catalog/listens',{method:'POST',body:JSON.stringify({videoId,artist})})
-        .then(()=>cache.invalidateQueries({queryKey:['home',user.id]})).catch(()=>{});
+      try {
+        enqueue(user.id,videoId!,artist);
+        window.dispatchEvent(new Event('mumu-listened'));
+      } catch { console.warn('Listening queue storage unavailable'); }
     }
     audio.addEventListener('timeupdate',progress);
     return ()=>audio.removeEventListener('timeupdate',progress);

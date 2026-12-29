@@ -11,7 +11,13 @@ function seconds(entry:Listen, days:number) {
 }
 
 export function selectSeeds(local:Listen[], remote:Listen[], history:Song[]) {
-  const rows = [...new Map([...remote,...local].map(r=>[r.video_id,r])).values()];
+  const merged = new Map(remote.map(r=>[r.video_id,r]));
+  for (const row of local) {
+    const server = merged.get(row.video_id);
+    merged.set(row.video_id, !server ? row : {...row, plays:Math.max(row.plays,server.plays),
+      last_play: Date.parse(row.last_play)>Date.parse(server.last_play) ? row.last_play : server.last_play});
+  }
+  const rows = [...merged.values()];
   const recent = rows.slice().sort((a,b)=>Date.parse(b.last_play)-Date.parse(a.last_play));
   const weekly = rows.slice().sort((a,b)=>seconds(b,7)-seconds(a,7));
   const longTerm = rows.slice().sort((a,b)=>seconds(b,90)+b.plays*20-seconds(a,90)-a.plays*20);
