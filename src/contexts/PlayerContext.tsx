@@ -487,6 +487,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   const seek = useCallback((time: number) => {
     audio.currentTime = Math.max(0, Math.min(time, audio.duration || 0));
     setCurrentTime(audio.currentTime);
+    window.dispatchEvent(new Event('mumu-seek'));
   }, []);
 
   const setVolume = useCallback((v: number) => {
