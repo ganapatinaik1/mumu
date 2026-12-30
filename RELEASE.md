@@ -1,8 +1,12 @@
 # MuMu Android releases
 
-After each successful feature, publish a stable GitHub Release from the tested commit on main. Keep development on feature branches. Use the configured maintainer identity and never force-push or replace a published tag.
+Always ask Ganapati whether to release and which version to use. Wait for explicit approval and a version for each individual release. Prior approvals never carry over. A completed feature, a fix, an APK build or a branch push does not authorize publication. Leave the version, main, tags, existing releases and Latest label unchanged unless Ganapati authorizes the corresponding action.
 
-1. Review the diff, confirm the feature works and check for backend dependencies. Bump the semantic version in package.json, package-lock.json, Android versionName, Settings and the lyrics client identifier. Increase Android versionCode for every release. Version 3.0.0 uses code 3.
+Ganapati chooses all three version numbers. In X.Y.Z, X marks a major milestone, Y marks substantial feature additions or removals, and Z marks small fixes and small features.
+
+After approval, publish a separate GitHub Release from the approved commit. Keep development on feature branches. Use the configured maintainer identity and never force-push or replace a published tag.
+
+1. Review the diff, confirm the feature works and check for backend dependencies. Set the approved version in package.json, package-lock.json, Android versionName, Settings and the lyrics client identifier. Increase Android versionCode for every release. Version 3.0.0 uses code 3.
 2. Build with Node, Java 21 and the Android SDK. Run `npm run build`, `npx cap copy android`, then `cd android && bash gradlew assembleRelease`. Resolve build errors before merging.
 3. Align the unsigned APK with Android SDK zipalign and sign with apksigner using the existing MuMu release key. Keep the key and password outside Git and back them up privately. Verify the certificate against the previous release, confirm the package and version with aapt and check that the APK is not debuggable.
 4. Merge into main and publish the matching tag vX.Y.Z with MuMu-X.Y.Z.apk and its SHA-256 file. Include concise feature notes, known limitations and upgrade instructions. Verify the published assets and tag. Never publish a debug build.
