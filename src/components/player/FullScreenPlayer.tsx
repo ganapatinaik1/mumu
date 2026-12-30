@@ -4,7 +4,7 @@ import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-mo
 import {
   ChevronDown,
   Play, Pause, SkipBack, SkipForward,
-  Music2, Users, Crown, MessageSquare, Cast, ListMusic,
+  Music2, Users, Crown, MessageSquare, ListMusic,
 } from 'lucide-react';
 import { usePlayer } from '../../hooks/usePlayer';
 import { usePlayerTime } from '../../contexts/PlayerContext';
@@ -258,17 +258,13 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
                   </button>
                 </div>
 
-                {/* Bottom icon row: Lyrics / AirPlay / Queue */}
+                {/* Bottom icon row: Lyrics / Queue */}
                 <div className="flex items-center justify-between w-full max-w-[320px] mt-auto mb-8 flex-shrink-0">
                   <button
                     aria-label="Open lyrics" onClick={() => setLyricsOpen(true)}
                     className="p-2 active:scale-90 transition-transform"
                   >
                     <span className="flex gap-2 items-center text-white/80 text-sm"><MessageSquare className="h-5 w-5" /> Lyrics</span>
-                  </button>
-
-                  <button className="p-2 active:scale-90 transition-transform">
-                    <Cast className="h-5 w-5 text-white/60" />
                   </button>
 
                   <button
