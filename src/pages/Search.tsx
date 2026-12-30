@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Play } from 'lucide-react';
+import { Search as SearchIcon, Music, User, X, Loader2, Play } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
 import { SONGS_QUERY_KEY } from '../hooks/useSongs';
@@ -18,7 +18,7 @@ import { GridCard } from '../components/common/cards';
 import { continuePage, ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
-import type { Song, Artist, Album } from '../types/music';
+import type { Song } from '../types/music';
 import type { Profile } from '../types';
 
 // Simple debounce via useState + setTimeout
@@ -69,38 +69,6 @@ const SongRow: React.FC<{ song: Song; queue: Song[] }> = ({ song, queue }) => {
       </div>
       <span className="text-xs text-zinc-500 flex-shrink-0">{formatDuration(song.duration)}</span>
       {isCurrent && isPlaying && <div className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-pulse flex-shrink-0" />}
-    </button>
-  );
-};
-
-const ArtistRow: React.FC<{ artist: Artist }> = ({ artist }) => {
-  const nav = useNavigate();
-  return (
-    <button
-      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
-      onClick={() => nav(`/artist/${artist.id}`)}
-    >
-      <CoverThumb url={artist.image_url ?? null} fallback={<Mic className="h-5 w-5 text-zinc-300/60" />} />
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-white truncate">{artist.name}</p>
-        <p className="text-xs text-zinc-500">Artist</p>
-      </div>
-    </button>
-  );
-};
-
-const AlbumRow: React.FC<{ album: Album }> = ({ album }) => {
-  const nav = useNavigate();
-  return (
-    <button
-      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
-      onClick={() => nav(`/album/${album.id}`)}
-    >
-      <CoverThumb url={album.cover_image_url ?? null} fallback={<Disc className="h-5 w-5 text-zinc-300/60" />} />
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-white truncate">{album.title}</p>
-        <p className="text-xs text-zinc-500 truncate">{album.artist?.name ?? 'Album'} · {album.release_year ?? ''}</p>
-      </div>
     </button>
   );
 };
@@ -254,7 +222,7 @@ export const Search: React.FC = () => {
 
   const hasBrowse = Boolean(nativeRes && (nativeRes.artist.length || nativeRes.album.length || nativeRes.playlist.length));
   const totalResults = data
-    ? data.songs.length + data.artists.length + data.albums.length + data.users.length
+    ? data.songs.length + data.users.length
     : 0;
 
   const show = (cat: SearchCategory) => category === 'all' || category === cat;
@@ -347,7 +315,7 @@ export const Search: React.FC = () => {
         {(nativeLoading || hasBrowse || (data && totalResults > 0) || ytResults.length > 0 || ytLoading) && (
           <div className="py-2">
             {category === 'all' && nativeRes?.artist[0] && (
-              <button className="mx-4 mb-4 flex items-center gap-4 rounded-2xl bg-zinc-900 p-4 text-left w-[calc(100%-2rem)]" onClick={()=>nav('/artist/'+nativeRes.artist[0].id)}>
+              <button className="mx-4 mb-4 flex items-center gap-4 rounded-2xl bg-zinc-900 p-4 text-left w-[calc(100%-2rem)]" onClick={()=>nav('/artist/'+encodeURIComponent(nativeRes.artist[0].id),{state:{item:nativeRes.artist[0]}})}>
                 <img className="size-20 rounded-full object-cover" src={nativeRes.artist[0].thumbnail || undefined} alt=""/>
                 <div><p className="text-xs text-zinc-400">Artist</p><p className="text-xl text-white font-bold">{nativeRes.artist[0].title}</p>
                 <p className="text-sm text-zinc-400">{nativeRes.artist[0].subtitle}</p></div>
@@ -390,7 +358,7 @@ export const Search: React.FC = () => {
                   circular
                   size={144}
                   subtitle={item.subtitle || "Artist"}
-                  onClick={() => nav(`/artist/${item.id}`)}
+                  onClick={() => nav('/artist/'+encodeURIComponent(item.id),{state:{item}})}
                   
                 />
               ))}
@@ -409,24 +377,12 @@ export const Search: React.FC = () => {
                   subtitle={[item.artists?.[0]?.name || 'Album', item.year].filter(Boolean).join(' · ')}
                   artworkUrl={item.thumbnail}
                   size={144}
-                  onClick={() => nav(`/album/${item.id}`)}
+                  onClick={() => nav('/album/'+encodeURIComponent(item.id),{state:{item}})}
                 />
               ))}
             </div>
           </div>
         )}
-        {show('artists') && !nativeRes?.artist.length && data && data.artists.length > 0 && (
-              <section>
-                <SectionHeader label="Artists" />
-                {data.artists.map((a) => <ArtistRow key={a.id} artist={a} />)}
-              </section>
-            )}
-            {show('albums') && !nativeRes?.album.length && data && data.albums.length > 0 && (
-              <section>
-                <SectionHeader label="Albums" />
-                {data.albums.map((a) => <AlbumRow key={a.id} album={a} />)}
-              </section>
-            )}
             {show('playlists') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
             {show('playlists') && nativeRes && nativeRes.playlist.length > 0 && (
               <div className="pb-5">
@@ -439,7 +395,7 @@ export const Search: React.FC = () => {
                       subtitle={item.author || item.subtitle || "Playlist"}
                       artworkUrl={item.thumbnail}
                       size={144}
-                      onClick={() => nav(`/ytplaylist/${item.id}`)}
+                      onClick={() => nav('/ytplaylist/'+encodeURIComponent(item.id),{state:{item}})}
                     />
                   ))}
                 </div>
