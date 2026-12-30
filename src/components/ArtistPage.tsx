@@ -75,10 +75,10 @@ export function ArtistPage({title,cover,alternate,data,tracks,items,onStart,onRe
     })});
   nativeSections.push(...shelves(sections.map(s=>({...s,items:s.items.filter(it=>it.id!==release?.id)})),open));
   return <NativeBrowse page={{key:'artist:'+data.artist?.id,hero:{artist:true,back:()=>navigate(-1),
-    title,art:cover || alternate,subtitle:count || (tracks.length?tracks.length+' tracks':'Artist'),
+    title,art:cover || alternate,alternate,subtitle:count || (tracks.length?tracks.length+' tracks':'Artist'),
     description:data.description,buttons:tracks.length?[
       button(playingFirst?'Pause':'Listen',()=>firstSelected ? togglePlay() : onStart(),true),
-      button('Shuffle',()=>onStart(0,true))]:[]},sections:nativeSections}}>
+      button('Shuffle',()=>onStart(0,true))]:[]},sections:nativeSections}}>{()=>(
   <div className="min-h-screen [--gutter:1.25rem] bg-[#0b0b0c] text-white pb-28">
     <header className="relative isolate flex min-h-[clamp(300px,42svh,470px)] flex-col justify-end overflow-hidden bg-zinc-800">
       <CoverImage src={cover} alternate={alternate} alt="" fetchPriority="high"
@@ -158,5 +158,6 @@ export function ArtistPage({title,cover,alternate,data,tracks,items,onStart,onRe
       <summary className="text-white font-semibold text-base cursor-pointer mb-2">About {title}</summary>
       {data.description}
     </details>}
-  </div></NativeBrowse>;
+  </div>)}
+    </NativeBrowse>;
 }

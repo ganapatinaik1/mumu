@@ -117,7 +117,7 @@ export const PlaylistDetails: React.FC = () => {
     <NativeBrowse blocked={isEditing} page={{
       key:'playlist:'+id,title:'Playlist',back:()=>navigate(-1),
       buttons:editable?[button('Edit',handleOpenEdit)]:[],
-      hero:{title:playlist.name,art:playlist.cover_image_url || (songs.length ? resolveCover(songs[0]) : null),
+      hero:{title:playlist.name,alternate:songs.length?resolveCover(songs[0]):null,art:playlist.cover_image_url || (songs.length ? resolveCover(songs[0]) : null),
         subtitle:(playlist.is_public?'Public':'Private')+' · '+songs.length+' tracks',
         description:playlist.description || undefined,
         buttons:songs.length?[button('Play playlist',()=>playQueue(songs,0),true)]:[]},
@@ -125,7 +125,7 @@ export const PlaylistDetails: React.FC = () => {
         items:songs.map(song=>({...track(song,()=>currentSong?.id===song.id ? togglePlay() : playSong(song,songs),
           editable?[button('Remove from playlist',()=>removeSong.mutate({playlistId:id!,songId:song.id}))]:[]),
           duration:formatDuration(song.duration)}))}],
-    }}>
+    }}>{()=>(
     <div className="min-h-screen bg-black/90 pb-36">
       {/* Top Header Navigation */}
       <div className="sticky top-0 z-20 bg-black/90 backdrop-blur-xl border-b border-white/5 pt-safe">
@@ -219,7 +219,7 @@ export const PlaylistDetails: React.FC = () => {
         )}
       </div>
 
-    </div>
+    </div>)}
     </NativeBrowse>
       {/* Edit Modal */}
       {isEditing && (

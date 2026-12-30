@@ -87,3 +87,29 @@ The Kotlin components are under `android/app/src/main/kotlin/com/example/app`.
 | MuMuNavigationBar | Four route-driven tabs with animated selection | Ready for a native navigation host |
 
 The existing web navigation, Home, Search and Library remain active. Do not mount both navigation bars at once. The shared components take callbacks and display data and do not perform catalog, login or friend-session requests. List color sampling reuses Coil's existing bitmap. The bounded cache retains 256 colors, with deterministic fallback colors for unavailable artwork.
+
+## Phase 5 — native music browsing
+
+Target v3.6.0. The review branch `feature/phase-5` starts at `e23ce02`, the Phase 4 merge. The APK version stays unchanged until a release is approved.
+
+| Area | Compose on Android | Shared behavior |
+| --- | --- | --- |
+| Library | Filter, tabs, private and public playlists, favorite tracks, refresh | Account queries and playlist creation form |
+| Playlist details | Cover, description, playback, track options and owner removal | Ownership checks, edits, uploads and deletion confirmation |
+| Albums and provider playlists | Artwork, credits, track list, related items, pagination | Existing metadata cache and continuation requests |
+| Artists | Grayscale portrait, release, three-row popular track columns and related shelves | Provider metadata and release selection |
+| Search | Text input, category tabs, recent searches, people and music results | Account history, debounce, credit resolution and pagination |
+| Home | Tabs, personal rails, library shortcuts, sync and alert links | Local and server listening signals, ranking and recent history |
+| Discovery | Lazy artwork rows, artist cards, track columns, chips and more actions | Existing provider feed, radio seeds and continuations |
+
+React Router still controls the route stack and the bottom navigation. React retains the playlist creation and edit dialogs, file picker, initial detail loading and error views. Browser builds, missing-plugin builds and failed bridge setup use the previous React screens. This is a UI migration. The existing Kotlin browse plugin, song resolver, login, Oracle API and synchronization model are unchanged.
+
+`NativeBrowse.tsx` keeps playback objects and callbacks in the web layer. It sends display data and action indices to `BrowseUiPlugin.kt`. An owner identifies the mounted surface. A revision identifies the current action table. Text changes accept rapid input across result refreshes. The Compose surface fits above the measured player and navigation footer. The Home owner retains a bounded set of scroll offsets in memory while the activity lives.
+
+### Phone review before merge
+
+1. Switch Library tabs and filter favorites. Open and dismiss the create and edit forms. Check the keyboard, cover picker and Back.
+2. Compare album row colors, open artist credits, swipe Popular tracks and open a release. Check track menus and load more.
+3. Type quickly, switch Search categories, use recent searches, open a result and return. Check the player and footer while the keyboard is open.
+4. Scroll Home vertically and swipe a shelf, open a detail page and return. Check refresh, discovery chips, profile switching and unavailable artwork.
+5. Check the full player, queue and Back above each screen. Review on the A35 before merging. To return to Phase 4, install a same-signature build of `e23ce02` over the app without clearing data. No database migration is required.

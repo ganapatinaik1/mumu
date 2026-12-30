@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -30,7 +31,12 @@ private fun JSONObject.objects(name:String):List<JSONObject> {
     return List(array.length()){ array.getJSONObject(it) }
 }
 private fun JSONObject.text(key:String)=optString(key,"")
-private fun JSONObject.recording()=Recording(text("id"),text("title"),text("subtitle"),text("art"))
+private val videoPattern=Regex("[A-Za-z0-9_-]{11}")
+private fun JSONObject.recording():Recording {
+    val video=text("videoId")
+    val alternative=if(videoPattern.matches(video)) "https://i.ytimg.com/vi/$video/hqdefault.jpg" else ""
+    return Recording(text("id"),text("title"),text("subtitle"),text("art"),alternative)
+}
 private fun JSONObject.invokeAction(send:Send,field:String="run",value:String="") {
     if(has(field)) send(getInt(field),value,false)
 }
@@ -78,16 +84,19 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     val artist=hero.optBoolean("artist")
     val art=hero.text("art")
     val title=hero.text("title")
+    val alternate=hero.text("alternate")
     val about=hero.text("description")
     var expanded by remember(title){mutableStateOf(false)}
     if(artist) {
         Box(Modifier.fillMaxWidth().heightIn(min=315.dp).background(MuMu.sheet)) {
-            AsyncImage(art,null,Modifier.matchParentSize(),contentScale=ContentScale.Crop,
+            var portrait by remember(art,alternate) { mutableStateOf(art) }
+            AsyncImage(portrait,null,Modifier.matchParentSize(),contentScale=ContentScale.Crop,
+                onError={if(alternate.startsWith("https://")) portrait=alternate},
                 alignment=BiasAlignment(0f,-.4f),colorFilter=ColorFilter.colorMatrix(ColorMatrix().apply {setToSaturation(0f)}))
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.16f),
                 Color.Black.copy(.1f),Color.Black.copy(.6f),Color.Black))))
             IconButton({hero.invokeAction(send,"back")},Modifier.padding(14.dp).background(Color.Black.copy(.42f),CircleShape)){
-                Icon(Icons.Default.ArrowBack,"Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back")
             }
             Column(Modifier.align(Alignment.BottomStart).padding(top=78.dp)) {
                 Text(title,Modifier.padding(horizontal=gutter),fontSize=32.sp,lineHeight=36.sp,fontWeight=FontWeight.Bold)
@@ -96,7 +105,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
             }
         }
     } else Column(Modifier.fillMaxWidth().padding(horizontal=gutter),horizontalAlignment=Alignment.CenterHorizontally) {
-        Artwork(art,Modifier.size(168.dp).clip(MuMu.card))
+        Artwork(art,Modifier.size(168.dp).clip(MuMu.card),alternate=alternate)
         Text(title,Modifier.padding(top=14.dp),style=MuMu.typography.titleLarge)
         Text(hero.text("subtitle"),Modifier.padding(vertical=6.dp),color=MuMu.muted,fontSize=13.sp)
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -148,6 +157,15 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     } else Icon(Icons.Default.ChevronRight,null)
 }
 
+@Composable private fun savedPosition(token:String,positions:LruCache<String,Pair<Int,Int>>):LazyListState {
+    val restore=remember(token){positions.get(token)}
+    val state=rememberLazyListState(restore?.first?:0,restore?.second?:0)
+    DisposableEffect(state,token) {
+        onDispose {positions.put(token,state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset)}
+    }
+    return state
+}
+
 @Composable internal fun BrowseScreen(snapshot:BrowseState,owner:String,positions:LruCache<String,Pair<Int,Int>>,send:Send) {
     val page=snapshot.page
     val accent=runCatching {Color(android.graphics.Color.parseColor(page.text("accent")))}.getOrDefault(Color.White)
@@ -163,7 +181,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
         Column(Modifier.fillMaxSize().background(Color.Black)) {
             if(page.has("title")) Row(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=10.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                if(page.has("back")) IconButton({page.invokeAction(dispatch,"back")}) { Icon(Icons.Default.ArrowBack,"Back") }
+                if(page.has("back")) IconButton({page.invokeAction(dispatch,"back")}) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back") }
                 Column(Modifier.weight(1f)) {
                     if(page.has("overline")) Text(page.text("overline"),color=MuMu.muted,fontSize=10.sp)
                     Text(page.text("title"),style=MuMu.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -175,15 +193,11 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
             if(page.optBoolean("loading")) LinearProgressIndicator(Modifier.fillMaxWidth())
             key(page.text("key")) {
                 val token=owner+page.text("key")
-                val restore=remember {positions.get(token)}
-                val state=rememberLazyListState(restore?.first?:0,restore?.second?:0)
-                DisposableEffect(state) {
-                    onDispose {positions.put(token,state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset)}
-                }
+                val state=savedPosition(token,positions)
                 LazyColumn(Modifier.fillMaxWidth().weight(1f),state=state,
                     contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(hero!=null) item { Hero(hero,dispatch,gutter) }
-                    for(section in page.objects("sections")) {
+                    for((number,section) in page.objects("sections").withIndex()) {
                         val entries=section.objects("items")
                         val title=section.text("title")
                         val type=section.text("type")
@@ -198,9 +212,10 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                             color=MuMu.muted,fontSize=14.sp)}
                         if(section.has("buttons")) item {Buttons(section.objects("buttons"),dispatch,gutter)}
                         if(entries.isEmpty()) continue
+                        val rowToken="$token:$type:$title:$number"
                         when(type) {
-                            "cards" -> item {
-                                LazyRow(contentPadding=PaddingValues(horizontal=gutter),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            "cards" -> item(key=rowToken) {
+                                LazyRow(state=savedPosition(rowToken,positions),contentPadding=PaddingValues(horizontal=gutter),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                                     items(entries) { entry ->
                                         val rec=entry.recording()
                                         val open={entry.invokeAction(dispatch)}
@@ -209,11 +224,21 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                                     }
                                 }
                             }
-                            "rail" -> item {
+                            "rail" -> item(key=rowToken) {
                                 AccentRail(entries.map {it.recording()},{entries[it].invokeAction(dispatch)},
                                     currentIndex=entries.indexOfFirst {it.text("id")==page.text("current")},
-                                    playing=page.optBoolean("playing"),rows=section.optInt("rows",2),gutter=gutter) {i->
+                                    state=savedPosition(rowToken,positions),playing=page.optBoolean("playing"),rows=section.optInt("rows",2),gutter=gutter) {i->
                                     Trailing(entries[i]){menu=it}
+                                }
+                            }
+                            "release" -> item {
+                                val release=entries.first()
+                                Row(Modifier.padding(horizontal=gutter).fillMaxWidth().clip(MuMu.compact)
+                                    .background(MuMu.sheet).clickable {release.invokeAction(dispatch)}.padding(12.dp),
+                                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                    Artwork(release.text("art"),Modifier.size(56.dp).clip(MuMu.compact))
+                                    Names(release.recording(),Modifier.weight(1f))
+                                    Icon(Icons.Default.ChevronRight,null)
                                 }
                             }
                             "history" -> items(entries) {entry->

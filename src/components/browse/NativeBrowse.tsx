@@ -1,3 +1,4 @@
+import {extractYTVideoId} from '../../services/ytmusicClient';
 import {Capacitor,registerPlugin,type PluginListenerHandle} from '@capacitor/core';
 import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useAccentTheme} from '../../contexts/AccentThemeContext';
@@ -10,11 +11,11 @@ import type {Song} from '../../types/music';
 type Command = {label:string;run?:()=>void;selected?:boolean};
 export const button=(label:string,run?:()=>void,selected=false):Command=>({label,run,selected});
 export type Entry = {
-  id:string; title:string; subtitle?:string; art?:string|null; artist?:boolean;
+  id:string; title:string; subtitle?:string; art?:string|null; artist?:boolean; videoId?:string|null;
   run:()=>void; commands?:Command[]; track?:Song; busy?:boolean; duration?:string;
 };
 export const track=(song:Song,run:()=>void,commands?:Command[]):Entry=>({
-  id:song.id,title:song.title,subtitle:song.artist?.name,art:resolveCover(song),run,track:song,commands,
+  id:song.id,title:song.title,subtitle:song.artist?.name,art:resolveCover(song),videoId:extractYTVideoId(song.audio_url),run,track:song,commands,
 });
 export type Section = {
   title?:string; note?:string; action?:Command; buttons?:Command[];
@@ -23,7 +24,7 @@ export type Section = {
 export type Page = {
   key:string; back?:()=>void; title?:string; overline?:string; buttons?:Command[]; tabs?:Command[];
   query?:{value:string;hint:string;change:(s:string)=>void;submit?:(s:string)=>void};
-  hero?:{back?:()=>void;artist?:boolean;art?:string|null;title:string;subtitle:string;description?:string;buttons:Command[]};
+  hero?:{alternate?:string|null;back?:()=>void;artist?:boolean;art?:string|null;title:string;subtitle:string;description?:string;buttons:Command[]};
   sections:Section[]; loading?:boolean;
 };
 type Event = {owner:string;revision:string;index:number;value:string;input?:boolean};
@@ -31,11 +32,11 @@ const native=registerPlugin<{
   update(fields:Record<string,unknown>):Promise<void>;
   addListener(name:'action',listener:(e:Event)=>void):Promise<PluginListenerHandle>;
 }>('BrowseUi');
-const supported=Capacitor.getPlatform()==='android' && Capacitor.isPluginAvailable('BrowseUi');
+export const supportsNativeBrowse=Capacitor.getPlatform()==='android' && Capacitor.isPluginAvailable('BrowseUi');
 
-export function NativeBrowse({page,children,blocked=false}:{page:Page;children:ReactNode;blocked?:boolean}) {
+export function NativeBrowse({page,children,blocked=false}:{page:Page;children:()=>ReactNode;blocked?:boolean}) {
   const [failed,setFailed]=useState(false);
-  return !supported || failed ? <>{children}</> :
+  return !supportsNativeBrowse || failed ? <>{children()}</> :
     <Surface page={page} blocked={blocked} fail={()=>setFailed(true)}/>;
 }
 

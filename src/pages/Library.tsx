@@ -137,20 +137,20 @@ const SectionHeader: React.FC<{
 // ─── Library Page (User-Specific: Playlists + Favorites) ────────
 export const Library: React.FC = () => {
   const { user } = useAuth();
-  const { data: myPlaylists = [], isLoading: myPlaylistsLoading } = useMyPlaylists(user?.id);
-  const { data: publicPlaylists = [] } = usePublicPlaylists();
-  const { data: favoriteSongs = [], isLoading: favoritesLoading } = useFavoriteSongs(user?.id);
+  const { data: myPlaylists = [], isError:myFailed, isLoading: myPlaylistsLoading } = useMyPlaylists(user?.id);
+  const { data: publicPlaylists = [], isError:publicFailed, isLoading:publicLoading } = usePublicPlaylists();
+  const { data: favoriteSongs = [], isError:favoritesFailed, isLoading: favoritesLoading } = useFavoriteSongs(user?.id);
   const { playSong, currentSong, isPlaying, togglePlay, playNext, addToQueue } = usePlayer();
   const queryClient = useQueryClient();
 
   const createPlaylistMutation = useCreatePlaylist(user?.id);
-  const ensureFavoritesMutation = useEnsureFavoritesPlaylist(user?.id);
+  const {mutate:ensureFavorites} = useEnsureFavoritesPlaylist(user?.id);
 
   useEffect(() => {
     if (user?.id && myPlaylists.length > 0 && !myPlaylists.some((p) => p.is_system)) {
-      ensureFavoritesMutation.mutate();
+      ensureFavorites();
     }
-  }, [user?.id, myPlaylists, ensureFavoritesMutation]);
+  }, [user?.id, myPlaylists, ensureFavorites]);
 
   const [tab, setTab] = useState<LibraryTab>('all');
   const [filterQuery, setFilterQuery] = useState('');
@@ -325,15 +325,16 @@ export const Library: React.FC = () => {
     items:filteredFavorites.slice(0,all?8:undefined).map(song=>track(song,()=>
       currentSong?.id===song.id ? togglePlay() : playSong(song,filteredFavorites))),
   });
-  if(refreshError) sections.unshift({note:refreshError});
+  if(refreshError || ((all || tab==='my_playlists') && myFailed) || (tab==='public_playlists' && publicFailed)
+      || ((all || tab==='favorites') && favoritesFailed)) sections.unshift({note:refreshError||'Couldn’t load your library. Tap Refresh to try again.'});
   return (<>
     <NativeBrowse blocked={showCreateModal} page={{
       key:'library:'+tab+':'+filterQuery,title:'Library',
       buttons:[button('Refresh',handleRefresh),button('+ Playlist',create)],
       tabs:TABS.map(t=>button(t.label,()=>setTab(t.id),t.id===tab)),
       query:{hint:'Filter your library',value:filterQuery,change:setFilterQuery},
-      loading:myPlaylistsLoading || favoritesLoading || isRefreshing,sections,
-    }}>
+      loading:isRefreshing || (tab==='public_playlists'?publicLoading:myPlaylistsLoading || favoritesLoading),sections,
+    }}>{()=>(
     <div className="min-h-screen bg-black pb-36">
       {/* Lightweight Sticky Header */}
       <div className="sticky top-0 z-20 bg-black/95 pt-safe border-b border-white/5">
@@ -609,7 +610,7 @@ export const Library: React.FC = () => {
         </AnimatePresence>
       </div>
 
-    </div>
+    </div>)}
     </NativeBrowse>
       {/* Create Playlist Modal */}
       <AnimatePresence>

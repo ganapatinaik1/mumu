@@ -119,8 +119,8 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   sections.push(...shelves(data.sections??[],item=>navigate('/'+(item.type==='playlist'?'ytplaylist':item.type)+'/'+encodeURIComponent(item.id),{state:{item}})));
   return (
     <NativeBrowse page={{key:kind+':'+id,title:kind==='album'?'Album':'Playlist',back:()=>navigate(-1),
-      hero:{title,subtitle,art:coverUrl || albumArt,description:data.description,
-        buttons:ordered.length?[button('Play',()=>start(),true),button('Shuffle',()=>start(0,true))]:[]},sections}}>
+      hero:{title,subtitle,alternate,art:coverUrl || albumArt,description:data.description,
+        buttons:ordered.length?[button('Play',()=>start(),true),button('Shuffle',()=>start(0,true))]:[]},sections}}>{()=>(
     <div className="relative flex flex-col min-h-screen bg-black/90 pb-32">
       {coverUrl && (
         <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
@@ -176,7 +176,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
       {pages.hasNextPage && <button className="m-4 py-3 rounded-full bg-zinc-800" disabled={pages.isFetching}
         onClick={()=>pages.fetchNextPage()}>{pages.isFetchingNextPage ? 'Loading…' : pages.isFetchNextPageError ? 'Retry loading tracks' : 'Load more tracks'}</button>}
       {data.sections?.map((s,i) => <DiscoveryShelf key={i} shelf={{...s,items:s.items.filter(it=>it.type !== 'song')}}/>)}
-    </div>
+    </div>)}
     </NativeBrowse>
   );
 };

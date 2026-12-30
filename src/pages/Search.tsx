@@ -234,7 +234,7 @@ function AccountSearch({userId}:{userId:string}) {
     if(show('songs') && ytResults.length) sections.push({type:'list',title:searchSongs.length?'More results':'Songs',
       note:ytResults.some(i=>i.id===failedId)?'Couldn’t start playback. Tap the song to retry.':undefined,
       items:ytResults.map(item=>({
-        id:item.id,title:item.title,art:item.thumbnail,subtitle:item.artist,busy:downloadingId===item.id,
+        id:item.id,videoId:item.id,title:item.title,art:item.thumbnail,subtitle:item.artist,busy:downloadingId===item.id,
         duration:formatDuration(item.duration),run:()=>{
           commit(term);
           if(extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id) togglePlay();
@@ -253,7 +253,7 @@ function AccountSearch({userId}:{userId:string}) {
   return (
     <NativeBrowse page={{title:'Search',key:'search:'+category+':'+trimmed,
       query:{value:input,hint:'Songs, artists, albums and more',change,submit:value=>commit(value.trim())},
-      tabs:CATEGORIES.map(c=>button(c.label,()=>setCategory(c.id),category===c.id)),loading,sections}}>
+      tabs:CATEGORIES.map(c=>button(c.label,()=>setCategory(c.id),category===c.id)),loading,sections}}>{()=>(
     <div className="flex flex-col min-h-screen bg-black/90 pb-32">
       {/* ── Header ── */}
       <div className="sticky top-0 z-20 bg-black/95 backdrop-blur-xl pt-safe">
@@ -447,7 +447,7 @@ function AccountSearch({userId}:{userId:string}) {
           </div>
         )}
       </div>
-    </div>
+    </div>)}
     </NativeBrowse>
   );
 };

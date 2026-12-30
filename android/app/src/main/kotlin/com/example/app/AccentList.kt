@@ -124,10 +124,9 @@ private fun average(bitmap:Bitmap):Color? {
 
 /** Quick Picks fills each column top to bottom so playback follows the visible order. */
 @Composable internal fun AccentRail(songs:List<Recording>,onPlay:(Int)->Unit,modifier:Modifier=Modifier,
-    currentIndex:Int=-1,playing:Boolean=false,rows:Int=2,compact:Boolean=true,gutter:Dp=MuMu.gutter,
+    currentIndex:Int=-1,playing:Boolean=false,rows:Int=2,compact:Boolean=true,gutter:Dp=MuMu.gutter,state:LazyListState=rememberLazyListState(),
     actions:@Composable RowScope.(Int)->Unit={}) {
     require(rows>0)
-    val state=rememberLazyListState()
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width=minOf(360.dp,maxWidth*.88f)
         LazyRow(state=state,horizontalArrangement=Arrangement.spacedBy(MuMu.gap),

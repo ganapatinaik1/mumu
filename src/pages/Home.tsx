@@ -231,7 +231,7 @@ export const Home: React.FC = () => {
       id:pl.id,title:pl.name,art:pl.cover_image_url,run:()=>nav('/playlist/'+pl.id),subtitle:pl.is_public?'Public':'Private'}))});
   if((personal || tab==='Discover') && !link && recommended.length) sections.push({
     title:'Recommended',type:'rail',note:playFailed?'Unable to start playback. Tap a track to retry.':undefined,
-    items:recommended.slice(0,14).map(item=>({id:item.id,title:item.title,subtitle:item.artist,art:item.thumbnail,
+    items:recommended.slice(0,14).map(item=>({id:item.id,videoId:item.id,title:item.title,subtitle:item.artist,art:item.thumbnail,
       busy:loadingRecId===item.id,run:()=>extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id
         ? togglePlay():handlePlayRecommended(item)}))});
   if(personal && recentSongs.length) sections.push({title:'Recently played',type:'rail',action:button('See all',()=>setTab('Recent')),
@@ -243,7 +243,7 @@ export const Home: React.FC = () => {
       buttons:[button('Sync'+(pendingRequests.length?' · '+pendingRequests.length:''),()=>nav('/sync')),
         button('Alerts'+(unread?' · '+unread:''),()=>nav('/notifications'))],
       tabs:['For you','Recent','Discover','Library'].map(t=>button(t,()=>{setLink(undefined);setTab(t);},t===tab)),
-      loading:tab==='Recent'?recentLoading:tab!=='Library' && feedQuery.isPending,sections}}>
+      loading:tab==='Recent'?recentLoading:tab!=='Library' && feedQuery.isPending,sections}}>{()=>(
     <div ref={scroller} className="h-dvh overflow-y-auto bg-black pb-[calc(180px+env(safe-area-inset-bottom,0px))]">
       {/* Lightweight Sticky Header (no heavy backdrop-blur for 60fps Android scroll) */}
       <div className="sticky top-0 z-20 bg-black/95 pt-safe border-b border-white/5">
@@ -401,7 +401,7 @@ export const Home: React.FC = () => {
           ))}
         </div>
       )}
-    </div>
+    </div>)}
     </NativeBrowse>
   );
 };
