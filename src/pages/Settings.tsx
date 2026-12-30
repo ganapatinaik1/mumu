@@ -6,10 +6,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { getYTCookie, setYTCookie, isYouTubeSignedIn, signInToYouTube, signOutFromYouTube } from '../services/ytmusicClient';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ChevronRight, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Loader2, Trash2, HardDrive, AudioLines, DownloadCloud, Info, Music2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSettings } from '../contexts/SettingsContext';
-import type { AudioQuality } from '../contexts/SettingsContext';
+import { streamQuality } from '../contexts/SettingsContext';
+import { useAccentTheme } from '../contexts/AccentThemeContext';
 import {
   getCacheSize,
   getCachedSongCount,
@@ -19,7 +20,7 @@ import {
 
 // ─── Section Card ────────────────────────────────────────────
 const SectionCard: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="mx-4 mb-3 bg-neutral-900 rounded-2xl overflow-hidden border border-white/5">
+  <div className="mx-4 mb-5 bg-[#17171a] rounded-[22px] overflow-hidden border border-white/5">
     {children}
   </div>
 );
@@ -41,7 +42,7 @@ const SectionRow: React.FC<{
     <span className="flex-shrink-0 text-zinc-400">{icon}</span>
     <div className="flex-1 min-w-0">
       <p className="text-[14px] font-medium text-white">{label}</p>
-      {sub && <p className="text-[11px] text-zinc-500">{sub}</p>}
+      {sub && <p className="text-xs text-zinc-400">{sub}</p>}
     </div>
     {rightNode ?? <ChevronRight className="h-4 w-4 text-zinc-600 flex-shrink-0" />}
   </motion.button>
@@ -65,7 +66,7 @@ const ToggleRow: React.FC<{
     <span className="flex-shrink-0 text-zinc-400">{icon}</span>
     <div className="flex-1 min-w-0">
       <p className="text-[14px] font-medium text-white">{label}</p>
-      {sub && <p className="text-[11px] text-zinc-500">{sub}</p>}
+      {sub && <p className="text-xs text-zinc-400">{sub}</p>}
     </div>
     <div
       onClick={(e) => {
@@ -74,7 +75,7 @@ const ToggleRow: React.FC<{
         onChange(!value);
       }}
       className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-        value ? 'bg-zinc-700' : 'bg-neutral-700'
+        value ? 'bg-emerald-600' : 'bg-neutral-700'
       }`}
     >
       <span
@@ -90,33 +91,23 @@ const ToggleRow: React.FC<{
 const AudioQualitySetting: React.FC = () => {
   const { audioQuality, setAudioQuality } = useSettings();
 
-  return (
-    <div>
-      <p className="text-sm font-bold text-white mb-1">Audio Quality</p>
-      <p className="text-xs text-zinc-500 mb-3">Choose between smaller file size or lossless original quality. Compressed uses ~96 kbps Opus (very efficient, near-lossless for most ears).</p>
-      <div className="flex gap-2">
-        {(['compressed', 'original'] as AudioQuality[]).map((q) => (
-          <button
-            key={q}
-            onClick={() => setAudioQuality(q)}
-            className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all border ${
-              audioQuality === q
-                ? 'bg-zinc-700 text-white border-zinc-500 shadow-lg shadow-zinc-900/30'
-                : 'bg-neutral-800 text-zinc-400 border-white/5 hover:text-white'
-            }`}
-          >
-            {q === 'compressed' ? '⚡ Compressed (96kbps)' : '🎚️ Original Quality'}
-          </button>
-        ))}
-      </div>
-      {audioQuality === 'compressed' && (
-        <p className="text-[11px] text-zinc-300 mt-2 font-medium">✓ Faster loading · Less data usage · Recommended</p>
-      )}
-      {audioQuality === 'original' && (
-        <p className="text-[11px] text-zinc-400 mt-2">Original file – uses more data but unmodified quality</p>
-      )}
+  const selected=streamQuality(audioQuality);
+  const {accentRgb}=useAccentTheme();
+  return <section className="mx-4 mb-5 p-5 rounded-[24px] border border-white/10"
+    style={{background:'radial-gradient(ellipse at 0 0, rgba('+accentRgb+',.48), transparent 90%), #17171a'}}>
+    <h2 className="font-bold text-lg flex gap-2 items-center"><AudioLines size={20}/>Streaming quality</h2>
+    <div role="group" aria-label="Streaming quality" className="my-4 flex bg-black/35 rounded-full p-1">
+      {(['low','auto','original'] as const).map(q=>{
+        const active=streamQuality(q)===selected;
+        return <button key={q} aria-pressed={active} onClick={()=>setAudioQuality(q)}
+          className="flex-1 py-2 rounded-full text-sm text-white/75 font-semibold aria-pressed:bg-white aria-pressed:text-black">
+          {q==='original'?'High':q==='low'?'Low':'Auto'}</button>;
+      })}
     </div>
-  );
+    <p className="text-[13px] text-white/80">{selected==='LOW'?'Use less data on the next stream.':selected==='AUTO'?
+      'Let the player choose an available format.':'Prefer the highest available quality.'}</p>
+    <p className="text-xs mt-1 text-white/60">Applies from the next track.</p>
+  </section>;
 };
 
 // ─── Settings Page ────────────────────────────────────────────
@@ -231,63 +222,40 @@ export const Settings: React.FC = () => {
   }, [offlineCacheEnabled, refreshCacheStats]);
 
   return (
-    <div className="min-h-screen bg-black/90 pb-36">
+    <div className="min-h-screen bg-black pb-32">
       {/* Header */}
-      <div className="sticky top-0 z-20 bg-black/95 backdrop-blur-xl border-b border-white/5 pt-safe">
+      <div className="sticky top-0 z-20 bg-black pt-safe">
         <div className="px-4 py-4 flex items-center gap-3">
           <motion.button
             whileTap={{ scale: 0.92 }}
-            onClick={() => nav(-1)}
-            className="p-2 -ml-2 text-zinc-300 active:text-white rounded-full"
+            aria-label="Back" onClick={() => nav(-1)}
+            className="p-2.5 bg-zinc-900 text-white rounded-full"
           >
             <ArrowLeft className="h-5 w-5" />
           </motion.button>
-          <h1 className="text-xl font-bold text-white">Settings</h1>
+          <h1 className="text-2xl tracking-tight font-bold text-white">Settings</h1>
         </div>
       </div>
 
-      {/* Playback Section */}
-      <div className="px-4 mb-2 mt-4">
-        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">Playback</p>
-      </div>
-      <SectionCard>
-        <div className="p-4">
-          <AudioQualitySetting />
-        </div>
-      </SectionCard>
-
-      {/* Appearance Section (placeholder) */}
-      <div className="px-4 mb-2 mt-4">
-        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">Appearance</p>
-      </div>
-      <SectionCard>
-        <SectionRow
-          icon={null}
-          label="Dark Mode"
-          sub="Coming soon"
-          rightNode={<span className="text-xs text-zinc-600">—</span>}
-        />
-      </SectionCard>
-
-      {/* Storage Section */}
-      <div className="px-4 mb-2 mt-4">
-        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">Storage</p>
-      </div>
+      {Capacitor.getPlatform()==='android' && <AudioQualitySetting/>}
+      <h2 className="mx-5 mb-2 font-bold text-lg">Storage</h2>
       <SectionCard>
         <ToggleRow
-          icon={null}
-          label="Offline Streaming Cache"
-          sub="Cache streamed songs for offline playback"
+          icon={<HardDrive size={19}/>}
+          label="Offline cache"
+          sub="Keep recently played tracks on this phone"
           value={offlineCacheEnabled}
           onChange={setOfflineCacheEnabled}
         />
         <Divider />
         <div className="px-4 py-3.5">
-          <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Cache Size Used</p>
-          <p className="text-sm font-medium text-white">
-            {formatCacheSize(cacheSize)} / {formatCacheSize(cacheLimitBytes)}
-          </p>
-          <p className="text-xs text-zinc-500 mt-0.5">{cachedSongCount} songs cached</p>
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span>{cachedSongCount} cached {cachedSongCount===1?'track':'tracks'}</span>
+            <span className="text-zinc-200">{formatCacheSize(cacheSize)} of {formatCacheSize(cacheLimitBytes)}</span>
+          </div>
+          <div className="mt-3 h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="h-full rounded-full bg-emerald-300" style={{width:Math.min(100,cacheSize/Math.max(1,cacheLimitBytes)*100)+'%'}}/>
+          </div>
         </div>
         <Divider />
         <button
@@ -300,14 +268,11 @@ export const Settings: React.FC = () => {
         </button>
       </SectionCard>
 
-      {/* YouTube Music Cookie Section */}
-      <div className="px-4 mb-2 mt-4">
-        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">YouTube Music</p>
-      </div>
+      <h2 className="mx-5 mb-2 font-bold text-lg">Connected account</h2>
       <SectionCard>
         <div className="px-4 py-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-bold text-zinc-400">YouTube Music (for streaming)</p>
+            <p className="flex items-center gap-2 font-semibold text-sm"><Music2 size={18}/>YouTube Music</p>
             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${ytSignedIn ? 'bg-green-500/15 text-green-400' : 'bg-zinc-800 text-zinc-400'}`}>
               {ytSignedIn ? 'Signed in' : 'Not signed in'}
             </span>
@@ -317,17 +282,17 @@ export const Settings: React.FC = () => {
             <button
               onClick={ytSignedIn ? handleSignOut : handleSignIn}
               disabled={ytSigningIn}
-              className="w-full py-2 rounded-xl bg-zinc-200 hover:bg-white text-black text-xs font-bold transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
             >
               {ytSigningIn ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
               {ytSignedIn ? 'Sign out of YouTube' : 'Sign in to YouTube'}
             </button>
           ) : (
-            <p className="text-[11px] text-zinc-500">Sign-in is only available in the Android app.</p>
+            <p className="text-xs text-zinc-400">Sign-in is only available in the Android app.</p>
           )}
 
-          <details className="text-[11px] text-zinc-500">
-            <summary className="cursor-pointer font-bold text-zinc-400">Advanced: paste cookie manually</summary>
+          <details className="text-xs text-zinc-400">
+            <summary className="cursor-pointer font-bold text-zinc-400">Advanced sign-in</summary>
             <textarea
               value={ytCookie}
               onChange={(e) => setYtCookieState(e.target.value)}
@@ -345,26 +310,23 @@ export const Settings: React.FC = () => {
         </div>
       </SectionCard>
 
-      <button disabled={deleting} onClick={deleteAccount} className="mx-4 rounded-2xl bg-red-950/40 px-5 py-4 text-sm font-bold text-red-300">
-        {deleting ? 'Deleting…' : 'Delete MuMu account'}
-      </button>
-      {/* About Section */}
-      <div className="px-4 mb-2 mt-4">
-        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">About</p>
-      </div>
+      <h2 className="mx-5 mb-2 font-bold text-lg">About MuMu</h2>
       <SectionCard>
         <SectionRow
-          icon={null}
-          label="App Version"
+          icon={<Info size={19}/>}
+          label="App version"
           sub="3.2.0"
           rightNode={<span />}
         />
         {Capacitor.getPlatform()==='android' && <>
           <Divider />
-          <SectionRow icon={null} label="Check for updates" sub="Latest stable release from GitHub"
+          <SectionRow icon={<DownloadCloud size={19}/>} label="Check for updates" sub="Latest stable release from GitHub"
             onClick={()=>void appUpdates.checkNow().catch(()=>window.alert('Could not check for updates.'))}/>
         </>}
       </SectionCard>
+      <button disabled={deleting} onClick={deleteAccount} className="mx-5 py-3 flex gap-2 items-center text-sm font-semibold text-red-300">
+        <Trash2 size={16}/>{deleting?'Deleting…':'Delete MuMu account'}
+      </button>
     </div>
   );
 };

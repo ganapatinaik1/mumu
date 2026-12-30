@@ -2,7 +2,7 @@ import { NativeBrowse, button, iconButton, track, type Section } from '../compon
 import { AccentRow } from '../components/songs/AccentList';
 import { useBackDismiss } from '../hooks/useBackDismiss';
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Music2,
@@ -152,7 +152,8 @@ export const Library: React.FC = () => {
     }
   }, [user?.id, myPlaylists, ensureFavorites]);
 
-  const [tab, setTab] = useState<LibraryTab>('all');
+  const requested=useLocation().state?.tab;
+  const [tab, setTab] = useState<LibraryTab>(()=>TABS.find(t=>t.id===requested)?.id??'all');
   const [filterQuery, setFilterQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const loadMoreRef = useRef<HTMLDivElement>(null);
