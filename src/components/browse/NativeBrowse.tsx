@@ -168,5 +168,5 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
   useLayoutEffect(()=>{
     if(ready) void native.update({op:'playback',owner,current:currentSong?.id??'',playing:isPlaying}).catch(()=>state.current.fail());
   },[owner,ready,currentSong?.id,isPlaying]);
-  return <div ref={slot} className="fixed inset-x-0 bottom-0 top-[env(safe-area-inset-top,0px)] bg-black"/>;
+  return <div ref={slot} className="fixed left-[env(safe-area-inset-left,0px)] right-[env(safe-area-inset-right,0px)] bottom-0 top-[env(safe-area-inset-top,0px)] bg-black"/>;
 }

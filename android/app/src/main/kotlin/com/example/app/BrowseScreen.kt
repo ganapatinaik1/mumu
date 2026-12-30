@@ -353,6 +353,9 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
         }
         if(footer.inset>0) {
             val bottom=with(density){footer.navBottom.toDp().coerceAtLeast(0.dp)}
+            // Fade only the bottom edge of the feed. Leave both glass layers untouched.
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom+32.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(.28f)))))
             GlassPill(layer,bottom,MuMu.navigationHeight)
             if(footer.playerBottom>0) GlassPill(layer,with(density){footer.playerBottom.toDp()},66.dp)
             MuMuNavigationBar(page.text("route"),{dispatch(-1,it,false)},
