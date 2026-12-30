@@ -2,7 +2,8 @@ import { ListeningHistory } from './components/ListeningHistory';
 import React from 'react';
 import { MotionConfig } from 'framer-motion';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from './hooks/useAuth';
 import { AuthProvider } from './context/AuthContext';
 import { AccentThemeProvider } from './contexts/AccentThemeContext';
 import { PlayerProvider } from './contexts/PlayerContext';
@@ -43,15 +44,27 @@ const queryClient = new QueryClient({
 
 
 // Layout wrapper: provides bottom nav + player for authenticated pages
-const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="relative min-h-screen pb-[calc(110px+env(safe-area-inset-bottom,0px))]">
-    {children}
+function AppLayout() {
+  const {user} = useAuth();
+  return <SignedInLayout key={user?.id}/>;
+}
+
+function SignedInLayout() {
+  const home = useLocation().pathname === '/';
+  const [visited,setVisited] = React.useState(home);
+  React.useLayoutEffect(()=>{ if (home) setVisited(true); },[home]);
+  return <div className="relative min-h-screen">
+    {/* Preserve the feed DOM and rail offsets. Hidden Activity suspends subscriptions. */}
+    {(visited || home) && <React.Activity mode={home ? 'visible' : 'hidden'}>
+      <Home/>
+    </React.Activity>}
+    {!home && <div className="pb-[calc(110px+env(safe-area-inset-bottom,0px))]"><Outlet/></div>}
     <div className="fixed bottom-3 left-0 right-0 z-50 safe-bottom flex flex-col items-center gap-2">
       <MusicPlayer />
       <BottomNav />
     </div>
-  </div>
-);
+  </div>;
+}
 
 function App() {
   return (
@@ -77,27 +90,22 @@ function App() {
               <Route path="/reset-password"  element={<PublicRoute><ResetPassword /></PublicRoute>} />
 
               {/* ── Protected App Routes ── */}
-              <Route path="/"               element={<ProtectedRoute><AppLayout><Home /></AppLayout></ProtectedRoute>} />
-              <Route path="/search"         element={<ProtectedRoute><AppLayout><Search /></AppLayout></ProtectedRoute>} />
-              <Route path="/library"        element={<ProtectedRoute><AppLayout><Library /></AppLayout></ProtectedRoute>} />
-               <Route path="/profile"        element={<ProtectedRoute><AppLayout><Profile /></AppLayout></ProtectedRoute>} />
-               <Route path="/settings"        element={<ProtectedRoute><AppLayout><Settings /></AppLayout></ProtectedRoute>} />
-               <Route path="/notifications"  element={<ProtectedRoute><AppLayout><Notifications /></AppLayout></ProtectedRoute>} />
-              <Route path="/sync"           element={<ProtectedRoute><AppLayout><SyncPage /></AppLayout></ProtectedRoute>} />
-              <Route path="/playlist/:id"   element={<ProtectedRoute><AppLayout><PlaylistDetails /></AppLayout></ProtectedRoute>} />
-              <Route path="/artist/:id"    element={<ProtectedRoute><AppLayout><YtDetailsPage kind="artist" /></AppLayout></ProtectedRoute>} />
-              <Route path="/album/:id"     element={<ProtectedRoute><AppLayout><YtDetailsPage kind="album" /></AppLayout></ProtectedRoute>} />
-              <Route path="/ytplaylist/:id" element={<ProtectedRoute><AppLayout><YtDetailsPage kind="playlist" /></AppLayout></ProtectedRoute>} />
-              <Route path="/user/:username" element={<ProtectedRoute><AppLayout><UserProfile /></AppLayout></ProtectedRoute>} />
+              <Route element={<ProtectedRoute><AppLayout/></ProtectedRoute>}>
+                <Route index element={null}/>
+                <Route path="/search"         element={<Search />} />
+                <Route path="/library"        element={<Library />} />
+                <Route path="/profile"        element={<Profile />} />
+                <Route path="/settings"        element={<Settings />} />
+                <Route path="/notifications"  element={<Notifications />} />
+                <Route path="/sync"           element={<SyncPage />} />
+                <Route path="/playlist/:id"   element={<PlaylistDetails />} />
+                <Route path="/artist/:id"    element={<YtDetailsPage kind="artist" />} />
+                <Route path="/album/:id"     element={<YtDetailsPage kind="album" />} />
+                <Route path="/ytplaylist/:id" element={<YtDetailsPage kind="playlist" />} />
+                <Route path="/user/:username" element={<UserProfile />} />
 
-              {/* ── Admin ── */}
-              <Route path="/admin" element={
-                <ProtectedRoute>
-                  <AdminRoute>
-                    <AppLayout><Admin /></AppLayout>
-                  </AdminRoute>
-                </ProtectedRoute>
-              } />
+                <Route path="/admin" element={<AdminRoute><Admin /></AdminRoute>} />
+              </Route>
 
               {/* ── Fallback ── */}
               <Route path="*" element={<Navigate to="/" replace />} />

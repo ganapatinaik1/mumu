@@ -19,7 +19,8 @@ import { useBackDismiss } from '../hooks/useBackDismiss';
 import { selectSeeds, quickPicks, rediscover } from '../services/taste';
 import { songRadio, continuePage, feedSong, ytHomeFeed, ytBrowseSearch, ytArtistPage, type BrowseItem } from '../services/ytBrowse';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
-import { getTimeGreeting, enhanceCoverUrl } from '../utils/formatTime';
+import { CoverImage } from '../components/common/CoverImage';
+import { getTimeGreeting } from '../utils/formatTime';
 import { SongActionMenu } from '../components/common/SongActionMenu';
 import type { Song } from '../types/music';
 
@@ -31,6 +32,7 @@ const VerticalList = ({children}:{children:React.ReactNode}) => <div className="
 export const Home: React.FC = () => {
   const { user, profile } = useAuth();
   const nav = useNavigate();
+  const scroller = React.useRef<HTMLDivElement>(null);
   const { data: serverRecent = [], isLoading: recentLoading } = useRecentlyPlayed(Boolean(user));
   const { data: myPlaylists = [] } = useMyPlaylists(user?.id);
   const {data: favorites = []} = useFavoriteSongs(user?.id);
@@ -42,7 +44,7 @@ export const Home: React.FC = () => {
   const { data: recommended = [], isLoading: recLoading } = useQuery({
     queryKey: ['ytmusic_recommended', user?.id],
     queryFn: fetchYTMusicRecommended,
-    staleTime: 1000 * 60 * 15,
+    staleTime: 1000 * 60 * 15, gcTime: 3600000,
   });
 
   const [link, setLink] = useState<BrowseItem>();
@@ -55,12 +57,12 @@ export const Home: React.FC = () => {
       return {shelves:more.shelves ?? [],chips:[],cursor:more.cursor};
     },
     getNextPageParam: page=>page.cursor,
-    staleTime: 600000,
+    staleTime: 600000, gcTime: 3600000,
     retry: false,
   });
   const homeShelves = feedQuery.data?.pages.flatMap(page=>page.shelves) ?? [];
   const {data: local = []} = useQuery({
-    queryKey:['listens',user?.id], queryFn:()=>historyFor(user.id), staleTime:Infinity,
+    queryKey:['listens',user?.id], queryFn:()=>historyFor(user.id), staleTime:Infinity, gcTime:3600000,
   });
   const recentSongs = [...new Map([...local.flatMap(row=>row.song ? [row.song] : []), ...serverRecent]
     .map(song=>[extractYTVideoId(song.audio_url) ?? song.id,song])).values()];
@@ -89,7 +91,7 @@ export const Home: React.FC = () => {
   const {data: home} = useQuery({
     queryKey: ['home', user?.id],
     queryFn: () => apiFetch<{taste?:Listen[]; activity: {song_id:string; listens:number; last_play:string; liked_at:string}[]}>('/api/catalog/home'),
-    staleTime: 60000,
+    staleTime: 60000, gcTime:3600000,
     refetchInterval: 300000,
     retry: false,
   });
@@ -120,12 +122,12 @@ export const Home: React.FC = () => {
       if (!match) return [];
       const page = await ytArtistPage(match.id);
       return (page.sections ?? []).flatMap(s=>s.items.filter(i=>i.type==='artist' && i.id!==match.id));
-    },staleTime:1800000, retry:false,
+    },staleTime:1800000, gcTime:3600000, retry:false,
   });
   const {data: community} = useQuery({
     queryKey:['community',user.id,seed],enabled:!!seed && !link,
     queryFn:async()=> (await ytBrowseSearch(seed!,'community')).playlist,
-    staleTime:1800000,retry:false,
+    staleTime:1800000, gcTime:3600000,retry:false,
   });
   const feed = homeShelves.flatMap(shelf => shelf.items.filter(item => item.type === 'song').map(feedSong));
   const known = new Map([...favorites, ...recentSongs, ...feed].map(song => [song.id, song]));
@@ -184,7 +186,7 @@ export const Home: React.FC = () => {
 
 
   return (
-    <div className="min-h-screen bg-black pb-36">
+    <div ref={scroller} className="h-dvh overflow-y-auto bg-black pb-[calc(180px+env(safe-area-inset-bottom,0px))]">
       {/* Lightweight Sticky Header (no heavy backdrop-blur for 60fps Android scroll) */}
       <div className="sticky top-0 z-20 bg-black/95 pt-safe border-b border-white/5">
         <div className="px-4 pt-4 pb-2.5 flex items-center justify-between">
@@ -244,7 +246,7 @@ export const Home: React.FC = () => {
           {feedQuery.data?.pages[0]?.chips.map((chip,i)=><button key={i} onClick={()=>setLink(chip)} className="bg-zinc-800 rounded-full px-4 py-2 whitespace-nowrap text-sm text-white">{chip.title}</button>)}
           <button onClick={()=>feedQuery.refetch()} className="text-zinc-400 px-2 text-sm">Refresh</button>
         </div>
-        {feedQuery.isFetching && <p className="px-4 pt-3 text-sm text-zinc-400">Updating recommendations…</p>}
+        {feedQuery.isPending && <p className="px-4 pt-3 text-sm text-zinc-400">Updating recommendations…</p>}
         {feedQuery.isError && <button className="p-4 text-zinc-300" onClick={()=>feedQuery.refetch()}>Couldn’t load this feed · Retry</button>}
         {!link && tab==='For you' && section('Quick picks', picks, true)}
         {!link && tab==='For you' && radios.slice(0,2).map((radio,i)=>{
@@ -254,7 +256,7 @@ export const Home: React.FC = () => {
         })}
         {!link && !!related?.length && <DiscoveryShelf shelf={{title:'Artists like '+(pool.find(s=>s.artist?.name.toLowerCase()===seed)?.artist?.name || seed), items:related}}/>}
         {!link && !!community?.length && <DiscoveryShelf shelf={{title:'From the community',items:community}}/>}
-        {homeShelves.map((shelf,i)=><DiscoveryShelf key={i} shelf={shelf} browse={item=>{setLink(item);window.scrollTo(0,0);}}/>)}
+        {homeShelves.map((shelf,i)=><DiscoveryShelf key={i} shelf={shelf} browse={item=>{setLink(item);scroller.current?.scrollTo(0,0);}}/>)}
         {feedQuery.hasNextPage && <button disabled={feedQuery.isFetching} className="m-4 px-5 py-2 bg-zinc-800 rounded-full text-sm" onClick={()=>feedQuery.fetchNextPage()}>More recommendations</button>}
         {!link && tab==='For you' && section('On repeat', repeat.slice(0,4))}
         {!link && tab==='For you' && section('Forgotten favorites', [...rediscover(local),...forgotten].slice(0,4))}
@@ -284,7 +286,7 @@ export const Home: React.FC = () => {
               className="aspect-square rounded-2xl overflow-hidden relative active:scale-[0.98] transition-transform text-left"
             >
               {pl.cover_image_url ? (
-                <img src={enhanceCoverUrl(pl.cover_image_url) ?? ''} alt="" className="w-full h-full object-cover" />
+                <CoverImage src={pl.cover_image_url} alt="" className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full bg-zinc-800 flex items-center justify-center"><ListMusic className="h-8 w-8 text-zinc-500" /></div>
               )}
