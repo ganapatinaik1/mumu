@@ -1,3 +1,5 @@
+import { NativeBrowse,button,track,type Section } from '../components/browse/NativeBrowse';
+import { collectionEntry } from '../components/browse/shelves';
 import { useSearchHistory } from '../hooks/useSearchHistory';
 import { AccentRow } from '../components/songs/AccentList';
 import React, { useState, useRef } from 'react';
@@ -208,7 +210,50 @@ function AccountSearch({userId}:{userId:string}) {
   const failed = [catalog,music,browse].filter(result=>result.isError && result.isEnabled);
   const offline = [catalog,music,browse].some(result=>result.isPaused && result.isEnabled);
 
+  const sections:Section[]=[];
+  if(history.storageError) sections.push({note:'Couldn’t save recent searches on this device.'});
+  if(!trimmed) {
+    if(history.recent.length) sections.push({title:'Recent searches',type:'history',action:button('Clear all',history.clear),
+      items:history.recent.map(value=>({id:value,title:value,run:()=>{change(value);setCategory('all');commit(value);},
+        commands:[button('Edit',()=>change(value)),button('Remove',()=>history.remove(value))]}))});
+    else sections.push({note:'Search for songs, artists, albums, playlists or people.'});
+  }
+  if(term && offline) sections.push({note:'Waiting for a connection…'});
+  if(term && failed.length) sections.push({title:'Some results unavailable',action:button('Retry',()=>failed.forEach(q=>void q.refetch()))});
+  if(term && !loading && !hasResults && !offline && !failed.length)
+    sections.push({note:term.length<2 && !show('users')?'Type at least two characters.':'No results for “'+term+'”'});
+  function open(item:BrowseItem) {
+    nav('/'+(item.type==='playlist'?'ytplaylist':item.type)+'/'+encodeURIComponent(item.id),{state:{item}});
+  }
+  if(term) {
+    if(show('artists') && nativeRes.artist.length) sections.push({title:'Artists',type:'cards',
+      items:nativeRes.artist.map(item=>collectionEntry(item,open))});
+    if(show('songs') && searchSongs.length) sections.push({title:'Songs',items:searchSongs.map(song=>({
+      ...track(song,()=>{commit(term);currentSong?.id===song.id?togglePlay():playSong(song,searchSongs);}),
+      duration:formatDuration(song.duration)}))});
+    if(show('songs') && ytResults.length) sections.push({type:'list',title:searchSongs.length?'More results':'Songs',
+      note:ytResults.some(i=>i.id===failedId)?'Couldn’t start playback. Tap the song to retry.':undefined,
+      items:ytResults.map(item=>({
+        id:item.id,title:item.title,art:item.thumbnail,subtitle:item.artist,busy:downloadingId===item.id,
+        duration:formatDuration(item.duration),run:()=>{
+          commit(term);
+          if(extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id) togglePlay();
+          else void handleSelectYTMusic(item);
+        }}))});
+    if(show('albums') && nativeRes.album.length) sections.push({title:'Albums',type:'cards',
+      items:nativeRes.album.map(item=>collectionEntry(item,open))});
+    if(show('playlists') && nativeRes.playlist.length) sections.push({title:'Playlists',type:'cards',
+      items:nativeRes.playlist.map(item=>collectionEntry(item,open))});
+    if(browse.hasNextPage) sections.push({action:button(browse.isFetchingNextPage?'Loading…':'More results',
+      browse.isFetching?undefined:()=>browse.fetchNextPage())});
+    if(show('users') && data?.users.length) sections.push({title:'People',items:data.users.map(u=>({
+      id:u.id,title:u.display_name||u.username,subtitle:'@'+u.username,art:u.avatar_url,
+      run:()=>nav('/user/'+encodeURIComponent(u.username))}))});
+  }
   return (
+    <NativeBrowse page={{title:'Search',key:'search:'+category+':'+trimmed,
+      query:{value:input,hint:'Songs, artists, albums and more',change,submit:value=>commit(value.trim())},
+      tabs:CATEGORIES.map(c=>button(c.label,()=>setCategory(c.id),category===c.id)),loading,sections}}>
     <div className="flex flex-col min-h-screen bg-black/90 pb-32">
       {/* ── Header ── */}
       <div className="sticky top-0 z-20 bg-black/95 backdrop-blur-xl pt-safe">
@@ -403,6 +448,7 @@ function AccountSearch({userId}:{userId:string}) {
         )}
       </div>
     </div>
+    </NativeBrowse>
   );
 };
 
