@@ -30,7 +30,14 @@ import kotlin.math.abs
 // Keep the fallback order and 16x16 sampling used by src/utils/cardColor.ts.
 private val fallbacks = listOf(0xff6b1839,0xff5d3587,0xffe6dfd8,0xff161618,
     0xffeb5e82,0xffc93b14,0xff2f3133,0xff385156).map { Color(it) }
-private val paletteCache = LruCache<String,Color>(256)
+// Visible rows with the same cover observe the same result, including late image loads.
+private class ArtworkPalette(seed:String) {
+    val fallback=fallbacks[abs(seed.hashCode()%fallbacks.size)]
+    var sampled by mutableStateOf<Color?>(null)
+}
+private val paletteCache = object : LruCache<String,ArtworkPalette>(256) {
+    override fun create(key:String) = ArtworkPalette(key)
+}
 
 private fun average(bitmap:Bitmap):Color? {
     if (bitmap.isRecycled) return null
@@ -53,30 +60,25 @@ private fun average(bitmap:Bitmap):Color? {
 @Composable internal fun AccentCard(id:String,art:String,modifier:Modifier=Modifier,
     compact:Boolean=false,current:Boolean=false,
     content:@Composable (onArtwork:(Bitmap)->Unit)->Unit) {
-    var color by remember(id,art) {
-        mutableStateOf(paletteCache.get(art) ?: fallbacks[abs(id.hashCode()%fallbacks.size)])
-    }
-    var image by remember(id,art) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(image,id,art) {
+    val key=art.ifBlank { id }
+    val palette=remember(key) { requireNotNull(paletteCache.get(key)) }
+    var image by remember(key) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(image,palette) {
         val bitmap=image ?: return@LaunchedEffect
-        val sampled=paletteCache.get(art) ?: withContext(Dispatchers.Default) { average(bitmap) }
-        if (sampled!=null) {
-            paletteCache.put(art,sampled)
-            color=sampled
+        if (palette.sampled==null) {
+            val sampled=withContext(Dispatchers.Default) { average(bitmap) }
+            if (palette.sampled==null) palette.sampled=sampled
         }
         image=null
     }
-    val background by animateColorAsState(color,tween(260),label="row color")
+    val background by animateColorAsState(palette.sampled ?: palette.fallback,tween(260),label="row color")
     val foreground=if(background.luminance()>.18f) Color(0xff09090b) else Color.White
     val shape=if(compact) MuMu.compact else MuMu.card
     Box(modifier.shadow(4.dp,shape).clip(shape).background(background)
         .then(if(current) Modifier.border(2.dp,Color.White.copy(.8f),shape) else Modifier)) {
         CompositionLocalProvider(LocalContentColor provides foreground) {
             content { bitmap ->
-                if (art.isNotBlank()) {
-                    val cached=paletteCache.get(art)
-                    if (cached!=null) color=cached else image=bitmap
-                }
+                if (art.isNotBlank() && palette.sampled==null) image=bitmap
             }
         }
     }

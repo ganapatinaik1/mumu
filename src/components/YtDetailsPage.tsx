@@ -3,7 +3,8 @@ import { AccentRow } from './songs/AccentList';
 import React from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Play, Shuffle, Loader2, Music } from 'lucide-react';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { extractCardPalette, getFallbackPalette } from '../utils/cardColor';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
 import { continuePage, ytArtistPage, ytAlbumPage, ytPlaylistPage, type BrowsePageResult } from '../services/ytBrowse';
 import { DiscoveryShelf } from './DiscoveryShelf';
@@ -41,11 +42,22 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     .flatMap(page=>page.songs ?? []).map(item=>[item.id,item])).values()];
   const meta = data?.artist ?? data?.album ?? data?.playlist ?? origin;
   const coverUrl = enhanceCoverUrl(meta?.thumbnail || origin?.thumbnail);
+  // All pages of an album share one palette, even when individual tracks have
+  // separate thumbnail URLs or the browser cannot read pixels from the cover.
+  const albumArt = kind==='album' ? coverUrl || enhanceCoverUrl(songs.find(t=>t.thumbnail)?.thumbnail) : null;
+  const albumSeed = albumArt || id || 'album';
+  const {data: sampled} = useQuery({
+    queryKey:['album-accent',albumSeed],
+    enabled:!!albumArt,
+    queryFn:()=>extractCardPalette(albumArt!,albumSeed),
+    staleTime:Infinity,
+  });
+  const albumPalette = kind==='album' ? sampled ?? getFallbackPalette(albumSeed) : undefined;
   const title = meta?.title || origin?.title || (kind === 'playlist' ? 'Mix' : kind);
   const seconds = songs.reduce((sum,it) => sum + Number(it.duration || 0),0);
   const subtitle = [data?.subtitle || kind, data?.album?.year, data?.playlist?.author,
     songs.length && songs.length + ' tracks', seconds && Math.round(seconds/60) + ' min'].filter(Boolean).join(' · ');
-  const ordered = songs.map(it => feedSong({...it, thumbnail: it.thumbnail || coverUrl || null,
+  const ordered = songs.map(it => feedSong({...it, thumbnail: (kind==='album' && coverUrl) || it.thumbnail || coverUrl || null,
       artists: it.artists?.length ? it.artists : data?.album?.artists,
       album: it.album ?? (kind === 'album' ? {id:id!,name:title} : null)}));
   function start(index = 0, shuffle = false) {
@@ -123,7 +135,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
         {data.description && <details className="text-sm text-zinc-400 mb-4 whitespace-pre-line"><summary>About {title}</summary>{data.description}</details>}
         {songs.length === 0 && <button className="py-4 text-zinc-400" onClick={()=>pages.refetch()}>No tracks loaded · Retry</button>}
         <div className="space-y-2">
-          {songs.map((it,i) => <AccentRow key={it.id} compact song={ordered[i]}
+          {songs.map((it,i) => <AccentRow key={it.id} compact song={ordered[i]} sharedPalette={albumPalette}
             current={currentSong?.id===it.id} playing={isPlaying}
             subtitle={(it.explicit?'E · ':'')+(it.artists?.map(a=>a.name).join(', ') || ordered[i].artist?.name || title)}
             onPlay={()=>currentSong?.id===it.id ? togglePlay() : start(i)}>

@@ -3,11 +3,12 @@ import { Music2, Pause, Play } from 'lucide-react';
 import type { Song } from '../../types/music';
 import type { YTMusicResult } from '../../services/songs';
 import { resolveCover } from '../../utils/formatTime';
-import { extractCardPalette, getFallbackPalette } from '../../utils/cardColor';
+import { extractCardPalette, getFallbackPalette, type CardPalette } from '../../utils/cardColor';
 
 type RowProps = {
   song: Song | YTMusicResult;
   subtitle?: string;
+  sharedPalette?: CardPalette;
   compact?: boolean;
   current?: boolean;
   playing?: boolean;
@@ -17,25 +18,27 @@ type RowProps = {
   children?: ReactNode;
 };
 
-export function AccentRow({song, compact, current, playing, disabled, onPlay, leading, subtitle, children}:RowProps) {
+export function AccentRow({song, sharedPalette, compact, current, playing, disabled, onPlay, leading, subtitle, children}:RowProps) {
   const cover = 'thumbnail' in song ? song.thumbnail : resolveCover(song);
   const artist = typeof song.artist === 'string' ? song.artist : song.artist?.name;
   const row = useRef<HTMLDivElement>(null);
-  const [palette,setPalette] = useState(()=>getFallbackPalette(song.id));
+  const seed = cover || song.id;
+  const [sample,setSample] = useState<{key:string;palette:CardPalette}>();
+  const palette = sharedPalette ?? (sample?.key===seed ? sample.palette : getFallbackPalette(seed));
+  const shared = !!sharedPalette;
 
   useEffect(()=>{
-    setPalette(getFallbackPalette(song.id));
-    if (!cover || !row.current) return;
+    if (shared || !cover || !row.current) return;
     // Defer palette requests for offscreen shelves and long playlists.
     let active = true;
     const observer = new IntersectionObserver(entries=>{
       if (!entries.some(entry=>entry.isIntersecting)) return;
       observer.disconnect();
-      extractCardPalette(cover,song.id).then(value=>{ if (active) setPalette(value); });
+      extractCardPalette(cover,seed).then(palette=>{ if (active) setSample({key:seed,palette}); });
     },{rootMargin:'160px'});
     observer.observe(row.current);
     return ()=>{active=false;observer.disconnect();};
-  },[cover,song.id]);
+  },[cover,seed,shared]);
 
   const Main = onPlay ? 'button' : 'div';
   return <div ref={row} data-accent-row="" style={{backgroundColor:palette.bg}}
