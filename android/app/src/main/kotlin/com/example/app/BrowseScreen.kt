@@ -17,6 +17,13 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
@@ -190,7 +197,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun BrowseScreen(snapshot:BrowseState,playback:State<BrowsePlayback>,owner:String,positions:LruCache<String,Pair<Int,Int>>,send:Send) {
+@Composable internal fun BrowseScreen(snapshot:BrowseState,playback:State<BrowsePlayback>,footer:FooterBounds,owner:String,positions:LruCache<String,Pair<Int,Int>>,send:Send) {
     val page=snapshot.page
     val accent=runCatching {Color(android.graphics.Color.parseColor(page.text("accent")))}.getOrDefault(Color.White)
     val hero=page.optJSONObject("hero")
@@ -201,8 +208,15 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
         send(i,value,input)
     }
     var menu by remember(snapshot.revision) { mutableStateOf<JSONObject?>(null) }
+    val density=LocalDensity.current
+    val inset=with(density){footer.inset.toDp()}
+    val layer=rememberGraphicsLayer()
     MuMuTheme(accent) {
-        Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().drawWithContent {
+            layer.record { this@drawWithContent.drawContent() }
+            drawLayer(layer)
+        }.background(Color.Black)) {
             if(page.has("title")) Row(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=8.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 if(page.has("back")) IconButton({page.invokeAction(dispatch,"back")}) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back") }
@@ -225,7 +239,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                 ) else Modifier
                 Box(Modifier.fillMaxWidth().weight(1f).then(refreshModifier)) {
                 LazyColumn(Modifier.fillMaxSize(),state=state,
-                    contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    contentPadding=PaddingValues(bottom=inset+20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(hero!=null) item { Hero(hero,dispatch,gutter) }
                     for((number,section) in page.objects("sections").withIndex()) {
                         val entries=section.objects("items")
@@ -293,6 +307,31 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                 }
             }
         }
+        if(footer.inset>0) {
+            val bottom=with(density){footer.navBottom.toDp().coerceAtLeast(0.dp)}
+            GlassPill(layer,bottom,56.dp,false)
+            if(footer.playerBottom>0) GlassPill(layer,with(density){footer.playerBottom.toDp()},66.dp,true)
+            MuMuNavigationBar(page.text("route"),{page.invokeAction(dispatch,"navigate",it)},
+                Modifier.align(Alignment.BottomCenter).padding(bottom=bottom))
+        }
+        }
         menu?.let { Options(it,page,dispatch){menu=null} }
+    }
+}
+
+// Reuse the recorded feed instead of capturing bitmaps while scrolling.
+// Only the two clipped pill-sized layers are blurred.
+@Composable private fun BoxScope.GlassPill(layer:GraphicsLayer,bottom:Dp,height:Dp,player:Boolean) {
+    Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom).fillMaxWidth(.92f)
+        .height(height).clip(CircleShape)) {
+        if(android.os.Build.VERSION.SDK_INT>=31) {
+            Box(Modifier.matchParentSize().blur(18.dp).drawBehind {
+                translate((size.width-layer.size.width)/2f,size.height+bottom.toPx()-layer.size.height) {
+                    drawLayer(layer)
+                }
+            })
+        } else Box(Modifier.matchParentSize().background(MuMu.ink.copy(.8f)))
+        if(player) Box(Modifier.matchParentSize().background(Color(0xd1121212))
+            .border(1.dp,Color.White.copy(.09f),CircleShape))
     }
 }

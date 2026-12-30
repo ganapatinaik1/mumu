@@ -113,3 +113,9 @@ React Router still controls the route stack and the bottom navigation. React ret
 3. Type quickly, switch Search categories, use recent searches, open a result and return. Check the player and footer while the keyboard is open.
 4. Scroll Home vertically and swipe a shelf, open a detail page and return. Check refresh, discovery chips, profile switching and unavailable artwork.
 5. Check the full player, queue and Back above each screen. Review on the A35 before merging. To return to Phase 4, install a same-signature build of `e23ce02` over the app without clearing data. No database migration is required.
+
+### Floating controls on native browsing screens
+
+The Compose feed extends behind the footer. The WebView provides the footer measurements and React Router handles tab destinations. On those screens MuMuNavigationBar renders above the feed and the web tabs are inert. PlayerUiPlugin keeps the interactive player above BrowseUiPlugin. The list reserves trailing space equal to the measured footer plus 20 dp so the last row can scroll clear. Android 12 and later reuse the feed graphics layer for two clipped blurs. Older devices use tinted pill backgrounds. Web screens and web player fallback retain the original footer.
+
+On device, scroll a bright shelf behind both pills, confirm the last item clears the footer, open the full player, and switch between native Search and the web profile screen.

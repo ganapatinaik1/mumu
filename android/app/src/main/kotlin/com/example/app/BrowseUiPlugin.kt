@@ -10,6 +10,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
+internal data class FooterBounds(val inset:Int=0,val navBottom:Int=0,val playerBottom:Int=0)
 internal data class BrowsePlayback(val id:String="",val playing:Boolean=false)
 internal class BrowseState(val page:JSONObject,val revision:String)
 
@@ -19,6 +20,7 @@ class BrowseUiPlugin : Plugin() {
     private var view:ComposeView?=null
     private var state by mutableStateOf<BrowseState?>(null)
     private val playback=mutableStateOf(BrowsePlayback())
+    private var footer by mutableStateOf(FooterBounds())
     private var visible=false
     private var blocked=false
     // Only positions, never profile data. React Activity reuses the same owner on Home.
@@ -33,6 +35,7 @@ class BrowseUiPlugin : Plugin() {
         owner=""
         state=null
         playback.value=BrowsePlayback()
+        footer=FooterBounds()
         visible=false
         blocked=false
     }
@@ -47,7 +50,7 @@ class BrowseUiPlugin : Plugin() {
         root.addView(host,FrameLayout.LayoutParams(1,1))
         host.setContent {
             state?.let { snapshot ->
-                BrowseScreen(snapshot,playback,id,positions) { index,value,input ->
+                BrowseScreen(snapshot,playback,footer,id,positions) { index,value,input ->
                     if(owner==id && visible && !blocked) notifyListeners("action",JSObject()
                         .put("owner",id).put("revision",snapshot.revision)
                         .put("index",index).put("value",value).put("input",input))
@@ -69,6 +72,7 @@ class BrowseUiPlugin : Plugin() {
             leftMargin=origin[0]-parent[0]+px("left")
             topMargin=origin[1]-parent[1]+px("top")
         }
+        footer=FooterBounds(px("inset"),px("navBottom"),px("playerBottom"))
         visible=json.optBoolean("visible")
     }
 

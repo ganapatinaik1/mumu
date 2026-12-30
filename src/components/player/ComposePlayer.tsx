@@ -173,7 +173,7 @@ export function ComposePlayer({onFailure}:{onFailure:()=>void}) {
   },[ready,update]);
 
   return <>
-    <div ref={slot} className="relative w-[92%]" style={{height:friend?112:66}} aria-hidden="true">
+    <div ref={slot} data-native-player="" className="relative w-[92%]" style={{height:friend?112:66}} aria-hidden="true">
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[66px]">
         <PlayerGlass cover={resolveCover(song)}/>
       </div>

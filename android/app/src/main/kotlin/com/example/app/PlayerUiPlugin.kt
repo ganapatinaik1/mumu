@@ -74,7 +74,8 @@ class PlayerUiPlugin : Plugin() {
         detach()
         owner = id
         val root = activity.findViewById<FrameLayout>(android.R.id.content)
-        val host = ComposeView(activity)
+        // The interactive player must stay above later-mounted browsing screens.
+        val host = ComposeView(activity).apply { translationZ=1f }
         view = host
         host.visibility = View.INVISIBLE
         root.addView(host,FrameLayout.LayoutParams(1,1))

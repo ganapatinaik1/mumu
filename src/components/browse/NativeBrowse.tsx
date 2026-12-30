@@ -1,3 +1,4 @@
+import {useLocation,useNavigate} from 'react-router-dom';
 import {extractYTVideoId} from '../../services/ytmusicClient';
 import {Capacitor,registerPlugin,type PluginListenerHandle} from '@capacitor/core';
 import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
@@ -44,6 +45,8 @@ export function NativeBrowse({page,children,blocked=false}:{page:Page;children:(
 
 function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) {
   const {user}=useAuth();
+  const navigate=useNavigate();
+  const {pathname}=useLocation();
   const {currentSong,isPlaying,playNext,addToQueue}=usePlayer();
   const {accentHex}=useAccentTheme();
   const {data:lists=[]}=useMyPlaylists(user?.id);
@@ -55,7 +58,7 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
   const [ready,setReady]=useState(0);
   const actions:Array<(value:string)=>void>=[];
   // Never send Song objects, playback URLs, account tokens or executable code.
-  const payload=JSON.stringify({...page,accent:accentHex,
+  const payload=JSON.stringify({...page,accent:accentHex,route:pathname,navigate:(path:string)=>navigate(path),
     playlists:lists.filter(p=>!p.is_system).map(p=>({id:p.id,title:p.name}))},(key,value)=>{
     if(key==='track'){
       const song:Song=value;
@@ -73,6 +76,7 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
   useLayoutEffect(()=>{
     const host=slot.current!;
     const footer=document.querySelector<HTMLElement>('[data-player-footer]');
+    const nav=footer?.querySelector('nav');
     let alive=true,frame=0,previous='';
     function error(){if(alive) state.current.fail();}
     const listener=native.addListener('action',event=>{
@@ -88,7 +92,15 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
       const {top,left,width,height}=host.getBoundingClientRect();
       const h=Math.max(0,Math.min(height,(footer?.getBoundingClientRect().top??innerHeight)-top));
       const visible=h>0 && document.elementFromPoint(left+width/2,top+h/2)===host;
-      const bounds={top,left,width,height:h,viewport:innerWidth,visible};
+      const bar=nav?.getBoundingClientRect();
+      const player=footer?.querySelector('[data-native-player]')?.getBoundingClientRect();
+      // Use the measured slots, including gesture insets. A fallback web player
+      // still needs the original unobstructed WebView footer.
+      const floating=!!bar && bar.height>0 && (!!player || footer?.firstElementChild===nav);
+      if(nav) nav.inert=floating && visible;
+      const bounds={top,left,width,height:floating?height:h,viewport:innerWidth,visible,
+        inset:floating?height-h:0,navBottom:floating?top+height-bar.bottom:0,
+        playerBottom:floating && player?top+height-player.bottom:0};
       const key=JSON.stringify(bounds);
       if(key!==previous){previous=key;void native.update({op:'layout',owner,...bounds}).catch(error);}
     }
@@ -102,6 +114,7 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
       setReady(n=>n+1);
       resize.observe(host);
       if(footer) resize.observe(footer);
+      if(nav) resize.observe(nav);
       overlays.observe(document.body,{subtree:true,childList:true});
       window.addEventListener('resize',schedule);
       window.visualViewport?.addEventListener('resize',schedule);
@@ -109,6 +122,7 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
     }).catch(error);
     return ()=>{
       alive=false;
+      if(nav) nav.inert=false;
       resize.disconnect();overlays.disconnect();cancelAnimationFrame(frame);
       window.removeEventListener('resize',schedule);
       window.visualViewport?.removeEventListener('resize',schedule);
