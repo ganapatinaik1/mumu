@@ -111,6 +111,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   const [queue, setQueue] = useState<Song[]>([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoadingTrack,setIsLoadingTrack] = useState(false);
+  // A pause during URL resolution must survive until the source is ready.
+  const resolving=useRef<{id:string;autoplay:boolean}|null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(0.8);
@@ -231,6 +234,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     audio.play()
       .catch((err) => {
         if (err.name === 'AbortError') return;
+        setIsLoadingTrack(false);
         console.warn('Playback deferred:', err);
         setIsPlaying(false);
         pendingPlay.current = false;
@@ -255,7 +259,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     const onTimeUpdate = () => setCurrentTime(audio.currentTime);
     const onDurationChange = () => setDuration(isFinite(audio.duration) ? audio.duration : 0);
     const onPlay = () => { setIsPlaying(true); pendingPlay.current = false; };
-    const onPause = () => { pendingPlay.current = false; setIsPlaying(false); };
+    const onPause = () => { setIsLoadingTrack(false); pendingPlay.current = false; setIsPlaying(false); };
 
     // This fires as soon as the browser has enough data to begin playback.
     // We fire play() here — this is the earliest possible moment.
@@ -267,6 +271,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     };
 
     const onEnded = () => {
+      setIsLoadingTrack(false);
       const q = queue_ref.current;
       const idx = currentIndex_ref.current;
       const repeat = repeatMode_ref.current;
@@ -313,10 +318,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       }, 4000);
     };
 
-    const onWaiting = () => handleStall();
+    const onWaiting = () => {
+      if (!audio.paused && !audio.ended) setIsLoadingTrack(true);
+      handleStall();
+    };
     const onStalled = () => handleStall();
 
     const onPlaying = () => {
+      setIsLoadingTrack(false);
       if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
 
       // Defer background caching by 5s so initial playback network buffer is not choked
@@ -332,6 +341,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Handle playback errors (e.g. offline and not cached)
     const onError = () => {
+      setIsLoadingTrack(false);
       const currentSong = activeSong.current;
       if (currentSong) {
         if (!navigator.onLine) {
@@ -345,6 +355,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Clear error when playback succeeds
     const onCanPlayForError = () => {
+      if (audio.native) setIsLoadingTrack(false);
       setPlaybackError(null);
     };
 
@@ -398,7 +409,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       URL.revokeObjectURL(activeBlobUrlRef.current);
       activeBlobUrlRef.current = null;
     }
-    if (!song?.audio_url) return;
+    if (!song?.audio_url) {
+      resolving.current=null;
+      setIsLoadingTrack(false);
+      return;
+    }
+    const request = resolving.current?.id===song.id ? resolving.current :
+      {id:song.id,autoplay:restoring.current?.id!==song.id};
+    resolving.current=request;
+    setIsLoadingTrack(request.autoplay);
+    setPlaybackError(null);
 
     let cancelled = false;
 
@@ -416,14 +436,17 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       if (url.startsWith('blob:')) activeBlobUrlRef.current = url;
       setSource(url,song,connected && account ? {account,song,video:extractYTVideoId(song.audio_url)||undefined,
         cache:offlineCacheEnabled,quality:audioQuality,limit:cacheLimitBytes} : undefined);
+      resolving.current=null;
       const resume = restoring.current;
       restoring.current = null;
       if (resume?.id===song.id) {
+        setIsLoadingTrack(false);
         pendingPlay.current = false;
         audio.currentTime = resume.position;
         setCurrentTime(resume.position);
         return;
       }
+      if (!request.autoplay) return;
       pendingPlay.current = !audio.native;
       setIsPlaying(true);
       if (!song.audio_url?.startsWith('ytmusic://')) incrementPlayCount(song.id);
@@ -431,7 +454,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       await audio.play();
       if (!cancelled) pendingPlay.current = false;
     }).catch(error=>{
-      if (cancelled || error?.name==='AbortError') return;
+      if (cancelled) return;
+      resolving.current=null;
+      setIsLoadingTrack(false);
+      if (error?.name==='AbortError') return;
       pendingPlay.current = false;
       setIsPlaying(false);
       setPlaybackError('Could not start playback. Please retry.');
@@ -516,14 +542,23 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const togglePlay = useCallback(() => {
-    if (!audio.src) return;
+    if (!audio.src) {
+      const request=resolving.current;
+      if (!request || request.id!==activeSong.current?.id || restoring.current?.id===request.id) return;
+      request.autoplay=!request.autoplay;
+      setIsLoadingTrack(request.autoplay);
+      notifySyncControl(request.autoplay?'play':'pause');
+      return;
+    }
     if (audio.paused) {
+      if (audio.readyState<3) setIsLoadingTrack(true);
       setIsPlaying(true);
       attemptPlay();
       notifySyncControl('play');
     } else {
       pendingPlay.current = false;
       audio.pause();
+      setIsLoadingTrack(false);
       setIsPlaying(false);
       notifySyncControl('pause');
     }
@@ -773,6 +808,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       currentIndex,
       currentSong,
       isPlaying,
+      isLoadingTrack,
       currentTime: 0,
       duration: 0,
       volume,
@@ -801,6 +837,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       currentIndex,
       currentSong,
       isPlaying,
+      isLoadingTrack,
       volume,
       isMuted,
       repeatMode,

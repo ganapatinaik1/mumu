@@ -94,6 +94,7 @@ class NativePlaybackService : MediaSessionService() {
         state.put("ready", player.playbackState == Player.STATE_READY)
         state.put("ended", player.playbackState == Player.STATE_ENDED)
         state.put("playing", player.isPlaying)
+        state.put("buffering", player.playbackState == Player.STATE_BUFFERING)
         state.put("requested", player.playWhenReady)
         state.put("failed", player.playerError != null)
         if (control != null) state.put("control", control)

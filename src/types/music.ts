@@ -74,6 +74,7 @@ export interface PlayerState {
   queue: Song[];
   currentIndex: number;
   isPlaying: boolean;
+  isLoadingTrack: boolean;
   currentTime: number;
   duration: number;
   volume: number;

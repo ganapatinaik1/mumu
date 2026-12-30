@@ -18,8 +18,8 @@ import { OverflowMenu } from './OverflowMenu';
 
 // ─── Progress Bar ───────────────────────────────────────────────────────────
 const FullProgressBar: React.FC<{
-  currentTime: number; duration: number; onSeek: (t: number) => void; accentRgb: string; songId?: string;
-}> = ({ currentTime, duration, onSeek, accentRgb, songId }) => {
+  currentTime: number; duration: number; onSeek: (t: number) => void; accentRgb: string; songId?: string; loading:boolean;
+}> = ({ currentTime, duration, onSeek, accentRgb, songId, loading }) => {
   const barRef = useRef<HTMLDivElement>(null);
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -70,6 +70,9 @@ const FullProgressBar: React.FC<{
             transition={{ opacity: { duration: 0.2, ease: 'easeOut' } }}
           />
         </motion.div>
+        {loading && <div role="status" aria-label="Loading track"
+          className="absolute inset-0 rounded-full pointer-events-none motion-safe:animate-pulse"
+          style={{background:`linear-gradient(90deg,rgba(${accentRgb},.3),rgba(255,255,255,.72),rgba(${accentRgb},.3))`}}/>}
       </div>
       <div className="flex items-center justify-between mt-1.5">
         <span className="text-[11px] text-white/50 tabular-nums w-10">{formatTime(currentTime)}</span>
@@ -90,7 +93,7 @@ interface Props {
 
 export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
   const {
-    currentSong, isPlaying,
+    currentSong, isPlaying, isLoadingTrack,
     togglePlay, next, prev, seek,
     queue, playbackError,
   } = usePlayer();
@@ -243,7 +246,7 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
 
                 {/* Progress */}
                 <div className="w-[93%] mb-2 flex-shrink-0">
-                  <FullProgressBar currentTime={currentTime} duration={duration} onSeek={seek} accentRgb={accentRgb} songId={currentSong.id} />
+                  <FullProgressBar loading={isLoadingTrack} currentTime={currentTime} duration={duration} onSeek={seek} accentRgb={accentRgb} songId={currentSong.id} />
                 </div>
 
                 {/* Transport Controls — plain icons, Apple Music style */}
@@ -253,7 +256,7 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
                   </button>
 
                   <button onClick={togglePlay} className="p-2 active:scale-90 transition-transform text-white">
-                    {isPlaying
+                    {isPlaying || isLoadingTrack
                       ? <Pause className="h-11 w-11 fill-current" />
                       : <Play className="h-11 w-11 fill-current translate-x-0.5" />
                     }

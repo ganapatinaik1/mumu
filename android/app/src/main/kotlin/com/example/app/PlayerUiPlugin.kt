@@ -29,6 +29,7 @@ internal class PlayerModel(json:JSONObject) {
     val index = json.getInt("index")
     val track = queue[index]
     val playing = json.optBoolean("playing")
+    val loading = json.optBoolean("loading")
     val favorite = json.optBoolean("favorite")
     val shuffle = json.optBoolean("shuffle")
     val repeat = json.optString("repeat")
