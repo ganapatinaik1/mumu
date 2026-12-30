@@ -1,3 +1,4 @@
+import { androidData, data, profile, restoredQueues } from '../services/nativeData';
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { apiFetch } from '../services/api';
 import { normalizeProfile } from '../services/normalize';
@@ -102,7 +103,13 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // One ordered stream per friendship. Only explicit controls change the leader.
   useEffect(() => {
     if (!activeSession || !user || activeSession.status !== 'active') return;
+    if (activeSession.host_id!==user.id && activeSession.guest_id!==user.id) return;
     const path = '/api/sync/sessions/' + activeSession.id + '/state';
+    const generation = crypto.randomUUID();
+    const account = user.id;
+    let native = androidData;
+    let removeListener: (()=>Promise<void>)|undefined;
+    let nativeTarget = 0, received = 0;
     let closed = false, busy = false, initialized = false;
     let snapshot: any = null;
     let offset = 0, best = Infinity, lastSent = 0;
@@ -112,8 +119,21 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let remoteQueue: typeof queue | undefined;
     let remoteIndex = -1;
     let loading = false;
-    const position = () => snapshot.currentTime + (snapshot.isPlaying
+    const position = () => native ? nativeTarget + (snapshot.isPlaying ? (performance.now()-received)/1000 : 0)
+      : snapshot.currentTime + (snapshot.isPlaying
       ? Math.max(0, Date.now() + offset - snapshot.timestamp) / 1000 : 0);
+    function adopt() {
+      const q = snapshot.queue || [snapshot.song];
+      const index = snapshot.index ?? 0;
+      if (player.current.currentSong?.id !== snapshot.song.id ||
+          player.current.currentIndex !== index || q.length !== player.current.queue.length ||
+          q.some((song: any, i: number) => song.id !== player.current.queue[i]?.id)) {
+        loading = player.current.currentSong?.id !== snapshot.song.id;
+        remoteQueue = q;
+        remoteIndex = index;
+        playQueue(q, index);
+      }
+    }
     function align() {
       if (!snapshot || loading || pending || audio.readyState < 1 ||
           player.current.currentSong?.id !== snapshot.song.id || audio.seeking) return;
@@ -138,6 +158,13 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     async function pump() {
       if (busy || closed) return;
+      if (native) {
+        if (!initialized) return;
+        const command = pending;
+        pending = null;
+        void profile(account,'sendSync',{generation,command}).catch(console.warn);
+        return;
+      }
       busy = true;
       clearTimeout(timer);
       const command = initialized && pending;
@@ -165,16 +192,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         initialized = true;
         if (response.sync_state && !pending) {
           snapshot = response.sync_state;
-          const q = snapshot.queue || [snapshot.song];
-          const index = snapshot.index ?? 0;
-          if (player.current.currentSong?.id !== snapshot.song.id ||
-              player.current.currentIndex !== index || q.length !== player.current.queue.length ||
-              q.some((song: any, i: number) => song.id !== player.current.queue[i]?.id)) {
-            loading = player.current.currentSong?.id !== snapshot.song.id;
-            remoteQueue = q;
-            remoteIndex = index;
-            playQueue(q, index);
-          }
+          adopt();
           align();
         } else if (!snapshot && !pending && response.host_id === user.id) {
           send('init');
@@ -196,6 +214,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     localChange.current = () => {
       const {queue, currentIndex, currentSong} = player.current;
+      if (restoredQueues.has(queue)) return;
       if (queue === remoteQueue && currentIndex === remoteIndex) { remoteQueue = undefined; return; }
       loading = false;
       if (currentSong?.id !== snapshot?.song.id) send('track', true);
@@ -217,8 +236,49 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     window.addEventListener('mumu-seek', seek);
     audio.addEventListener('loadedmetadata', ready);
     document.addEventListener('visibilitychange', resume);
-    void pump();
+    async function start() {
+      if (native) {
+        try {
+          const listener = await data.addListener('friendState',event=>{
+            if (closed || event.generation!==generation) return;
+            if (event.ended) { setActiveSession(null); return; }
+            if (event.error) { console.warn('Sync command rejected',event.error); return; }
+            if (event.action==='init') { if (!pending) send('init'); return; }
+            if (event.snapshot) {
+              snapshot = event.snapshot;
+              if (snapshot.senderId!==account) adopt();
+            }
+            if (!snapshot || snapshot.revision!==event.revision) return;
+            nativeTarget = event.target;
+            received = performance.now();
+            if (!event.handled && snapshot.senderId!==account) align();
+            if (event.action==='heartbeat' && !audio.native && !audio.paused && !loading &&
+                snapshot.song.id===player.current.currentSong?.id) send('heartbeat');
+          });
+          if (closed) { await listener.remove(); return; }
+          removeListener = ()=>listener.remove();
+          await profile(account,'startSync',{session:activeSession!.id,generation});
+          if (closed) {
+            await data.run({op:'stopSync',account,generation});
+            return;
+          }
+          initialized = true;
+          if (pending) void pump();
+          return;
+        } catch {
+          void removeListener?.();
+          removeListener=undefined;
+          native=false;
+        }
+      }
+      void pump();
+    }
+    void start();
     return () => {
+      if (native) {
+        void removeListener?.();
+        void data.run({op:'stopSync',account,generation}).catch(()=>{});
+      }
       closed = true;
       audio.removeEventListener('ended', ended, true);
       clearTimeout(timer);

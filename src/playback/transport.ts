@@ -1,6 +1,10 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { Song } from '../types/music';
 
+export interface TrackInfo {
+  account:string; song:Song; video?:string; cache:boolean; quality:string; limit:number;
+}
+
 interface NativeState {
   token: string;
   position: number;
@@ -14,7 +18,7 @@ interface NativeState {
 }
 
 interface PlaybackPlugin {
-  open(options: {token:string; url:string; title:string; artist?:string; album?:string; artwork?:string; volume:number}): Promise<void>;
+  open(options: {info?:TrackInfo; token:string; url:string; title:string; artist?:string; album?:string; artwork?:string; volume:number}): Promise<void>;
   command(options: {token:string; action:'play'|'pause'|'seek'|'volume'|'close'; value?:number}): Promise<void>;
   addListener(event:'state', callback:(data:NativeState)=>void): Promise<PluginListenerHandle>;
   addListener(event:'disconnected', callback:(data:{token:string})=>void): Promise<PluginListenerHandle>;
@@ -172,6 +176,11 @@ class Transport extends EventTarget {
     if (generation!==this.generation) return;
     this.token='';
     this.switching=false;
+    if (this.url.startsWith('mumu-cache://')) {
+      this.wanted=false;
+      this.fire('error');
+      return;
+    }
     this.startWeb();
     if (this.position>0) this.web.currentTime=this.position;
     this.fire('enginechange');
@@ -180,11 +189,11 @@ class Transport extends EventTarget {
     });
   }
 
-  select(url:string,song:Song) {
+  select(url:string,song:Song,info?:TrackInfo) {
     if (this.url) this.reset();
     this.url=url;
     // Blob cache entries and loopback proxy URLs remain owned by the WebView.
-    if (!nativeAvailable || !url.startsWith('https://')) {
+    if (!nativeAvailable || !(url.startsWith('https://') || url.startsWith('mumu-cache://'))) {
       this.startWeb();
       return;
     }
@@ -196,14 +205,14 @@ class Transport extends EventTarget {
     ]);
     this.opening=this.listeners.then(async()=>{
       if (this.token!==token) return;
-      await engine.open({token,url,title:song.title,artist:song.artist?.name,album:song.album?.title,
+      await engine.open({info,token,url,title:song.title,artist:song.artist?.name,album:song.album?.title,
         artwork:song.cover_image_url || song.album?.cover_image_url || undefined,volume:this.muted ? 0 : this.volume});
     }).catch(()=>this.fallback(token));
   }
 }
 
 export const audio = new Transport();
-export const setSource = (url:string,song:Song)=>audio.select(url,song);
+export const setSource = (url:string,song:Song,info?:TrackInfo)=>audio.select(url,song,info);
 export const subscribeEngine = (listener:()=>void) => {
   audio.addEventListener('enginechange',listener);
   return ()=>audio.removeEventListener('enginechange',listener);

@@ -49,7 +49,7 @@ class NativePlaybackPlugin : Plugin() {
                 .setArtist(call.getString("artist")).setAlbumTitle(call.getString("album"))
             call.getString("artwork")?.let { Uri.parse(it) }?.takeIf { it.scheme == "https" }?.let { metadata.setArtworkUri(it) }
             engine.open(requireNotNull(token), requireNotNull(call.getString("url")), metadata.build(),
-                call.getDouble("volume", 1.0)!!.toFloat()) { notifyListeners("state", it) }
+                call.getDouble("volume", 1.0)!!.toFloat(), call.getObject("info")) { notifyListeners("state", it) }
             call.resolve()
         } catch (_: Exception) {
             disconnect("Cannot load track")

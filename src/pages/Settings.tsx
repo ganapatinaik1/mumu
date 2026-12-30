@@ -1,3 +1,4 @@
+import { androidData, profile } from '../services/nativeData';
 import { searchHistoryKey } from '../hooks/useSearchHistory';
 import { useLyricsProvider } from '../hooks/useLyricsProvider';
 import { apiFetch } from '../services/api';
@@ -141,6 +142,7 @@ export const Settings: React.FC = () => {
     localStorage.removeItem('mumu:lyrics-provider:'+user?.id);
     localStorage.removeItem('mumu:pending-listens:'+user?.id);
     localStorage.removeItem('mumu:listens:'+user?.id);
+    if (androidData && user) await profile(user.id,'purge').catch(console.warn);
     await signOut();
     await clearAllCache().catch(console.warn);
     window.location.replace('/login');
@@ -205,11 +207,17 @@ export const Settings: React.FC = () => {
   const refreshCacheStats = useCallback(() => {
     setCacheSize(getCacheSize());
     setCachedSongCount(getCachedSongCount());
-  }, []);
+    if (androidData && user) void profile<{bytes:number;count:number}>(user.id,'stats',{limit:cacheLimitBytes})
+      .then(stats=>{
+        setCacheSize(getCacheSize()+stats.bytes);
+        setCachedSongCount(getCachedSongCount()+stats.count);
+      }).catch(console.warn);
+  }, [user?.id,cacheLimitBytes]);
 
   const handleClearCache = useCallback(async () => {
     setClearingCache(true);
     try {
+      if (androidData && user) await profile(user.id,'clear');
       await clearAllCache();
       refreshCacheStats();
     } catch {

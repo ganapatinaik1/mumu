@@ -7,6 +7,11 @@ import android.os.Binder
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -22,12 +27,21 @@ import com.getcapacitor.JSObject
 // A single resolved recording per request. The existing queue still decides what to play next.
 @UnstableApi
 class NativePlaybackService : MediaSessionService() {
-    companion object { const val LOCAL = "com.example.app.BIND_PLAYBACK" }
+    companion object {
+        const val LOCAL = "com.example.app.BIND_PLAYBACK"
+        internal var current: NativePlaybackService? = null
+            private set
+    }
+    private var profile: String? = null
+    private var songId: String? = null
     inner class LocalBinder : Binder() { val service get() = this@NativePlaybackService }
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var player: ExoPlayer
     private var session: MediaSession? = null
-    private var token: String? = null
+    private var checkpointAt = 0L
+    private var checkpointPosition = -1L
+    private var meter: ListenMeter? = null
+    @Volatile private var token: String? = null
     private var emit: ((JSObject) -> Unit)? = null
 
     private val tick = object : Runnable {
@@ -40,6 +54,7 @@ class NativePlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        current = this
         player = ExoPlayer.Builder(this)
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
@@ -47,6 +62,7 @@ class NativePlaybackService : MediaSessionService() {
             .build()
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
+                if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) meter?.discontinuity()
                 snapshot()
                 handler.removeCallbacks(tick)
                 if (player.isPlaying) handler.postDelayed(tick, 300)
@@ -67,6 +83,8 @@ class NativePlaybackService : MediaSessionService() {
 
     private fun snapshot(control: String? = null) {
         val key = token ?: return
+        meter?.sample(player)
+        checkpoint()
         val state = JSObject()
         state.put("token", key)
         state.put("position", player.currentPosition.coerceAtLeast(0) / 1000.0)
@@ -78,6 +96,32 @@ class NativePlaybackService : MediaSessionService() {
         state.put("failed", player.playerError != null)
         if (control != null) state.put("control", control)
         emit?.invoke(state)
+    }
+
+    // Keep updating position when the WebView is suspended. Never replace a newer queue.
+    private fun checkpoint() {
+        val a = profile ?: return
+        val id = songId ?: return
+        val now = SystemClock.elapsedRealtime()
+        val ended = player.playbackState==Player.STATE_ENDED
+        val position = if (ended) 0L else player.currentPosition
+        if (position==checkpointPosition || (!ended && player.playbackState!=Player.STATE_READY)) return
+        if (player.isPlaying && now-checkpointAt<10000) return
+        checkpointAt = now
+        checkpointPosition = position
+        val c = applicationContext
+        val generation = token
+        LocalData.io.launch {
+            runCatching {
+                val key = stringPreferencesKey("resume:$a")
+                c.settings.edit { prefs ->
+                    if (a!=LocalData.account || generation!=token) return@edit
+                    val saved = JSONObject(prefs[key] ?: return@edit)
+                    val song = saved.getJSONArray("queue").optJSONObject(saved.getInt("index"))
+                    if (song?.optString("id")==id) prefs[key]=saved.put("position",position/1000.0).toString()
+                }
+            }.onFailure { android.util.Log.w("MuMu","Unable to checkpoint playback") }
+        }
     }
 
     // System controls act on the real player. Only external actions are echoed into friend sync.
@@ -102,17 +146,37 @@ class NativePlaybackService : MediaSessionService() {
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) = seekTo(positionMs)
     }
 
-    fun open(key: String, url: String, metadata: MediaMetadata, volume: Float, listener: (JSObject) -> Unit) {
+    fun open(key: String, url: String, metadata: MediaMetadata, volume: Float, info: JSObject?, listener: (JSObject) -> Unit) {
         val uri = Uri.parse(url)
-        require(uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null)
+        val cached = info?.optBoolean("cache")==true
+        require((uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null)
+            || (cached && uri.scheme=="mumu-cache"))
         token = null
         player.pause()
         player.volume = volume.coerceIn(0f, 1f)
-        player.setMediaItem(MediaItem.Builder().setMediaId(key).setUri(uri).setMediaMetadata(metadata).build())
+        val item = MediaItem.Builder().setMediaId(key).setUri(uri).setMediaMetadata(metadata).build()
+        if (cached) player.setMediaSource(AudioCache.source(this,item,uri,requireNotNull(info)))
+        else player.setMediaItem(item)
+        checkpointAt = SystemClock.elapsedRealtime()
+        checkpointPosition = -1L
+        profile = info?.optString("account")
+        songId = info?.optJSONObject("song")?.optString("id")
+        meter = info?.takeIf { it.has("video") }?.let { ListenMeter(applicationContext,it) }
         emit = listener
         token = key
         player.prepare()
         snapshot()
+    }
+
+    // Called on the player looper. Corrections never emit local control commands.
+    internal fun reconcile(a: String,id: String,leader: Boolean,target: Double,playing: Boolean): Pair<Double,Boolean>? {
+        if (token==null || a!=profile || songId!=id || player.playbackState!=Player.STATE_READY) return null
+        val position = player.currentPosition / 1000.0
+        if (!leader && target >= 0 && (player.duration<=0 || target*1000 < player.duration)) {
+            if (kotlin.math.abs(position-target)>0.45) player.seekTo((target*1000).toLong())
+            if (player.playWhenReady!=playing) player.playWhenReady=playing
+        }
+        return position to player.isPlaying
     }
 
     fun command(key: String, action: String, value: Double) {
@@ -142,6 +206,7 @@ class NativePlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        if (current===this) current=null
         token = null
         emit = null
         handler.removeCallbacks(tick)

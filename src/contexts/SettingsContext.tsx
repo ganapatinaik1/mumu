@@ -1,3 +1,4 @@
+import { androidData, data } from '../services/nativeData';
 import React, { createContext, useContext, useState } from 'react';
 import { setCacheLimit } from '../services/offlineCache';
 
@@ -37,6 +38,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const setAudioQuality = (q: AudioQuality) => {
     setAudioQualityState(q);
+    edited.current = true;
     localStorage.setItem(AUDIO_QUALITY_KEY, q);
   };
 
@@ -47,6 +49,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const setOfflineCacheEnabled = (enabled: boolean) => {
     setOfflineCacheEnabledState(enabled);
+    edited.current = true;
     localStorage.setItem(OFFLINE_CACHE_KEY, String(enabled));
   };
 
@@ -57,9 +60,29 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const setCacheLimitBytes = (bytes: number) => {
     setCacheLimitBytesState(bytes);
+    edited.current = true;
     localStorage.setItem(CACHE_LIMIT_KEY, String(bytes));
     setCacheLimit(bytes);
   };
+
+  const [loaded,setLoaded] = useState(false);
+  const edited = React.useRef(false);
+  React.useEffect(()=>{
+    if (!androidData) return;
+    type AudioPrefs = Pick<SettingsContextType,'audioQuality'|'offlineCacheEnabled'|'cacheLimitBytes'>;
+    void data.run<{value:AudioPrefs}>({op:'preferences',value:{audioQuality,offlineCacheEnabled,cacheLimitBytes}})
+      .then(({value})=>{
+        if (!edited.current) {
+          setAudioQualityState(value.audioQuality);
+          setOfflineCacheEnabledState(value.offlineCacheEnabled);
+          setCacheLimitBytesState(value.cacheLimitBytes);
+        }
+        setLoaded(true);
+      }).catch(console.warn);
+  },[]);
+  React.useEffect(()=>{
+    if (loaded) void data.run({op:'preferences',write:true,value:{audioQuality,offlineCacheEnabled,cacheLimitBytes}}).catch(console.warn);
+  },[loaded,audioQuality,offlineCacheEnabled,cacheLimitBytes]);
 
   // Sync initial cache limit with the offlineCache service
   React.useEffect(() => {
