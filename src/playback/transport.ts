@@ -176,6 +176,11 @@ class Transport extends EventTarget {
     if (generation!==this.generation) return;
     this.token='';
     this.switching=false;
+    if (this.url.startsWith('mumu-cache://')) {
+      this.wanted=false;
+      this.fire('error');
+      return;
+    }
     this.startWeb();
     if (this.position>0) this.web.currentTime=this.position;
     this.fire('enginechange');
@@ -188,7 +193,7 @@ class Transport extends EventTarget {
     if (this.url) this.reset();
     this.url=url;
     // Blob cache entries and loopback proxy URLs remain owned by the WebView.
-    if (!nativeAvailable || !url.startsWith('https://')) {
+    if (!nativeAvailable || !(url.startsWith('https://') || url.startsWith('mumu-cache://'))) {
       this.startWeb();
       return;
     }

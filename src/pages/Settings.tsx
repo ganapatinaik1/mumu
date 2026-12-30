@@ -207,11 +207,17 @@ export const Settings: React.FC = () => {
   const refreshCacheStats = useCallback(() => {
     setCacheSize(getCacheSize());
     setCachedSongCount(getCachedSongCount());
-  }, []);
+    if (androidData && user) void profile<{bytes:number;count:number}>(user.id,'stats',{limit:cacheLimitBytes})
+      .then(stats=>{
+        setCacheSize(getCacheSize()+stats.bytes);
+        setCachedSongCount(getCachedSongCount()+stats.count);
+      }).catch(console.warn);
+  }, [user?.id,cacheLimitBytes]);
 
   const handleClearCache = useCallback(async () => {
     setClearingCache(true);
     try {
+      if (androidData && user) await profile(user.id,'clear');
       await clearAllCache();
       refreshCacheStats();
     } catch {

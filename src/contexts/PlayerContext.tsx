@@ -69,6 +69,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // Check if this version of the song is cached (single read, no double blob load)
       if (offlineCacheEnabled) {
+        if (androidData && account) {
+          const cached = await profile<{hit:boolean}>(account,'cached',{id:song.id,quality:audioQuality,limit:cacheLimitBytes})
+            .catch(()=>null);
+          if (cached?.hit) return 'mumu-cache://recording';
+        }
         const entry = getCacheEntry(song.id);
         if (entry && entry.quality === audioQuality) {
           const blobUrl = await getCachedBlobUrl(song.id);
@@ -89,7 +94,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       // Not cached — return streaming URL; cache will be saved during playback
       return streamingUrl;
     },
-    [audioQuality, offlineCacheEnabled]
+    [account, audioQuality, offlineCacheEnabled, cacheLimitBytes]
   );
 
   // Synchronous helper for getting the streaming URL (no cache check)
@@ -304,7 +309,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
 
       // Defer background caching by 5s so initial playback network buffer is not choked
-      if (pendingCacheRef.current) {
+      if (!audio.native && pendingCacheRef.current) {
         const cacheInfo = pendingCacheRef.current;
         pendingCacheRef.current = null;
         if (cacheTimer) clearTimeout(cacheTimer);

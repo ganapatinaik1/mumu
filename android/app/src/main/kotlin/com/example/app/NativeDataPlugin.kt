@@ -54,6 +54,7 @@ internal object LocalData {
     }
 }
 
+@androidx.media3.common.util.UnstableApi
 @CapacitorPlugin(name="NativeData")
 class NativeDataPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -129,6 +130,7 @@ class NativeDataPlugin : Plugin() {
         }
         require(a == LocalData.account)
         when (op) {
+            "cached","clear","stats" -> return AudioCache.inspect(c,a,data)
             "history" -> result.put("items",JSONArray(dao.history(a).map { JSONObject(it) }))
             "record" -> LocalData.record(c,a,requireNotNull(data.getString("video")),data.getJSONObject("song"),
                 data.getInt("seconds"),data.getBoolean("first"))
@@ -149,6 +151,7 @@ class NativeDataPlugin : Plugin() {
                 }
             }
             "purge" -> {
+                runCatching { AudioCache.inspect(c,a,JSObject().put("op","clear")) }
                 LocalData.account = null
                 WorkManager.getInstance(c).cancelUniqueWork("history:$a")
                 c.settings.edit { it.remove(resume); it.remove(SessionKey.owner); it.remove(SessionKey.secret) }

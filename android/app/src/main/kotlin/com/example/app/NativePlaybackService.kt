@@ -107,11 +107,15 @@ class NativePlaybackService : MediaSessionService() {
 
     fun open(key: String, url: String, metadata: MediaMetadata, volume: Float, info: JSObject?, listener: (JSObject) -> Unit) {
         val uri = Uri.parse(url)
-        require(uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null)
+        val cached = info?.optBoolean("cache")==true
+        require((uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null)
+            || (cached && uri.scheme=="mumu-cache"))
         token = null
         player.pause()
         player.volume = volume.coerceIn(0f, 1f)
-        player.setMediaItem(MediaItem.Builder().setMediaId(key).setUri(uri).setMediaMetadata(metadata).build())
+        val item = MediaItem.Builder().setMediaId(key).setUri(uri).setMediaMetadata(metadata).build()
+        if (cached) player.setMediaSource(AudioCache.source(this,item,uri,requireNotNull(info)))
+        else player.setMediaItem(item)
         meter = info?.takeIf { it.has("video") }?.let { ListenMeter(applicationContext,it) }
         emit = listener
         token = key
