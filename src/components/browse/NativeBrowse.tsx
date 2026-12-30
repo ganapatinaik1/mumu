@@ -60,6 +60,7 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
   const {data:stars}=useFavoriteSongIds(user?.id);
   const add=useAddSongToPlaylist(user?.id);
   const star=useToggleFavorite(user?.id);
+  const ownsFooter=useRef(false);
   const slot=useRef<HTMLDivElement>(null);
   const [owner]=useState(()=>crypto.randomUUID());
   const [ready,setReady]=useState(0);
@@ -104,7 +105,8 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
       // Use the measured slots, including gesture insets. A fallback web player
       // still needs the original unobstructed WebView footer.
       const floating=!!bar && bar.height>0 && (!!player || footer?.firstElementChild===nav);
-      if(nav) nav.inert=floating && visible;
+      ownsFooter.current=floating && visible;
+      if(nav) nav.inert=ownsFooter.current && !state.current.blocked;
       const bounds={top,left,width,height:floating?height:h,viewport:innerWidth,visible,
         inset:floating?height-h:0,navBottom:floating?top+height-bar.bottom:0,
         playerBottom:floating && player?top+height-player.bottom:0};
@@ -138,6 +140,8 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
     };
   },[owner]);
   useLayoutEffect(()=>{
+    const nav=document.querySelector<HTMLElement>('[data-player-footer] nav');
+    if(ownsFooter.current && nav) nav.inert=!blocked;
     if(ready) void native.update({op:'state',owner,revision,payload,blocked}).catch(()=>state.current.fail());
   },[owner,ready,revision,payload,blocked]);
   useLayoutEffect(()=>{

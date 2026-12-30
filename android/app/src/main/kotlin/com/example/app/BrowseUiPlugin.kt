@@ -29,8 +29,8 @@ class BrowseUiPlugin : Plugin() {
     private var state by mutableStateOf<BrowseState?>(null)
     private val playback=mutableStateOf(BrowsePlayback())
     private var footer by mutableStateOf(FooterBounds())
-    private var visible=false
-    private var blocked=false
+    private var visible by mutableStateOf(false)
+    private var blocked by mutableStateOf(false)
     // Only positions, never profile data. React Activity reuses the same owner on Home.
     private val positions=android.util.LruCache<String,Pair<Int,Int>>(24)
 
@@ -61,6 +61,12 @@ class BrowseUiPlugin : Plugin() {
         host.setContent {
             state?.let { snapshot ->
                 val id=snapshot.owner
+                val backTarget=snapshot.page.optJSONObject("hero")?.takeIf { it.has("back") } ?: snapshot.page
+                androidx.activity.compose.BackHandler(enabled=visible && !blocked && backTarget.has("back")) {
+                    if(owner==id && visible && !blocked) notifyListeners("action",JSObject()
+                        .put("owner",id).put("revision",snapshot.revision)
+                        .put("index",backTarget.getInt("back")).put("value",""))
+                }
                 key(id) { BrowseScreen(snapshot,playback,footer,id,positions) { index,value,input ->
                     if(owner==id && visible && !blocked) notifyListeners("action",JSObject()
                         .put("owner",id).put("revision",snapshot.revision)
@@ -111,5 +117,8 @@ class BrowseUiPlugin : Plugin() {
         } catch(e:Exception) { call.reject("Invalid browse state",e) }
     }
 
-    override fun handleOnDestroy() { activity.runOnUiThread { detach(true);positions.evictAll() } }
+    override fun handleOnDestroy() {
+        android.os.Handler(android.os.Looper.getMainLooper()).post { detach(true);positions.evictAll() }
+        super.handleOnDestroy()
+    }
 }
