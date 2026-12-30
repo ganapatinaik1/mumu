@@ -154,9 +154,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   const attemptPlay = useCallback(() => {
     if (!audio.src) return;
     audio.play()
-      .then(() => setIsPlaying(true))
       .catch((err) => {
-        if (err.name !== 'AbortError') console.warn('Playback deferred:', err);
+        if (err.name === 'AbortError') return;
+        console.warn('Playback deferred:', err);
         setIsPlaying(false);
         pendingPlay.current = false;
       });
@@ -180,7 +180,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     const onTimeUpdate = () => setCurrentTime(audio.currentTime);
     const onDurationChange = () => setDuration(isFinite(audio.duration) ? audio.duration : 0);
     const onPlay = () => { setIsPlaying(true); pendingPlay.current = false; };
-    const onPause = () => setIsPlaying(false);
+    const onPause = () => { pendingPlay.current = false; setIsPlaying(false); };
 
     // This fires as soon as the browser has enough data to begin playback.
     // We fire play() here — this is the earliest possible moment.
@@ -196,8 +196,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       const idx = currentIndex_ref.current;
       const repeat = repeatMode_ref.current;
       const shuffle = isShuffle_ref.current;
-      if (repeat === 'one') { audio.currentTime = 0; attemptPlay(); return; }
-      if (shuffle) { setCurrentIndex(Math.floor(Math.random() * q.length)); return; }
+      if (!q.length || idx<0) return;
+      if (repeat === 'one' || (repeat==='all' && q.length===1)) { audio.currentTime = 0; attemptPlay(); return; }
+      if (shuffle && q.length>1) {
+        const offset = 1+Math.floor(Math.random()*(q.length-1));
+        setCurrentIndex((idx+offset)%q.length);
+        return;
+      }
       const isLast = idx === q.length - 1;
       if (isLast) {
         if (repeat === 'all') setCurrentIndex(0);
@@ -426,11 +431,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const togglePlay = useCallback(() => {
+    if (!audio.src) return;
     if (audio.paused) {
       setIsPlaying(true);
       attemptPlay();
       notifySyncControl('play');
     } else {
+      pendingPlay.current = false;
       audio.pause();
       setIsPlaying(false);
       notifySyncControl('pause');
@@ -633,7 +640,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     if (native || !MediaSessionNative) return;
     const plugin = MediaSessionNative;
 
-    if (!currentSong || !audio.src || audio.native) { plugin.stop().catch(console.warn); return; }
+    if (!currentSong) { plugin.stop().catch(console.warn); return; }
+    if (!audio.src || audio.native) return;
     const update = () => plugin.updatePlaybackState({
       state: audio.paused ? 'paused' : 'playing',
       position: audio.currentTime,
@@ -666,6 +674,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     const stop = () => {
+      if (preloadTimerRef.current) clearTimeout(preloadTimerRef.current);
       if (!audio.native) MediaSessionNative?.stop().catch(console.warn);
       audio.reset();
     };

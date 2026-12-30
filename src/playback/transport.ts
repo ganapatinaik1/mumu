@@ -45,6 +45,8 @@ class Transport extends EventTarget {
   private position = 0;
   private seekTarget?: number;
   private prepared = false;
+  private switching = false;
+  private transportRevision = 0;
   private listeners?: Promise<PluginListenerHandle[]>;
   private opening: Promise<void> = Promise.resolve();
   private generation = 0;
@@ -84,7 +86,7 @@ class Transport extends EventTarget {
   }
 
   private receive(state:NativeState) {
-    if (state.token!==this.token) return;
+    if (state.token!==this.token || this.switching) return;
     if (state.failed) { void this.fallback(state.token); return; }
     const old = this.last;
     this.last = state;
@@ -112,9 +114,13 @@ class Transport extends EventTarget {
 
   private async send(action:'play'|'pause'|'seek'|'volume',value?:number) {
     const token = this.token;
+    const revision = this.transportRevision;
     try {
       await this.opening;
-      if (token!==this.token) return;
+      if (token!==this.token || this.switching) return;
+      // Play/pause may have changed several times while binding the service.
+      if ((action==='play' || action==='pause') && revision!==this.transportRevision) return;
+      if (action==='seek' && this.seekTarget!==value) return;
       await engine.command({token,action,value});
       if (token===this.token && action==='seek' && this.seekTarget===value) {
         this.seekTarget=undefined;
@@ -126,17 +132,20 @@ class Transport extends EventTarget {
   async play() {
     if (!this.native) return this.web.play();
     this.wanted=true;
+    this.transportRevision++;
     await this.send('play');
   }
   pause() {
     if (!this.native) return this.web.pause();
     this.wanted=false;
+    this.transportRevision++;
     void this.send('pause');
   }
   load() { if (!this.native) this.web.load(); }
 
   reset() {
     this.generation++;
+    this.switching=false;
     const token = this.token;
     this.url='';
     this.token='';
@@ -163,17 +172,20 @@ class Transport extends EventTarget {
   }
 
   private async fallback(token:string) {
-    if (!token || token!==this.token) return;
+    if (!token || token!==this.token || this.switching) return;
+    this.switching=true;
     const generation=this.generation;
-    const resume=this.position;
-    this.token='';
     try { await engine.command({token,action:'close'}); }
     catch { /* The Android service may already have disconnected. */ }
     if (generation!==this.generation) return;
+    this.token='';
+    this.switching=false;
     this.startWeb();
-    if (resume>0) this.web.currentTime=resume;
+    if (this.position>0) this.web.currentTime=this.position;
     this.fire('enginechange');
-    if (this.wanted) await this.web.play().catch(()=>this.fire('error'));
+    if (this.wanted) await this.web.play().catch(error=>{
+      if (generation===this.generation && error?.name!=='AbortError') this.fire('error');
+    });
   }
 
   select(url:string,song:Song) {

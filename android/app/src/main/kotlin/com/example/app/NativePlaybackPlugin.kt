@@ -32,7 +32,10 @@ class NativePlaybackPlugin : Plugin() {
         token?.let { service?.close(it) }
         token = null
         service = null
-        connection?.let { runCatching { context.applicationContext.unbindService(it) } }
+        connection?.let {
+            try { context.applicationContext.unbindService(it) }
+            catch (_: IllegalArgumentException) { /* Failed bind or already detached. */ }
+        }
         connection = null
     }
 
