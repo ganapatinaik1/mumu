@@ -123,7 +123,7 @@ export const Profile: React.FC = () => {
           <button aria-label="Change profile photo" disabled={uploadingAvatar} onClick={()=>avatarInputRef.current?.click()}
             className="relative shrink-0 size-20 grid place-items-center rounded-full bg-black/30 ring-2 ring-white/25">
             {uploadingAvatar?<Loader2 className="animate-spin"/>:avatarUrl?
-              <img src={avatarUrl} alt="" className="size-full object-cover rounded-full"/>:<User size={32}/>}
+              <img src={avatarUrl} alt="" className="absolute inset-0 size-full object-cover rounded-full"/>:<User size={32}/>}
             <span className="absolute right-0 bottom-0 rounded-full p-1.5 bg-white text-black"><Camera size={14}/></span>
           </button>
           <input type="file" accept="image/*" ref={avatarInputRef} onChange={handleAvatarUpload} className="hidden"/>
@@ -229,7 +229,7 @@ export const Profile: React.FC = () => {
         {friends.length===0 && <button onClick={()=>nav('/search')} className="text-sm text-zinc-300 rounded-full bg-zinc-900 px-4 py-2">Find friends</button>}
         <div className="flex gap-3 overflow-x-auto scrollbar-none">
           {friends.map(({friend})=><button key={friend.id} onClick={()=>nav('/user/'+encodeURIComponent(friend.username))} className="w-16 shrink-0">
-            <span className="size-14 grid place-items-center rounded-full mx-auto bg-zinc-800 overflow-hidden">
+            <span className="size-14 flex items-center justify-center rounded-full mx-auto bg-zinc-800 overflow-hidden">
               {friend.avatar_url?<img className="size-full object-cover" src={friend.avatar_url} alt=""/>:<User/>}</span>
             <span className="block text-xs truncate mt-2">{friend.display_name||friend.username}</span>
           </button>)}
