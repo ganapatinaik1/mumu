@@ -1,0 +1,153 @@
+package com.example.app
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.Uri
+import android.os.Binder
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import com.getcapacitor.JSObject
+
+// A single resolved recording per request. The existing queue still decides what to play next.
+@UnstableApi
+class NativePlaybackService : MediaSessionService() {
+    companion object { const val LOCAL = "com.example.app.BIND_PLAYBACK" }
+    inner class LocalBinder : Binder() { val service get() = this@NativePlaybackService }
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var player: ExoPlayer
+    private var session: MediaSession? = null
+    private var token: String? = null
+    private var emit: ((JSObject) -> Unit)? = null
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!player.isPlaying || token == null) return
+            snapshot()
+            handler.postDelayed(this, 300)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        player = ExoPlayer.Builder(this)
+            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+        player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                snapshot()
+                handler.removeCallbacks(tick)
+                if (player.isPlaying) handler.postDelayed(tick, 300)
+            }
+        })
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val mediaSession = MediaSession.Builder(this, Controls(player)).setSessionActivity(open).build()
+        session = mediaSession
+        addSession(mediaSession)
+    }
+
+    override fun onBind(intent: Intent): IBinder? =
+        if (intent.action == LOCAL) LocalBinder() else super.onBind(intent)
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
+        if (controllerInfo.isTrusted || controllerInfo.packageName == packageName) session else null
+
+    private fun snapshot(control: String? = null) {
+        val key = token ?: return
+        val state = JSObject()
+        state.put("token", key)
+        state.put("position", player.currentPosition.coerceAtLeast(0) / 1000.0)
+        state.put("duration", player.duration.coerceAtLeast(0) / 1000.0)
+        state.put("ready", player.playbackState == Player.STATE_READY)
+        state.put("ended", player.playbackState == Player.STATE_ENDED)
+        state.put("playing", player.isPlaying)
+        state.put("requested", player.playWhenReady)
+        state.put("failed", player.playerError != null)
+        if (control != null) state.put("control", control)
+        emit?.invoke(state)
+    }
+
+    // System controls act on the real player. Only external actions are echoed into friend sync.
+    private inner class Controls(engine: Player) : ForwardingPlayer(engine) {
+        override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
+            .addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM).build()
+        override fun isCommandAvailable(command: Int) = availableCommands.contains(command)
+        override fun seekToNext() = snapshot("next")
+        override fun seekToNextMediaItem() = snapshot("next")
+        override fun seekToPrevious() = snapshot("previous")
+        override fun seekToPreviousMediaItem() = snapshot("previous")
+        override fun play() = setPlayWhenReady(true)
+        override fun pause() = setPlayWhenReady(false)
+        override fun stop() = pause()
+        override fun setPlayWhenReady(value: Boolean) {
+            if (value && player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+            player.playWhenReady = value
+            snapshot(if (value) "play" else "pause")
+        }
+        override fun seekTo(positionMs: Long) { player.seekTo(positionMs); snapshot("seek") }
+        override fun seekTo(mediaItemIndex: Int, positionMs: Long) = seekTo(positionMs)
+    }
+
+    fun open(key: String, url: String, metadata: MediaMetadata, volume: Float, listener: (JSObject) -> Unit) {
+        val uri = Uri.parse(url)
+        require(uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null)
+        token = null
+        player.pause()
+        player.volume = volume.coerceIn(0f, 1f)
+        player.setMediaItem(MediaItem.Builder().setMediaId(key).setUri(uri).setMediaMetadata(metadata).build())
+        emit = listener
+        token = key
+        player.prepare()
+        snapshot()
+    }
+
+    fun command(key: String, action: String, value: Double) {
+        if (key != token) return
+        when (action) {
+            "play" -> {
+                if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                player.play()
+            }
+            "pause" -> player.pause()
+            "seek" -> player.seekTo((value.coerceAtLeast(0.0) * 1000).toLong())
+            "volume" -> player.volume = value.toFloat().coerceIn(0f, 1f)
+            else -> error("Unknown command")
+        }
+        snapshot()
+    }
+
+    fun close(key: String) {
+        if (key != token) return
+        token = null
+        emit = null
+        handler.removeCallbacks(tick)
+        player.stop()
+        player.clearMediaItems()
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        token = null
+        emit = null
+        handler.removeCallbacks(tick)
+        session?.release()
+        session = null
+        player.release()
+        super.onDestroy()
+    }
+}
