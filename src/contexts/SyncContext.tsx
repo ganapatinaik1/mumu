@@ -3,7 +3,7 @@ import { apiFetch } from '../services/api';
 import { normalizeProfile } from '../services/normalize';
 import { useAuth } from '../hooks/useAuth';
 import { usePlayer } from '../hooks/usePlayer';
-import { audio } from './PlayerContext';
+import { audio } from '../playback/transport';
 import type { Profile } from '../types';
 
 export interface SyncSession {
