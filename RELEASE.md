@@ -8,3 +8,13 @@ After each successful feature, publish a stable GitHub Release from the tested c
 4. Merge into main and publish the matching tag vX.Y.Z with MuMu-X.Y.Z.apk and its SHA-256 file. Include concise feature notes, known limitations and upgrade instructions. Verify the published assets and tag. Never publish a debug build.
 
 The stable signing identity starts at v3.0.0. Android rejects in-place updates from differently signed development builds. Preserve development data before switching. Release builds keep the existing application ID.
+
+## GitHub updates from v3.1.0
+
+Keep the public repository and exact stable tag and APK filenames above. Mark the release Latest after uploading the signed APK. The updater reads the GitHub asset digest, size and canonical URL, then checks the downloaded package ID, Android version name, increasing version code and signer against the installed app. Reuse the v3.0.0 signing identity for every release. Its certificate SHA-256 is `f6579bd2cd4a1410e8de2f1d22b6e4d5ac5088462d407c654e608498d3b0f097`.
+
+The app checks on foreground entry with a one-hour cache and schedules a network-dependent Android job every six hours. Delivery depends on connectivity, Android battery policy and notification permission. Settings → About → Check for updates bypasses the hourly cache with a 15-second repeat limit. No GitHub token or MuMu login is required. Downloads start only on user request. Android 8 and later may ask users to allow MuMu as an installation source. Android prompts for confirmation.
+
+For release validation, run `bash gradlew :app:testDebugUnitTest --tests com.example.app.ReleaseFeedTest` in android. On a test device with an older release-signed updater build, allow notifications and check that the update opens from both the notification and Settings. Cancel and retry, approve installation, confirm data is preserved and check that opening the updated app does not prompt again. Debug builds have a different signer. Do not uninstall a user's debug build to run this check.
+
+Version 3.0.0 predates update checks. Users need a one-time manual installation of v3.1.0 or later from GitHub.

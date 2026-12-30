@@ -8,6 +8,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AppUpdatesPlugin.class);
         registerPlugin(MediaSessionPlugin.class);
         registerPlugin(YTStreamProxyPlugin.class);
         registerPlugin(YtExtractPlugin.class);
