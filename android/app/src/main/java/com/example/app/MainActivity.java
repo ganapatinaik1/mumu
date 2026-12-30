@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeDataPlugin.class);
         registerPlugin(NativePlaybackPlugin.class);
         registerPlugin(PlayerUiPlugin.class);
+        registerPlugin(BrowseUiPlugin.class);
         registerPlugin(YTStreamProxyPlugin.class);
         registerPlugin(YtExtractPlugin.class);
         registerPlugin(YtBrowsePlugin.class);

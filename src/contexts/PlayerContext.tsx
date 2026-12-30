@@ -14,7 +14,7 @@ import React, {
   useMemo,
 } from 'react';
 import type { Song, PlayerContextType, RepeatMode } from '../types/music';
-import { useSettings } from './SettingsContext';
+import { useSettings, streamQuality } from './SettingsContext';
 import { useAccentTheme } from './AccentThemeContext';
 import {
   getCachedBlobUrl,
@@ -85,7 +85,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       const ytVideoId = extractYTVideoId(streamingUrl);
       if (ytVideoId) {
         try {
-          return await extractStreamUrl(ytVideoId);
+          return await extractStreamUrl(ytVideoId,streamQuality(audioQuality));
         } catch (err) {
           console.warn('Client YT stream resolve failed, falling back:', err);
         }
@@ -401,7 +401,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     lastPlayedSongIdRef.current = null;
     if (preloadTimerRef.current) clearTimeout(preloadTimerRef.current);
     pendingCacheRef.current = null;
-    audio.reset();
+    audio.reset(!!song?.audio_url);
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
@@ -455,6 +455,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!cancelled) pendingPlay.current = false;
     }).catch(error=>{
       if (cancelled) return;
+      if (!audio.src && audio.native) audio.reset();
       resolving.current=null;
       setIsLoadingTrack(false);
       if (error?.name==='AbortError') return;

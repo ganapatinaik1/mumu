@@ -1,3 +1,5 @@
+import {NativeBrowse,button,track,type Section} from './browse/NativeBrowse';
+import {shelves,collectionEntry} from './browse/shelves';
 import { CoverImage } from './common/CoverImage';
 import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -60,7 +62,24 @@ export function ArtistPage({title,cover,alternate,data,tracks,items,onStart,onRe
     about.current.scrollIntoView({behavior:'smooth',block:'start'});
   }
 
-  return <div className="min-h-screen [--gutter:1.25rem] bg-[#0b0b0c] text-white pb-28">
+  const open=(item:BrowseItem)=>navigate('/'+(item.type==='playlist'?'ytplaylist':item.type)+'/'+encodeURIComponent(item.id),{state:{item}});
+  const nativeSections:Section[]=[];
+  if(release) nativeSections.push({title:spotlight.label,type:'release',items:[collectionEntry(release,open)]});
+  nativeSections.push({title:'Popular tracks',type:tracks.length>1?'rail':'list',rows,
+    action:tracks.length?undefined:button('Retry',onRetry),
+    items:tracks.map((song,i)=>{
+      const albumId=items[i].album?.id;
+      return {...track(song,()=>currentSong?.id===song.id ? togglePlay() : onStart(i),
+        albumId?[button('Go to album',()=>navigate('/album/'+encodeURIComponent(albumId)))]:[]),
+        subtitle:(items[i].explicit?'E · ':'')+(items[i].artists?.map(a=>a.name).join(', ') || title)};
+    })});
+  nativeSections.push(...shelves(sections.map(s=>({...s,items:s.items.filter(it=>it.id!==release?.id)})),open));
+  return <NativeBrowse page={{key:'artist:'+data.artist?.id,hero:{artist:true,back:()=>navigate(-1),
+    title,art:cover || alternate,alternate,subtitle:count || (tracks.length?tracks.length+' tracks':'Artist'),
+    description:data.description,buttons:tracks.length?[
+      button(playingFirst?'Pause':'Listen',()=>firstSelected ? togglePlay() : onStart(),true),
+      button('Shuffle',()=>onStart(0,true))]:[]},sections:nativeSections}}>{()=>(
+  <div className="min-h-screen [--gutter:1.25rem] bg-[#0b0b0c] text-white pb-28">
     <header className="relative isolate flex min-h-[clamp(300px,42svh,470px)] flex-col justify-end overflow-hidden bg-zinc-800">
       <CoverImage src={cover} alternate={alternate} alt="" fetchPriority="high"
         className="absolute inset-0 -z-20 size-full object-cover object-[center_30%] grayscale"
@@ -139,5 +158,6 @@ export function ArtistPage({title,cover,alternate,data,tracks,items,onStart,onRe
       <summary className="text-white font-semibold text-base cursor-pointer mb-2">About {title}</summary>
       {data.description}
     </details>}
-  </div>;
+  </div>)}
+    </NativeBrowse>;
 }

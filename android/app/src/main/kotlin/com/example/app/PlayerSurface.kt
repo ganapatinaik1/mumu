@@ -61,19 +61,30 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
 }
 
 @Composable internal fun Cover(track:Recording,modifier:Modifier,onBitmap:((android.graphics.Bitmap)->Unit)?=null) =
-    Artwork(track.art,modifier,onBitmap)
+    Artwork(track.art,modifier,onBitmap,track.alternate)
 
-@Composable internal fun Artwork(url:String,modifier:Modifier,onBitmap:((android.graphics.Bitmap)->Unit)?=null) {
+@Composable internal fun Artwork(url:String,modifier:Modifier,onBitmap:((android.graphics.Bitmap)->Unit)?=null,alternate:String="") {
+    var source by remember(url,alternate) {mutableStateOf(url.ifBlank {alternate})}
+    var retry by remember(url,alternate) {mutableIntStateOf(0)}
+    var failed by remember(url,alternate) {mutableStateOf(false)}
+    if(failed) LaunchedEffect(source,retry) {
+        if(source!=alternate && alternate.startsWith("https://")) source=alternate
+        else if(retry==0 && source.startsWith("https://")) {
+            kotlinx.coroutines.delay(1800)
+            retry++
+        }
+        failed=false
+    }
     val context = LocalContext.current
-    val model = remember(url,onBitmap!=null,context) {
-        ImageRequest.Builder(context).data(url.takeIf { it.startsWith("https://") })
-            .allowHardware(onBitmap==null).crossfade(true).build()
+    val model = remember(source,onBitmap!=null,context,retry) {
+        ImageRequest.Builder(context).data(source.takeIf { it.startsWith("https://") })
+            .allowHardware(onBitmap==null).crossfade(false).build()
     }
     Box(modifier.background(Color(0xff292831)),contentAlignment=Alignment.Center) {
         Icon(Icons.Default.MusicNote,null,Modifier.fillMaxSize(.34f),tint=muted)
-        AsyncImage(model,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,onSuccess={
+        key(source,retry) { AsyncImage(model,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,onError={failed=true},onSuccess={
             (it.result.drawable as? BitmapDrawable)?.bitmap?.let { bitmap -> onBitmap?.invoke(bitmap) }
-        })
+        }) }
     }
 }
 

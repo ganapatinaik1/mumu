@@ -12,7 +12,6 @@ import { SettingsProvider } from './contexts/SettingsContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PublicRoute } from './components/PublicRoute';
 import YtDetailsPage from './components/YtDetailsPage';
-import { AdminRoute } from './components/AdminRoute';
 import { MusicPlayer } from './components/player/MusicPlayer';
 import { BottomNav } from './components/layout/BottomNav';
 import { SplashScreen } from './components/common/SplashScreen';
@@ -28,7 +27,6 @@ import { ResetPassword }   from './pages/ResetPassword';
 import { Home }            from './pages/Home';
 import { Profile }         from './pages/Profile';
 import { Search }          from './pages/Search';
-import { Admin }           from './pages/Admin';
 import { UserProfile }     from './pages/UserProfile';
 import { Library }         from './pages/Library';
 import { Notifications }   from './pages/Notifications';
@@ -59,7 +57,7 @@ function SignedInLayout() {
       <Home/>
     </React.Activity>}
     {!home && <div className="pb-[calc(110px+env(safe-area-inset-bottom,0px))]"><Outlet/></div>}
-    <div className="fixed bottom-3 left-0 right-0 z-50 safe-bottom flex flex-col items-center gap-2">
+    <div data-player-footer="" className="fixed bottom-3 left-0 right-0 z-50 safe-bottom flex flex-col items-center gap-2">
       <MusicPlayer />
       <BottomNav />
     </div>
@@ -104,7 +102,6 @@ function App() {
                 <Route path="/ytplaylist/:id" element={<YtDetailsPage kind="playlist" />} />
                 <Route path="/user/:username" element={<UserProfile />} />
 
-                <Route path="/admin" element={<AdminRoute><Admin /></AdminRoute>} />
               </Route>
 
               {/* ── Fallback ── */}

@@ -1,3 +1,7 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type { Song } from '../types/music';
+import { extractYTVideoId } from '../services/ytmusicClient';
+import { streamYTMusicTrack } from '../services/songs';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   getMyPlaylists,
@@ -9,7 +13,6 @@ import {
   deletePlaylist,
   updatePlaylist,
   uploadPlaylistCover,
-  getUserFavoriteSongIds,
   toggleFavorite,
   getFavoriteSongs,
   getUserFavoritesPlaylist,
@@ -54,11 +57,33 @@ export const useCreatePlaylist = (userId: string | undefined) => {
   });
 };
 
+// Provider rows have a video ID until their first library write. Only the
+// server's song UUID can be used as a playlist or liked_songs foreign key.
+const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+async function librarySong(client:QueryClient,userId:string|undefined,song:Song) {
+  if(!userId) throw new Error('Sign in to save songs');
+  if(uuid.test(song.id)) return song;
+  const video=extractYTVideoId(song.audio_url);
+  if(!video) throw new Error('Missing recording ID');
+  const saved=client.getQueryData<Song[]>(['favorite_songs',userId])?.find(
+    row=>uuid.test(row.id) && extractYTVideoId(row.audio_url)===video);
+  if(saved) return saved;
+  return client.fetchQuery({
+    queryKey:['library-track',userId,video],staleTime:1800000,retry:false,
+    queryFn:async()=>{
+      const row=await streamYTMusicTrack({id:video,title:song.title,artist:song.artist?.name||'Unknown Artist',
+        duration:song.duration,thumbnail:song.cover_image_url,url:song.audio_url});
+      if(!uuid.test(row.id)) throw new Error('Missing library song ID');
+      return row;
+    },
+  });
+}
+
 export const useAddSongToPlaylist = (userId: string | undefined) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ playlistId, songId }: { playlistId: string; songId: string }) =>
-      addSongToPlaylist(playlistId, songId),
+    mutationFn: async ({ playlistId, song }: { playlistId: string; song: Song }) =>
+      addSongToPlaylist(playlistId, (await librarySong(queryClient,userId,song)).id),
     onSuccess: (_, { playlistId }) => {
       queryClient.invalidateQueries({ queryKey: ['playlist_details', playlistId] });
       queryClient.invalidateQueries({ queryKey: ['my_playlists', userId] });
@@ -116,59 +141,48 @@ export const useUpdatePlaylist = (userId: string | undefined) => {
 
 // ─── Favorites ─────────────────────────────────────────────────
 
-export const useFavoriteSongIds = (userId: string | undefined) => {
-  return useQuery({
-    queryKey: ['favorite_song_ids', userId],
-    queryFn: () => (userId ? getUserFavoriteSongIds(userId) : Promise.resolve(new Set<string>())),
-    enabled: Boolean(userId),
-    staleTime: 1000 * 60 * 2, // 2 minutes — favorites don't change often
-  });
-};
+const favoritesQuery=(userId:string|undefined)=>({
+  queryKey:['favorite_songs',userId],
+  queryFn:()=>userId?getFavoriteSongs(userId):Promise.resolve([] as Song[]),
+  enabled:!!userId,staleTime:120000,
+});
+
+function favoriteKeys(rows:Song[]) {
+  const ids=new Set<string>();
+  for(const song of rows) {
+    ids.add(song.id);
+    const video=extractYTVideoId(song.audio_url);
+    if(video) ids.add(video);
+  }
+  return ids;
+}
+
+export const useFavoriteSongIds=(userId:string|undefined)=>
+  useQuery({...favoritesQuery(userId),select:favoriteKeys});
+
+export const useFavoriteSongs=(userId:string|undefined)=>useQuery(favoritesQuery(userId));
 
 export const useToggleFavorite = (userId: string | undefined) => {
-  const queryClient = useQueryClient();
-
+  const client=useQueryClient();
+  const key=['favorite_songs',userId];
   return useMutation({
-    mutationFn: ({ songId }: { songId: string }) => {
-      if (!userId) throw new Error('User not logged in');
-      return toggleFavorite(userId, songId);
+    retry:false,
+    mutationFn:async({song}:{song:Song})=>{
+      if(!userId) throw new Error('Sign in to save songs');
+      const row=await librarySong(client,userId,song);
+      const liked=await toggleFavorite(userId,row.id);
+      return {row,liked};
     },
-    // Optimistic update
-    onMutate: async ({ songId }) => {
-      await queryClient.cancelQueries({ queryKey: ['favorite_song_ids', userId] });
-
-      const previous = queryClient.getQueryData<Set<string>>(['favorite_song_ids', userId]);
-
-      if (previous) {
-        if (previous.has(songId)) {
-          previous.delete(songId);
-        } else {
-          previous.add(songId);
-        }
-        queryClient.setQueryData(['favorite_song_ids', userId], previous);
-      }
-
-      return { previous };
+    onSuccess:async({row,liked})=>{
+      await client.cancelQueries({queryKey:key});
+      client.setQueryData<Song[]>(key,previous=>{
+        const rest=(previous??[]).filter(s=>s.id!==row.id);
+        return liked?[row,...rest]:rest;
+      });
+      void client.invalidateQueries({queryKey:key});
+      void client.invalidateQueries({queryKey:['my_playlists',userId]});
+      void client.invalidateQueries({queryKey:['playlist_details']});
     },
-    // Rollback on error
-     onError: (_, __, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(['favorite_song_ids', userId], context.previous);
-      }
-    },
-    // Refetch to confirm server state
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['favorite_song_ids', userId] });
-      queryClient.invalidateQueries({ queryKey: ['my_playlists', userId] });
-    },
-  });
-};
-
-export const useFavoriteSongs = (userId: string | undefined) => {
-  return useQuery({
-    queryKey: ['favorite_songs', userId],
-    queryFn: () => (userId ? getFavoriteSongs(userId) : Promise.resolve([])),
-    enabled: Boolean(userId),
   });
 };
 

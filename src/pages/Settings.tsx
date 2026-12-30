@@ -5,11 +5,13 @@ import { useAuth } from '../hooks/useAuth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { getYTCookie, setYTCookie, isYouTubeSignedIn, signInToYouTube, signOutFromYouTube } from '../services/ytmusicClient';
-import { motion } from 'framer-motion';
-import { ArrowLeft, ChevronRight, Loader2, Trash2 } from 'lucide-react';
+import {NativeBrowse,button,type Preference} from '../components/browse/NativeBrowse';
+import {useBackDismiss} from '../hooks/useBackDismiss';
+import { ArrowLeft, ChevronRight, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSettings } from '../contexts/SettingsContext';
-import type { AudioQuality } from '../contexts/SettingsContext';
+import { streamQuality } from '../contexts/SettingsContext';
+
 import {
   getCacheSize,
   getCachedSongCount,
@@ -17,107 +19,7 @@ import {
   formatCacheSize,
 } from '../services/offlineCache';
 
-// ─── Section Card ────────────────────────────────────────────
-const SectionCard: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="mx-4 mb-3 bg-neutral-900 rounded-2xl overflow-hidden border border-white/5">
-    {children}
-  </div>
-);
-
 const appUpdates = registerPlugin<{checkNow():Promise<void>}>('AppUpdates');
-
-const SectionRow: React.FC<{
-  icon: React.ReactNode;
-  label: string;
-  sub?: string;
-  onClick?: () => void;
-  rightNode?: React.ReactNode;
-}> = ({ icon, label, sub, onClick, rightNode }) => (
-  <motion.button
-    whileTap={{ scale: 0.98 }}
-    onClick={onClick}
-    className="w-full flex items-center gap-3.5 px-4 py-3.5 active:bg-white/5 transition-colors text-left"
-  >
-    <span className="flex-shrink-0 text-zinc-400">{icon}</span>
-    <div className="flex-1 min-w-0">
-      <p className="text-[14px] font-medium text-white">{label}</p>
-      {sub && <p className="text-[11px] text-zinc-500">{sub}</p>}
-    </div>
-    {rightNode ?? <ChevronRight className="h-4 w-4 text-zinc-600 flex-shrink-0" />}
-  </motion.button>
-);
-
-const Divider: React.FC = () => <div className="h-px bg-white/5 mx-4" />;
-
-// Toggle row for on/off settings
-const ToggleRow: React.FC<{
-  icon: React.ReactNode;
-  label: string;
-  sub?: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}> = ({ icon, label, sub, value, onChange }) => (
-  <motion.button
-    whileTap={{ scale: 0.98 }}
-    onClick={() => onChange(!value)}
-    className="w-full flex items-center gap-3.5 px-4 py-3.5 active:bg-white/5 transition-colors text-left"
-  >
-    <span className="flex-shrink-0 text-zinc-400">{icon}</span>
-    <div className="flex-1 min-w-0">
-      <p className="text-[14px] font-medium text-white">{label}</p>
-      {sub && <p className="text-[11px] text-zinc-500">{sub}</p>}
-    </div>
-    <div
-      onClick={(e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        onChange(!value);
-      }}
-      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-        value ? 'bg-zinc-700' : 'bg-neutral-700'
-      }`}
-    >
-      <span
-        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
-          value ? 'translate-x-5' : ''
-        }`}
-      />
-    </div>
-  </motion.button>
-);
-
-// ─── Audio Quality Setting ───────────────────────────────────
-const AudioQualitySetting: React.FC = () => {
-  const { audioQuality, setAudioQuality } = useSettings();
-
-  return (
-    <div>
-      <p className="text-sm font-bold text-white mb-1">Audio Quality</p>
-      <p className="text-xs text-zinc-500 mb-3">Choose between smaller file size or lossless original quality. Compressed uses ~96 kbps Opus (very efficient, near-lossless for most ears).</p>
-      <div className="flex gap-2">
-        {(['compressed', 'original'] as AudioQuality[]).map((q) => (
-          <button
-            key={q}
-            onClick={() => setAudioQuality(q)}
-            className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all border ${
-              audioQuality === q
-                ? 'bg-zinc-700 text-white border-zinc-500 shadow-lg shadow-zinc-900/30'
-                : 'bg-neutral-800 text-zinc-400 border-white/5 hover:text-white'
-            }`}
-          >
-            {q === 'compressed' ? '⚡ Compressed (96kbps)' : '🎚️ Original Quality'}
-          </button>
-        ))}
-      </div>
-      {audioQuality === 'compressed' && (
-        <p className="text-[11px] text-zinc-300 mt-2 font-medium">✓ Faster loading · Less data usage · Recommended</p>
-      )}
-      {audioQuality === 'original' && (
-        <p className="text-[11px] text-zinc-400 mt-2">Original file – uses more data but unmodified quality</p>
-      )}
-    </div>
-  );
-};
 
 // ─── Settings Page ────────────────────────────────────────────
 export const Settings: React.FC = () => {
@@ -230,143 +132,67 @@ export const Settings: React.FC = () => {
     refreshCacheStats();
   }, [offlineCacheEnabled, refreshCacheStats]);
 
-  return (
-    <div className="min-h-screen bg-black/90 pb-36">
-      {/* Header */}
-      <div className="sticky top-0 z-20 bg-black/95 backdrop-blur-xl border-b border-white/5 pt-safe">
-        <div className="px-4 py-4 flex items-center gap-3">
-          <motion.button
-            whileTap={{ scale: 0.92 }}
-            onClick={() => nav(-1)}
-            className="p-2 -ml-2 text-zinc-300 active:text-white rounded-full"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </motion.button>
-          <h1 className="text-xl font-bold text-white">Settings</h1>
-        </div>
-      </div>
-
-      {/* Playback Section */}
-      <div className="px-4 mb-2 mt-4">
-        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">Playback</p>
-      </div>
-      <SectionCard>
-        <div className="p-4">
-          <AudioQualitySetting />
-        </div>
-      </SectionCard>
-
-      {/* Appearance Section (placeholder) */}
-      <div className="px-4 mb-2 mt-4">
-        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">Appearance</p>
-      </div>
-      <SectionCard>
-        <SectionRow
-          icon={null}
-          label="Dark Mode"
-          sub="Coming soon"
-          rightNode={<span className="text-xs text-zinc-600">—</span>}
-        />
-      </SectionCard>
-
-      {/* Storage Section */}
-      <div className="px-4 mb-2 mt-4">
-        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">Storage</p>
-      </div>
-      <SectionCard>
-        <ToggleRow
-          icon={null}
-          label="Offline Streaming Cache"
-          sub="Cache streamed songs for offline playback"
-          value={offlineCacheEnabled}
-          onChange={setOfflineCacheEnabled}
-        />
-        <Divider />
-        <div className="px-4 py-3.5">
-          <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Cache Size Used</p>
-          <p className="text-sm font-medium text-white">
-            {formatCacheSize(cacheSize)} / {formatCacheSize(cacheLimitBytes)}
-          </p>
-          <p className="text-xs text-zinc-500 mt-0.5">{cachedSongCount} songs cached</p>
-        </div>
-        <Divider />
-        <button
-          onClick={handleClearCache}
-          disabled={cacheSize === 0 || clearingCache}
-          className="w-full flex items-center justify-center gap-2 px-4 py-3 text-red-400 text-sm font-medium active:bg-white/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {clearingCache ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-          Clear Cache
-        </button>
-      </SectionCard>
-
-      {/* YouTube Music Cookie Section */}
-      <div className="px-4 mb-2 mt-4">
-        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">YouTube Music</p>
-      </div>
-      <SectionCard>
-        <div className="px-4 py-3.5 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-bold text-zinc-400">YouTube Music (for streaming)</p>
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${ytSignedIn ? 'bg-green-500/15 text-green-400' : 'bg-zinc-800 text-zinc-400'}`}>
-              {ytSignedIn ? 'Signed in' : 'Not signed in'}
-            </span>
-          </div>
-
-          {Capacitor.isNativePlatform() ? (
-            <button
-              onClick={ytSignedIn ? handleSignOut : handleSignIn}
-              disabled={ytSigningIn}
-              className="w-full py-2 rounded-xl bg-zinc-200 hover:bg-white text-black text-xs font-bold transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
-            >
-              {ytSigningIn ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-              {ytSignedIn ? 'Sign out of YouTube' : 'Sign in to YouTube'}
+  const [advanced,setAdvanced]=useState(false);
+  useBackDismiss(advanced,()=>setAdvanced(false));
+  const {audioQuality,setAudioQuality}=useSettings();
+  const android=Capacitor.getPlatform()==='android';
+  const quality=streamQuality(audioQuality);
+  const sections:{title:string;preferences:Preference[]}[]=[
+    {title:'Playback',preferences:[
+      ...(android?[{
+        icon:'quality' as const,title:'Streaming quality',subtitle:'Applies from the next track',
+        value:quality==='HIGH'?'High':quality==='LOW'?'Low':'Auto',
+        choices:[button('Low',()=>setAudioQuality('low'),quality==='LOW'),
+          button('Auto',()=>setAudioQuality('auto'),quality==='AUTO'),
+          button('High',()=>setAudioQuality('original'),quality==='HIGH')],
+      }]:[]),
+      {icon:'cache',title:'Offline cache',subtitle:'Keep recently played songs on this phone',
+        checked:offlineCacheEnabled,run:()=>setOfflineCacheEnabled(!offlineCacheEnabled)},
+      {icon:'clear',title:cachedSongCount+' cached '+(cachedSongCount===1?'track':'tracks'),
+        subtitle:formatCacheSize(cacheSize)+' of '+formatCacheSize(cacheLimitBytes),
+        fraction:Math.min(1,cacheSize/Math.max(1,cacheLimitBytes)),value:clearingCache?'Clearing…':'Clear',
+        run:cacheSize && !clearingCache ? handleClearCache:undefined},
+    ]},
+    {title:'YouTube Music',preferences:[
+      {icon:'music',title:ytSignedIn?'Signed in':'Not signed in',value:Capacitor.isNativePlatform()?
+        ytSigningIn?'Connecting…':ytSignedIn?'Sign out':'Sign in':undefined,
+        run:Capacitor.isNativePlatform() && !ytSigningIn?(ytSignedIn?handleSignOut:handleSignIn):undefined},
+      {icon:'advanced',title:'Advanced sign-in',run:()=>setAdvanced(true)},
+    ]},
+    {title:'About',preferences:[
+      {icon:'update',title:android?'Check for updates':'MuMu',subtitle:'Version 3.2.0',
+        run:android?()=>void appUpdates.checkNow().catch(()=>window.alert('Could not check for updates.')):undefined},
+      {icon:'delete',title:deleting?'Deleting…':'Delete MuMu account',run:deleting?undefined:deleteAccount},
+    ]},
+  ];
+  return <>
+    <NativeBrowse blocked={advanced} page={{key:'settings',title:'Settings',back:()=>nav(-1),sections}}>{()=>(
+      <main className="min-h-screen bg-black pt-safe px-4 pb-24 text-white">
+        <header className="flex items-center py-3 gap-3"><button aria-label="Back" onClick={()=>nav(-1)}><ArrowLeft/></button>
+          <h1 className="font-bold text-[22px]">Settings</h1></header>
+        {sections.map(section=><section key={section.title} className="mt-5">
+          <h2 className="text-lg font-bold mb-2">{section.title}</h2>
+          {section.preferences.map(row=><div key={row.icon} className="bg-zinc-900 rounded-2xl p-3 mb-2">
+            <button disabled={!row.run} onClick={row.run} className="flex w-full text-left items-center gap-2">
+              <span className="flex-1"><span className={row.icon==='delete'?'text-red-300':'text-sm font-bold'}>{row.title}</span>
+              {row.subtitle && <span className="block text-xs text-zinc-400">{row.subtitle}</span>}</span>
+              {row.checked!==undefined ? (row.checked?'On':'Off') : row.value || (row.run && <ChevronRight size={16}/>)}
             </button>
-          ) : (
-            <p className="text-[11px] text-zinc-500">Sign-in is only available in the Android app.</p>
-          )}
-
-          <details className="text-[11px] text-zinc-500">
-            <summary className="cursor-pointer font-bold text-zinc-400">Advanced: paste cookie manually</summary>
-            <textarea
-              value={ytCookie}
-              onChange={(e) => setYtCookieState(e.target.value)}
-              placeholder="Paste music.youtube.com Cookie header (contains SAPISID=...)"
-              rows={2}
-              className="w-full mt-2 px-3 py-2 bg-zinc-900 border border-white/10 rounded-xl text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-400"
-            />
-            <button
-              onClick={handleSaveCookie}
-              className="mt-2 w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold transition-colors"
-            >
-              {cookieSaved ? 'Saved!' : 'Save Cookie'}
-            </button>
-          </details>
-        </div>
-      </SectionCard>
-
-      <button disabled={deleting} onClick={deleteAccount} className="mx-4 rounded-2xl bg-red-950/40 px-5 py-4 text-sm font-bold text-red-300">
-        {deleting ? 'Deleting…' : 'Delete MuMu account'}
-      </button>
-      {/* About Section */}
-      <div className="px-4 mb-2 mt-4">
-        <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2 px-1">About</p>
-      </div>
-      <SectionCard>
-        <SectionRow
-          icon={null}
-          label="App Version"
-          sub="3.2.0"
-          rightNode={<span />}
-        />
-        {Capacitor.getPlatform()==='android' && <>
-          <Divider />
-          <SectionRow icon={null} label="Check for updates" sub="Latest stable release from GitHub"
-            onClick={()=>void appUpdates.checkNow().catch(()=>window.alert('Could not check for updates.'))}/>
-        </>}
-      </SectionCard>
-    </div>
-  );
+            {row.choices?.map(c=><button key={c.label} aria-pressed={c.selected} className="text-xs rounded-full px-4 py-2 mt-2 aria-pressed:bg-zinc-700" onClick={c.run}>{c.label}</button>)}
+          </div>)}
+        </section>)}
+      </main>
+    )}</NativeBrowse>
+    {advanced && <div className="fixed inset-0 z-[100] flex items-end bg-black/70" onClick={()=>setAdvanced(false)}>
+      <section role="dialog" aria-label="Advanced sign-in" onClick={e=>e.stopPropagation()} className="w-full bg-zinc-900 p-5 rounded-t-3xl pb-safe">
+        <header className="flex justify-between items-center mb-4"><h2 className="text-lg font-bold">Advanced sign-in</h2>
+          <button aria-label="Close" onClick={()=>setAdvanced(false)}><X/></button></header>
+        <textarea value={ytCookie} onChange={e=>setYtCookieState(e.target.value)} placeholder="Paste your YouTube Music cookie"
+          rows={3} className="bg-black/40 rounded-xl p-3 w-full text-sm" />
+        <button onClick={handleSaveCookie} className="w-full bg-white text-black font-bold text-sm rounded-full my-4 py-3">{cookieSaved?'Saved':'Save cookie'}</button>
+      </section>
+    </div>}
+  </>;
 };
 
 export default Settings;

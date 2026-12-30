@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 internal data class ClockState(val elapsed: Float=0f, val duration: Float=0f)
 // Playback and UI share the native clock. The load token fences late ticks from prior tracks.
 internal val playbackClock = MutableStateFlow("" to ClockState())
-internal data class Recording(val id:String, val title:String, val artist:String, val art:String)
+internal data class Recording(val id:String, val title:String, val artist:String, val art:String, val alternate:String="")
 internal data class Verse(val at:Float?, val text:String)
 internal typealias Dispatch = (String,String)->Unit
 
@@ -74,7 +74,8 @@ class PlayerUiPlugin : Plugin() {
         detach()
         owner = id
         val root = activity.findViewById<FrameLayout>(android.R.id.content)
-        val host = ComposeView(activity)
+        // The interactive player must stay above later-mounted browsing screens.
+        val host = ComposeView(activity).apply { translationZ=1f }
         view = host
         host.visibility = View.INVISIBLE
         root.addView(host,FrameLayout.LayoutParams(1,1))

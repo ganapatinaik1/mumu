@@ -1,3 +1,5 @@
+import { NativeBrowse,button,track,type Section } from './browse/NativeBrowse';
+import { shelves } from './browse/shelves';
 import { CoverImage } from './common/CoverImage';
 import { ArtistPage } from './ArtistPage';
 import { collection } from '../services/nativeData';
@@ -97,7 +99,28 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   if (kind==='artist') return <ArtistPage key={id} title={title} cover={coverUrl} alternate={origin?.thumbnail} data={data}
     tracks={ordered} items={songs} onStart={start} onRetry={()=>void pages.refetch()}/>;
 
+  const artists=data.album?.artists?.map(a=>button(a.name,a.id?()=>navigate('/artist/'+a.id):undefined));
+  const sections:Section[]=[];
+  if(artists?.length) sections.push({buttons:artists});
+  sections.push({items:ordered.map((song,i)=>{
+    const it=songs[i];
+    const artistId=it.artists?.[0]?.id;
+    const albumId=it.album?.id;
+    const commands=[];
+    if(artistId) commands.push(button('Go to artist',()=>navigate('/artist/'+artistId)));
+    if(albumId && kind!=='album') commands.push(button('Go to album',()=>navigate('/album/'+albumId)));
+    return {...track(song,()=>currentSong?.id===song.id ? togglePlay() : start(i),commands),
+      duration:formatDuration(song.duration),
+      subtitle:(it.explicit?'E · ':'')+(it.artists?.map(a=>a.name).join(', ') || song.artist?.name || title)};
+  })});
+  if(!ordered.length) sections.push({action:button('No tracks loaded · Retry',()=>pages.refetch())});
+  if(pages.hasNextPage) sections.push({action:button(pages.isFetchingNextPage?'Loading…':pages.isFetchNextPageError?'Retry':'Load more tracks',
+    pages.isFetching?undefined:()=>pages.fetchNextPage())});
+  sections.push(...shelves(data.sections??[],item=>navigate('/'+(item.type==='playlist'?'ytplaylist':item.type)+'/'+encodeURIComponent(item.id),{state:{item}})));
   return (
+    <NativeBrowse page={{key:kind+':'+id,title:kind==='album'?'Album':'Playlist',back:()=>navigate(-1),
+      hero:{title,subtitle,alternate,art:coverUrl || albumArt,description:data.description,
+        buttons:ordered.length?[button('Play',()=>start(),true),button('Shuffle',()=>start(0,true))]:[]},sections}}>{()=>(
     <div className="relative flex flex-col min-h-screen bg-black/90 pb-32">
       {coverUrl && (
         <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
@@ -153,7 +176,8 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
       {pages.hasNextPage && <button className="m-4 py-3 rounded-full bg-zinc-800" disabled={pages.isFetching}
         onClick={()=>pages.fetchNextPage()}>{pages.isFetchingNextPage ? 'Loading…' : pages.isFetchNextPageError ? 'Retry loading tracks' : 'Load more tracks'}</button>}
       {data.sections?.map((s,i) => <DiscoveryShelf key={i} shelf={{...s,items:s.items.filter(it=>it.type !== 'song')}}/>)}
-    </div>
+    </div>)}
+    </NativeBrowse>
   );
 };
 export default YtDetailsPage;

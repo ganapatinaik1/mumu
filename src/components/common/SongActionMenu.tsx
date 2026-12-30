@@ -48,7 +48,7 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
   const handleAddToPlaylist = useCallback((playlistId: string, playlistName: string, e: React.MouseEvent) => {
     e.stopPropagation();
     addSongMutation.mutate(
-      { playlistId, songId: song.id },
+      { playlistId, song },
       {
         onSuccess: () => {
           setShowPlaylistSelect(false);

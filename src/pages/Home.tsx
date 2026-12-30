@@ -1,3 +1,5 @@
+import { NativeBrowse,button,iconButton,track,type Section } from '../components/browse/NativeBrowse';
+import { shelves } from '../components/browse/shelves';
 import { AccentRow, AccentRail } from '../components/songs/AccentList';
 import { apiFetch } from '../services/api';
 import React, { useState, useCallback } from 'react';
@@ -185,8 +187,99 @@ export const Home: React.FC = () => {
 
 
 
+  const [refreshing,setRefreshing]=useState(false);
+  const refreshingNow=React.useRef(false);
+  const pull=React.useRef<{x:number;y:number}|null>(null);
+  async function refreshHome() {
+    if(refreshingNow.current) return;
+    refreshingNow.current=true;
+    setRefreshing(true);
+    const refresh=(name:string,...parts:unknown[])=>queryClient.refetchQueries({
+      queryKey:[name,user.id,...parts],type:'active',exact:true,
+    },{cancelRefetch:false});
+    try {
+      if(tab==='Library') await refresh('my_playlists');
+      else if(tab==='Recent') await Promise.all([refresh('recently_played'),refresh('listens')]);
+      else {
+        const requests=[refresh('discovery',link?.id,link?.params)];
+        if(!link) {
+          requests.push(refresh('home'),refresh('ytmusic_recommended'),refresh('community',seed),refresh('similar-artists',seed));
+          if(tab==='For you') requests.push(...seeds.slice(0,2).map(id=>refresh('radio',id)));
+        }
+        await Promise.all(requests);
+      }
+    } finally {refreshingNow.current=false;setRefreshing(false);}
+  }
+  const chips=(feedQuery.data?.pages[0]?.chips??[]).filter(chip=>!/^podcasts?$/i.test(chip.title.trim()))
+    .map(chip=>button(chip.title,()=>setLink(chip)));
+  if(link) chips.unshift(button('× '+link.title,()=>setLink(undefined),true));
+  const sections:Section[]=[];
+  const play=(song:Song,list:Song[])=>currentSong?.id===song.id ? togglePlay() : playSong(song,list);
+  const open=(item:BrowseItem)=>{
+    if(item.type==='link') setLink(item);
+    else nav('/'+(item.type==='playlist'?'ytplaylist':item.type)+'/'+encodeURIComponent(item.id),{state:{item}});
+  };
+  function songsSection(title:string,list:Song[],rail=false) {
+    if(list.length) sections.push({title,type:rail?'rail':'list',
+      action:button('Play all',()=>playSong(list[0],list)),items:list.map(song=>track(song,()=>play(song,list)))});
+  }
+  if(tab==='Recent') {
+    songsSection('Recently played',recentSongs);
+    if(!recentSongs.length) sections.push({note:recentLoading?'Loading…':'Songs you play will appear here.'});
+  }
+  const personal=tab==='For you' && !link;
+  if(tab==='For you' || tab==='Discover') {
+    if(chips.length) sections.push({buttons:chips});
+    if(feedQuery.isError) sections.push({title:'Feed unavailable',action:button('Retry',()=>feedQuery.refetch())});
+    if(personal) {
+      songsSection('Quick picks',picks,true);
+      radios.slice(0,2).forEach((radio,i)=>{
+        const source=[...recentSongs,...favorites].find(song=>extractYTVideoId(song.audio_url)===seeds[i]);
+        const items=radio.data?.filter(it=>!picks.some(song=>song.id===it.id))??[];
+        if(source && items.length) sections.push(...shelves([{title:'Because you played '+source.title,items}],open,play));
+      });
+    }
+    if(!link && related?.length) sections.push(...shelves([{
+      title:'Artists like '+(pool.find(s=>s.artist?.name.toLowerCase()===seed)?.artist?.name || seed),items:related}],open,play));
+    if(!link && community?.length) sections.push(...shelves([{title:'From the community',items:community}],open,play));
+    sections.push(...shelves(homeShelves,open,play));
+    if(feedQuery.hasNextPage) sections.push({action:button('More recommendations',feedQuery.isFetching?undefined:()=>feedQuery.fetchNextPage())});
+    if(personal) {
+      songsSection('On repeat',repeat.slice(0,4));
+      songsSection('Forgotten favorites',[...rediscover(local),...forgotten].slice(0,4));
+    }
+  }
+  if(personal || tab==='Library') sections.push({title:'Your Library',type:'cards',action:button('Open',()=>nav('/library')),
+    items:myPlaylists.slice(0,tab==='Library'?undefined:3).map(pl=>({
+      id:pl.id,title:pl.name,art:pl.cover_image_url,run:()=>nav('/playlist/'+pl.id),subtitle:pl.is_public?'Public':'Private'}))});
+  if((personal || tab==='Discover') && !link && recommended.length) sections.push({
+    title:'Recommended',type:'rail',note:playFailed?'Unable to start playback. Tap a track to retry.':undefined,
+    items:recommended.slice(0,14).map((item,i)=>({...track(fallback[i],()=>
+      extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id
+        ? togglePlay():handlePlayRecommended(item)),busy:loadingRecId===item.id}))});
+  if(personal && recentSongs.length) sections.push({title:'Recently played',type:'rail',action:button('See all',()=>setTab('Recent')),
+    items:recentSongs.slice(0,12).map(song=>track(song,()=>play(song,recentSongs)))});
+  if(personal && !recentLoading && !recLoading && !picks.length && !recommended.length)
+    sections.push({action:button('Find music in Search',()=>nav('/search'))});
   return (
-    <div ref={scroller} className="h-dvh overflow-y-auto bg-black pb-[calc(180px+env(safe-area-inset-bottom,0px))]">
+    <NativeBrowse page={{key:'home:'+tab+':'+(link?.id??'')+':'+(link?.params??''),title:displayName,overline:greeting.toUpperCase(),
+      refresh:refreshHome,refreshing,
+      buttons:[iconButton('sync','Sync',()=>nav('/sync'),pendingRequests.length>0),
+        iconButton('alerts','Notifications',()=>nav('/notifications'),unread>0)],
+      tabs:['For you','Recent','Discover','Library'].map(t=>button(t,()=>{setLink(undefined);setTab(t);},t===tab)),
+      loading:tab==='Recent'?recentLoading:tab!=='Library' && feedQuery.isPending,sections}}>{()=>(
+    <div ref={scroller}
+      onTouchStart={e=>{
+        const t=e.touches[0];
+        pull.current=e.currentTarget.scrollTop===0 && e.touches.length===1?{x:t.clientX,y:t.clientY}:null;
+      }}
+      onTouchCancel={()=>{pull.current=null;}}
+      onTouchEnd={e=>{
+        const start=pull.current,t=e.changedTouches[0];
+        pull.current=null;
+        if(start && e.currentTarget.scrollTop===0 && t.clientY-start.y>80 && Math.abs(t.clientX-start.x)<40) void refreshHome();
+      }}
+      className="h-dvh overflow-y-auto bg-black pb-[calc(180px+env(safe-area-inset-bottom,0px))]">
       {/* Lightweight Sticky Header (no heavy backdrop-blur for 60fps Android scroll) */}
       <div className="sticky top-0 z-20 bg-black/95 pt-safe border-b border-white/5">
         <div className="px-4 pt-4 pb-2.5 flex items-center justify-between">
@@ -238,14 +331,13 @@ export const Home: React.FC = () => {
             </button>)}
         </div>
       </div>
+      {refreshing && <Loader2 className="mx-auto size-5 animate-spin"/>}
       {tab === 'Recent' && (section('Recently played', recentSongs) ||
         <p className="p-6 text-zinc-400">{recentLoading ? 'Loading…' : 'Songs you play will appear here.'}</p>)}
       {(tab === 'For you' || tab === 'Discover') && <>
-        <div className="flex gap-2 overflow-x-auto scrollbar-none px-4 pt-3">
-          {link && <button className="rounded-full bg-white text-black text-sm px-4 py-2 whitespace-nowrap" onClick={()=>setLink(undefined)}>× {link.title}</button>}
-          {feedQuery.data?.pages[0]?.chips.map((chip,i)=><button key={i} onClick={()=>setLink(chip)} className="bg-zinc-800 rounded-full px-4 py-2 whitespace-nowrap text-sm text-white">{chip.title}</button>)}
-          <button onClick={()=>feedQuery.refetch()} className="text-zinc-400 px-2 text-sm">Refresh</button>
-        </div>
+        {!!chips.length && <div className="flex gap-2 overflow-x-auto scrollbar-none px-4 pt-3">
+          {chips.map((chip,i)=><button key={i} onClick={chip.run} className="bg-zinc-800 rounded-full px-4 py-2 whitespace-nowrap text-sm text-white">{chip.label}</button>)}
+        </div>}
         {feedQuery.isPending && <p className="px-4 pt-3 text-sm text-zinc-400">Updating recommendations…</p>}
         {feedQuery.isError && <button className="p-4 text-zinc-300" onClick={()=>feedQuery.refetch()}>Couldn’t load this feed · Retry</button>}
         {!link && tab==='For you' && section('Quick picks', picks, true)}
@@ -343,7 +435,8 @@ export const Home: React.FC = () => {
           ))}
         </div>
       )}
-    </div>
+    </div>)}
+    </NativeBrowse>
   );
 };
 

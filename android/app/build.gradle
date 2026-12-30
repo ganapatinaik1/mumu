@@ -23,6 +23,13 @@ android {
         }
     }
     buildTypes {
+        // Local USB performance review, installed over debug without changing app data.
+        review {
+            initWith debug
+            debuggable false
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['debug']
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

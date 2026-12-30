@@ -1,3 +1,4 @@
+import {NativeBrowse,button,iconButton,track} from '../components/browse/NativeBrowse';
 import { AccentRow } from '../components/songs/AccentList';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -110,7 +111,21 @@ export const PlaylistDetails: React.FC = () => {
     }
   };
 
-  return (
+  const editable=isOwner && !isSystemPlaylist;
+  const songs=playlist.songs;
+  return (<>
+    <NativeBrowse blocked={isEditing} page={{
+      key:'playlist:'+id,title:'Playlist',back:()=>navigate(-1),
+      buttons:editable?[iconButton('edit','Edit playlist',handleOpenEdit)]:[],
+      hero:{title:playlist.name,alternate:songs.length?resolveCover(songs[0]):null,art:playlist.cover_image_url || (songs.length ? resolveCover(songs[0]) : null),
+        subtitle:(playlist.is_public?'Public':'Private')+' · '+songs.length+' tracks',
+        description:playlist.description || undefined,
+        buttons:songs.length?[button('Play playlist',()=>playQueue(songs,0),true)]:[]},
+      sections:[{note:songs.length?undefined:'This playlist is empty. Add songs from a song’s options menu.',
+        items:songs.map(song=>({...track(song,()=>currentSong?.id===song.id ? togglePlay() : playSong(song,songs),
+          editable?[button('Remove from playlist',()=>removeSong.mutate({playlistId:id!,songId:song.id}))]:[]),
+          duration:formatDuration(song.duration)}))}],
+    }}>{()=>(
     <div className="min-h-screen bg-black/90 pb-36">
       {/* Top Header Navigation */}
       <div className="sticky top-0 z-20 bg-black/90 backdrop-blur-xl border-b border-white/5 pt-safe">
@@ -191,7 +206,7 @@ export const PlaylistDetails: React.FC = () => {
               leading={<span className="w-5 text-center text-xs opacity-70">{index+1}</span>}
               onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,playlist.songs)}>
               <span className="text-xs tabular-nums opacity-75">{formatDuration(song.duration)}</span>
-              <FavoriteButton songId={song.id} className="size-8"/>
+              <FavoriteButton song={song} className="size-8"/>
               {isOwner && !isSystemPlaylist && (
                 <button onClick={()=>removeSong.mutate({playlistId:id!,songId:song.id})}
                   className="p-2" aria-label="Remove from playlist"><Trash2 className="size-4"/></button>
@@ -204,6 +219,8 @@ export const PlaylistDetails: React.FC = () => {
         )}
       </div>
 
+    </div>)}
+    </NativeBrowse>
       {/* Edit Modal */}
       {isEditing && (
         <AnimatePresence>
@@ -324,6 +341,6 @@ export const PlaylistDetails: React.FC = () => {
           </motion.div>
         </AnimatePresence>
       )}
-    </div>
+    </>
   );
 };

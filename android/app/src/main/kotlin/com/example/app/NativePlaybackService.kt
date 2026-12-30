@@ -32,6 +32,7 @@ class NativePlaybackService : MediaSessionService() {
         internal var current: NativePlaybackService? = null
             private set
     }
+    private var handingOff=false
     private var profile: String? = null
     private var songId: String? = null
     inner class LocalBinder : Binder() { val service get() = this@NativePlaybackService }
@@ -82,6 +83,7 @@ class NativePlaybackService : MediaSessionService() {
         if (controllerInfo.isTrusted || controllerInfo.packageName == packageName) session else null
 
     private fun snapshot(control: String? = null) {
+        if (handingOff) return
         val key = token ?: return
         meter?.sample(player)
         checkpoint()
@@ -141,6 +143,7 @@ class NativePlaybackService : MediaSessionService() {
         override fun pause() = setPlayWhenReady(false)
         override fun stop() = pause()
         override fun setPlayWhenReady(value: Boolean) {
+            if (handingOff) return
             if (value && player.playbackState == Player.STATE_ENDED) player.seekTo(0)
             player.playWhenReady = value
             snapshot(if (value) "play" else "pause")
@@ -155,6 +158,7 @@ class NativePlaybackService : MediaSessionService() {
         require((uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null)
             || (cached && uri.scheme=="mumu-cache"))
         token = null
+        handingOff=false
         player.pause()
         player.volume = volume.coerceIn(0f, 1f)
         val item = MediaItem.Builder().setMediaId(key).setUri(uri).setMediaMetadata(metadata).build()
@@ -173,7 +177,7 @@ class NativePlaybackService : MediaSessionService() {
 
     // Called on the player looper. Corrections never emit local control commands.
     internal fun reconcile(a: String,id: String,leader: Boolean,target: Double,playing: Boolean): Pair<Double,Boolean>? {
-        if (token==null || a!=profile || songId!=id || player.playbackState!=Player.STATE_READY) return null
+        if (handingOff || token==null || a!=profile || songId!=id || player.playbackState!=Player.STATE_READY) return null
         val position = player.currentPosition / 1000.0
         if (!leader && target >= 0 && (player.duration<=0 || target*1000 < player.duration)) {
             if (kotlin.math.abs(position-target)>0.45) player.seekTo((target*1000).toLong())
@@ -184,6 +188,15 @@ class NativePlaybackService : MediaSessionService() {
 
     fun command(key: String, action: String, value: Double) {
         if (key != token) return
+        if (action=="handoff") {
+            // A non-empty timeline keeps the same Media3 notification and session.
+            handingOff=true
+            handler.removeCallbacks(tick)
+            player.pause()
+            meter=null
+            return
+        }
+        if (handingOff) return
         when (action) {
             "play" -> {
                 if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)

@@ -1,6 +1,7 @@
 package com.example.app
 
 import com.getcapacitor.JSObject
+import com.metrolist.innertubex.extraction.AudioQuality
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
@@ -23,7 +24,11 @@ class YtExtractPlugin : Plugin() {
                 android.util.Log.i("YtExtractPlugin", "extract start videoId=$videoId hasCookie=${!cookie.isNullOrBlank()}")
                 val result = try {
                     withTimeout(45_000) {
-                        MumuYtExtractor.extract(videoId, cookie)
+                        MumuYtExtractor.extract(videoId, cookie, when(call.getString("quality")) {
+                            "LOW" -> AudioQuality.LOW
+                            "AUTO" -> AudioQuality.AUTO
+                            else -> AudioQuality.HIGH
+                        })
                     }
                 } catch (t: Throwable) {
                     android.util.Log.w("YtExtractPlugin", "extract error", t)

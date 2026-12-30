@@ -80,7 +80,7 @@ const SortableQueueItem = React.memo(
           </motion.div>
 
         }>
-          <FavoriteButton songId={song.id} className="size-9"/>
+          <FavoriteButton song={song} className="size-9"/>
           <button onClick={()=>onRemove(actualIndex)} className="p-2" aria-label="Remove from queue">
             <Trash2 className="size-4"/>
           </button>

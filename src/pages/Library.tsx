@@ -1,7 +1,8 @@
+import { NativeBrowse, button, iconButton, track, type Section } from '../components/browse/NativeBrowse';
 import { AccentRow } from '../components/songs/AccentList';
 import { useBackDismiss } from '../hooks/useBackDismiss';
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Music2,
@@ -136,22 +137,23 @@ const SectionHeader: React.FC<{
 // ─── Library Page (User-Specific: Playlists + Favorites) ────────
 export const Library: React.FC = () => {
   const { user } = useAuth();
-  const { data: myPlaylists = [], isLoading: myPlaylistsLoading } = useMyPlaylists(user?.id);
-  const { data: publicPlaylists = [] } = usePublicPlaylists();
-  const { data: favoriteSongs = [], isLoading: favoritesLoading } = useFavoriteSongs(user?.id);
+  const { data: myPlaylists = [], isError:myFailed, isLoading: myPlaylistsLoading } = useMyPlaylists(user?.id);
+  const { data: publicPlaylists = [], isError:publicFailed, isLoading:publicLoading } = usePublicPlaylists();
+  const { data: favoriteSongs = [], isError:favoritesFailed, isLoading: favoritesLoading } = useFavoriteSongs(user?.id);
   const { playSong, currentSong, isPlaying, togglePlay, playNext, addToQueue } = usePlayer();
   const queryClient = useQueryClient();
 
   const createPlaylistMutation = useCreatePlaylist(user?.id);
-  const ensureFavoritesMutation = useEnsureFavoritesPlaylist(user?.id);
+  const {mutate:ensureFavorites} = useEnsureFavoritesPlaylist(user?.id);
 
   useEffect(() => {
     if (user?.id && myPlaylists.length > 0 && !myPlaylists.some((p) => p.is_system)) {
-      ensureFavoritesMutation.mutate();
+      ensureFavorites();
     }
-  }, [user?.id, myPlaylists, ensureFavoritesMutation]);
+  }, [user?.id, myPlaylists, ensureFavorites]);
 
-  const [tab, setTab] = useState<LibraryTab>('all');
+  const requested=useLocation().state?.tab;
+  const [tab, setTab] = useState<LibraryTab>(()=>TABS.find(t=>t.id===requested)?.id??'all');
   const [filterQuery, setFilterQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const loadMoreRef = useRef<HTMLDivElement>(null);
@@ -192,7 +194,6 @@ export const Library: React.FC = () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['my_playlists', user?.id] }),
         queryClient.invalidateQueries({ queryKey: ['public_playlists'] }),
-        queryClient.invalidateQueries({ queryKey: ['favorite_song_ids', user?.id] }),
         queryClient.invalidateQueries({ queryKey: ['favorite_songs', user?.id] }),
       ]);
     } catch (err: any) {
@@ -303,7 +304,37 @@ export const Library: React.FC = () => {
     return () => observer.disconnect();
   }, [activeListLength]);
 
-  return (
+  const navigate=useNavigate();
+  const sections:Section[]=[];
+  const all=tab==='all';
+  const seeAll=(next:LibraryTab)=>all ? button('See all',()=>setTab(next)) : undefined;
+  const create=()=>setShowCreateModal(true);
+  function playlistSection(title:string,items:Playlist[],next:LibraryTab) {
+    sections.push({title:title+' · '+items.length,action:seeAll(next),
+      note:items.length ? undefined : 'No matching playlists',
+      items:items.slice(0,all?6:undefined).map(pl=>({
+        id:pl.id,title:pl.name,art:pl.cover_image_url,run:()=>navigate('/playlist/'+pl.id),
+        subtitle:(pl.is_public?'Public':'Private')+(pl.song_count!=null?' · '+pl.song_count+' tracks':''),
+      }))});
+  }
+  if(all || tab==='my_playlists') playlistSection('Playlists',filteredMyPlaylists,'my_playlists');
+  if(tab==='public_playlists') playlistSection('Public playlists',filteredPublicPlaylists,'public_playlists');
+  if(all || tab==='favorites') sections.push({
+    title:'Favorites · '+filteredFavorites.length,action:seeAll('favorites'),
+    note:filteredFavorites.length ? undefined : 'No matching favorites',
+    items:filteredFavorites.slice(0,all?8:undefined).map(song=>track(song,()=>
+      currentSong?.id===song.id ? togglePlay() : playSong(song,filteredFavorites))),
+  });
+  if(refreshError || ((all || tab==='my_playlists') && myFailed) || (tab==='public_playlists' && publicFailed)
+      || ((all || tab==='favorites') && favoritesFailed)) sections.unshift({note:refreshError||'Couldn’t load your library. Tap Refresh to try again.'});
+  return (<>
+    <NativeBrowse blocked={showCreateModal} page={{
+      key:'library:'+tab+':'+filterQuery,title:'Library',
+      buttons:[iconButton('refresh','Refresh library',handleRefresh),iconButton('new','New playlist',create)],
+      tabs:TABS.map(t=>button(t.label,()=>setTab(t.id),t.id===tab)),
+      query:{hint:'Filter your library',value:filterQuery,change:setFilterQuery},
+      loading:isRefreshing || (tab==='public_playlists'?publicLoading:myPlaylistsLoading || favoritesLoading),sections,
+    }}>{()=>(
     <div className="min-h-screen bg-black pb-36">
       {/* Lightweight Sticky Header */}
       <div className="sticky top-0 z-20 bg-black/95 pt-safe border-b border-white/5">
@@ -450,7 +481,7 @@ export const Library: React.FC = () => {
                     {filteredFavorites.slice(0, 8).map((song) => (
                       <AccentRow key={song.id} song={song} current={currentSong?.id===song.id} playing={isPlaying}
                         onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,filteredFavorites)}>
-                        <FavoriteButton songId={song.id} className="size-9"/>
+                        <FavoriteButton song={song} className="size-9"/>
                         <SongActionMenu song={song} playlists={myPlaylists} onPlayNext={playNext} onAddToQueue={addToQueue}>
                           <button aria-label="Song options" className="p-2"><MoreVertical className="size-5"/></button>
                         </SongActionMenu>
@@ -561,7 +592,7 @@ export const Library: React.FC = () => {
                   {filteredFavorites.slice(0, visibleCount).map((song) => (
                     <AccentRow key={song.id} song={song} current={currentSong?.id===song.id} playing={isPlaying}
                         onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,filteredFavorites)}>
-                        <FavoriteButton songId={song.id} className="size-9"/>
+                        <FavoriteButton song={song} className="size-9"/>
                         <SongActionMenu song={song} playlists={myPlaylists} onPlayNext={playNext} onAddToQueue={addToQueue}>
                           <button aria-label="Song options" className="p-2"><MoreVertical className="size-5"/></button>
                         </SongActionMenu>
@@ -579,6 +610,8 @@ export const Library: React.FC = () => {
         </AnimatePresence>
       </div>
 
+    </div>)}
+    </NativeBrowse>
       {/* Create Playlist Modal */}
       <AnimatePresence>
         {showCreateModal && (
@@ -716,7 +749,7 @@ export const Library: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </>
   );
 };
 

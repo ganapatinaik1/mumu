@@ -72,7 +72,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ song }) => {
     }
 
     try {
-      await addSongMutation.mutateAsync({ playlistId, songId: song.id });
+      await addSongMutation.mutateAsync({ playlistId, song });
       showToast(`Added to '${playlistName}'`);
       closeAll();
     } catch (e: any) {
@@ -98,7 +98,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ song }) => {
     setCreating(true);
     try {
       const newPl = await createPlaylist(user.id, newPlaylistName.trim(), '', false);
-      await addSongMutation.mutateAsync({ playlistId: newPl.id, songId: song.id });
+      await addSongMutation.mutateAsync({ playlistId: newPl.id, song });
       showToast(`Added to '${newPl.name}'`);
       closeAll();
       setNewPlaylistName('');
