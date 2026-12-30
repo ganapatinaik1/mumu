@@ -1,8 +1,9 @@
+import { AccentRow } from '../components/songs/AccentList';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  Play, Pause, Music2, Globe, Lock, Edit3, Trash2,
+  Play, MoreVertical, Music2, Globe, Lock, Edit3, Trash2,
   X, Check, Loader2, Upload, ArrowLeft
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -179,74 +180,27 @@ export const PlaylistDetails: React.FC = () => {
       </div>
 
       {/* Tracklist */}
-      <div className="divide-y divide-white/5">
+      <div className="px-4 space-y-2">
         {playlist.songs.length === 0 ? (
           <div className="py-16 text-center text-zinc-500 text-xs font-medium">
             This playlist is empty. Add songs using the "..." menu on any song.
           </div>
         ) : (
-          playlist.songs.map((song, index) => {
-            const isCurrent = currentSong?.id === song.id;
-            const cover = resolveCover(song);
-
-            return (
-              <div key={song.id} className="flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors">
-                <span className="w-5 text-center text-xs font-bold text-zinc-600 tabular-nums">
-                  {index + 1}
-                </span>
-
-                <div
-                  className="relative w-11 h-11 rounded-lg overflow-hidden bg-neutral-800 flex-shrink-0 cursor-pointer"
-                  onClick={() => (isCurrent ? togglePlay() : playSong(song, playlist.songs))}
-                >
-                  {cover ? (
-                    <img src={cover} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Music2 className="h-4 w-4 text-zinc-300/40" />
-                    </div>
-                  )}
-                  {isCurrent && isPlaying && (
-                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                      <Pause className="h-4 w-4 text-white" />
-                    </div>
-                  )}
-                </div>
-
-                <div
-                  className="flex-1 min-w-0 cursor-pointer"
-                  onClick={() => (isCurrent ? togglePlay() : playSong(song, playlist.songs))}
-                >
-                  <p className={`text-sm font-semibold truncate ${isCurrent ? 'text-zinc-300' : 'text-white'}`}>
-                    {song.title}
-                  </p>
-                  <p className="text-xs text-zinc-500 truncate">{song.artist?.name ?? 'Unknown'}</p>
-                </div>
-
-                <span className="text-xs text-zinc-600 tabular-nums">{formatDuration(song.duration)}</span>
-
-                <div onClick={(e) => e.stopPropagation()}>
-                  <FavoriteButton songId={song.id} size="sm" />
-                </div>
-
-                {isOwner && !isSystemPlaylist && (
-                  <button
-                    onClick={() => removeSong.mutate({ playlistId: id!, songId: song.id })}
-                    className="p-2 text-zinc-600 hover:text-red-400 active:scale-95 transition-colors"
-                    title="Remove from playlist"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
-
-                <SongActionMenu song={song} playlists={playlists} onPlayNext={playNext} onAddToQueue={addToQueue}>
-                  <div className="p-2 text-zinc-500 hover:text-white cursor-pointer">
-                    <Edit3 className="h-4 w-4 hidden" />
-                  </div>
-                </SongActionMenu>
-              </div>
-            );
-          })
+          playlist.songs.map((song,index) => (
+            <AccentRow key={song.id} compact song={song} current={currentSong?.id===song.id} playing={isPlaying}
+              leading={<span className="w-5 text-center text-xs opacity-70">{index+1}</span>}
+              onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,playlist.songs)}>
+              <span className="text-xs tabular-nums opacity-75">{formatDuration(song.duration)}</span>
+              <FavoriteButton songId={song.id} className="size-8"/>
+              {isOwner && !isSystemPlaylist && (
+                <button onClick={()=>removeSong.mutate({playlistId:id!,songId:song.id})}
+                  className="p-2" aria-label="Remove from playlist"><Trash2 className="size-4"/></button>
+              )}
+              <SongActionMenu song={song} playlists={playlists} onPlayNext={playNext} onAddToQueue={addToQueue}>
+                <button className="p-2" aria-label="Song options"><MoreVertical className="size-4"/></button>
+              </SongActionMenu>
+            </AccentRow>
+          ))
         )}
       </div>
 

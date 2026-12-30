@@ -261,10 +261,10 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
                 {/* Bottom icon row: Lyrics / AirPlay / Queue */}
                 <div className="flex items-center justify-between w-full max-w-[320px] mt-auto mb-8 flex-shrink-0">
                   <button
-                    onClick={() => setLyricsOpen(true)}
+                    aria-label="Open lyrics" onClick={() => setLyricsOpen(true)}
                     className="p-2 active:scale-90 transition-transform"
                   >
-                    <MessageSquare className="h-5 w-5 text-white/60" />
+                    <span className="flex gap-2 items-center text-white/80 text-sm"><MessageSquare className="h-5 w-5" /> Lyrics</span>
                   </button>
 
                   <button className="p-2 active:scale-90 transition-transform">
@@ -292,6 +292,7 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
 
           {/* Lyrics Sheet */}
           <LyricsSheet
+            duration={Math.round(currentSong.duration || duration || 0)}
             trackId={currentSong.id}
             open={lyricsOpen}
             onClose={() => setLyricsOpen(false)}

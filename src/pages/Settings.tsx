@@ -1,3 +1,4 @@
+import { useLyricsProvider } from '../hooks/useLyricsProvider';
 import { apiFetch } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -118,6 +119,7 @@ const AudioQualitySetting: React.FC = () => {
 // ─── Settings Page ────────────────────────────────────────────
 export const Settings: React.FC = () => {
   const { user, signOut } = useAuth();
+  const {provider,selectProvider} = useLyricsProvider(user?.id);
   const [deleting, setDeleting] = useState(false);
   async function deleteAccount() {
     if (deleting || window.prompt('Permanently delete your MuMu profile, playlists, likes, history and friendships? Type DELETE to confirm.') !== 'DELETE') return;
@@ -132,6 +134,7 @@ export const Settings: React.FC = () => {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith('mumu:lyrics:'+user?.id+':')) localStorage.removeItem(key);
     }
+    localStorage.removeItem('mumu:lyrics-provider:'+user?.id);
     localStorage.removeItem('mumu:pending-listens:'+user?.id);
     localStorage.removeItem('mumu:listens:'+user?.id);
     await signOut();
@@ -241,6 +244,12 @@ export const Settings: React.FC = () => {
         <div className="p-4">
           <AudioQualitySetting />
         </div>
+        {provider!=='off' && <>
+          <Divider />
+          <ToggleRow icon={null} label="Automatic lyrics"
+            sub="Share title and artist when you open Lyrics"
+            value={true} onChange={()=>selectProvider('off')} />
+        </>}
       </SectionCard>
 
       {/* Appearance Section (placeholder) */}
@@ -343,7 +352,7 @@ export const Settings: React.FC = () => {
         <SectionRow
           icon={null}
           label="App Version"
-          sub="1.0.0"
+          sub="3.0.0"
           rightNode={<span className="text-xs text-zinc-600">—</span>}
         />
       </SectionCard>

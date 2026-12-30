@@ -1,3 +1,4 @@
+import { AccentRow } from '../components/songs/AccentList';
 import { useBackDismiss } from '../hooks/useBackDismiss';
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -15,8 +16,6 @@ import {
   Upload,
   Search,
   ChevronRight,
-  Play,
-  Pause,
 } from 'lucide-react';
 import { usePlayer } from '../hooks/usePlayer';
 import { useAuth } from '../hooks/useAuth';
@@ -29,10 +28,9 @@ import {
 } from '../hooks/usePlaylists';
 import { SongActionMenu } from '../components/common/SongActionMenu';
 import { FavoriteButton } from '../components/common/FavoriteButton';
-import { resolveCover } from '../utils/formatTime';
 import { extractCardPalette, getFallbackPalette, type CardPalette } from '../utils/cardColor';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Song, Playlist } from '../types/music';
+import type { Playlist } from '../types/music';
 
 type LibraryTab = 'all' | 'my_playlists' | 'public_playlists' | 'favorites';
 
@@ -45,13 +43,6 @@ const TABS: { id: LibraryTab; label: string }[] = [
 
 const TAB_SPRING = { type: 'spring' as const, stiffness: 450, damping: 36, mass: 0.7 };
 const PAGE_SIZE = 25;
-
-const MenuTrigger: React.FC<{ className?: string }> = React.memo(({ className = 'text-zinc-400 hover:text-white' }) => (
-  <div className={`p-2 transition-colors cursor-pointer ${className}`}>
-    <MoreVertical className="h-5 w-5" />
-  </div>
-));
-MenuTrigger.displayName = 'MenuTrigger';
 
 // ─── Reference-Style Color-Matched Playlist Card (No Numbers) ──
 const PlaylistCard: React.FC<{ playlist: Playlist }> = React.memo(({ playlist }) => {
@@ -119,121 +110,6 @@ const PlaylistCard: React.FC<{ playlist: Playlist }> = React.memo(({ playlist })
   );
 });
 PlaylistCard.displayName = 'PlaylistCard';
-
-// ─── Reference-Style Color-Matched Song Card (No Numbers) ──────
-interface LibrarySongRowProps {
-  song: Song;
-  queue: Song[];
-  currentSong: Song | null;
-  isPlaying: boolean;
-  playlists: Playlist[];
-  onPlay: (song: Song, queue: Song[]) => void;
-  onTogglePlay: () => void;
-  onPlayNext: (song: Song) => void;
-  onAddToQueue: (song: Song) => void;
-}
-
-const LibrarySongRow: React.FC<LibrarySongRowProps> = React.memo(
-  ({
-    song,
-    queue,
-    currentSong,
-    isPlaying,
-    playlists,
-    onPlay,
-    onTogglePlay,
-    onPlayNext,
-    onAddToQueue,
-  }) => {
-    const isCurrent = currentSong?.id === song.id;
-    const cover = resolveCover(song);
-    const [palette, setPalette] = useState<CardPalette>(() => getFallbackPalette(song.id));
-
-    useEffect(() => {
-      let active = true;
-      if (!cover) return;
-      extractCardPalette(cover, song.id).then((res) => {
-        if (active) setPalette(res);
-      });
-      return () => {
-        active = false;
-      };
-    }, [cover, song.id]);
-
-    const handleClick = useCallback(
-      () => (isCurrent ? onTogglePlay() : onPlay(song, queue)),
-      [isCurrent, onTogglePlay, onPlay, song, queue]
-    );
-
-    const titleColor = palette.isLight ? 'text-zinc-950' : 'text-white';
-    const subColor = palette.isLight ? 'text-zinc-800/80' : 'text-white/75';
-    const iconColor = palette.isLight ? 'text-zinc-900/80 hover:text-black' : 'text-white/80 hover:text-white';
-
-    return (
-      <div
-        onClick={handleClick}
-        style={{
-          backgroundColor: palette.bg,
-          contentVisibility: 'auto',
-          containIntrinsicSize: '72px',
-        }}
-        className={`w-full flex items-center gap-3.5 px-2.5 py-2 rounded-[18px] active:scale-[0.985] transition-transform duration-150 text-left cursor-pointer select-none shadow-md shadow-black/30 ${
-          isCurrent ? 'ring-2 ring-white/80' : ''
-        }`}
-      >
-        <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-black/25 flex-shrink-0 shadow-sm">
-          {cover ? (
-            <img
-              src={cover}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center">
-              <Music2 className={`h-6 w-6 ${subColor}`} />
-            </div>
-          )}
-          {isCurrent && (
-            <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
-              {isPlaying ? (
-                <Pause className="h-5 w-5 text-white fill-white" />
-              ) : (
-                <Play className="h-5 w-5 text-white fill-white ml-0.5" />
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="flex-1 min-w-0">
-          <p className={`text-[15px] font-bold truncate leading-snug ${titleColor}`}>
-            {song.title}
-          </p>
-          <p className={`text-xs font-medium truncate mt-0.5 ${subColor}`}>
-            {song.artist?.name ?? 'Unknown'}
-          </p>
-        </div>
-
-        <div onClick={(e) => e.stopPropagation()} className="flex-shrink-0">
-          <FavoriteButton songId={song.id} size="sm" />
-        </div>
-
-        <div onClick={(e) => e.stopPropagation()} className="flex-shrink-0 pr-0.5">
-          <SongActionMenu
-            song={song}
-            playlists={playlists}
-            onPlayNext={onPlayNext}
-            onAddToQueue={onAddToQueue}
-          >
-            <MenuTrigger className={iconColor} />
-          </SongActionMenu>
-        </div>
-      </div>
-    );
-  }
-);
-LibrarySongRow.displayName = 'LibrarySongRow';
 
 // ─── Section Pill Header ───────────────────────────────────────
 const SectionHeader: React.FC<{
@@ -572,18 +448,13 @@ export const Library: React.FC = () => {
                 ) : (
                   <div className="flex flex-col gap-2">
                     {filteredFavorites.slice(0, 8).map((song) => (
-                      <LibrarySongRow
-                        key={song.id}
-                        song={song}
-                        queue={filteredFavorites}
-                        currentSong={currentSong}
-                        isPlaying={isPlaying}
-                        playlists={myPlaylists}
-                        onPlay={playSong}
-                        onTogglePlay={togglePlay}
-                        onPlayNext={playNext}
-                        onAddToQueue={addToQueue}
-                      />
+                      <AccentRow key={song.id} song={song} current={currentSong?.id===song.id} playing={isPlaying}
+                        onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,filteredFavorites)}>
+                        <FavoriteButton songId={song.id} className="size-9"/>
+                        <SongActionMenu song={song} playlists={myPlaylists} onPlayNext={playNext} onAddToQueue={addToQueue}>
+                          <button aria-label="Song options" className="p-2"><MoreVertical className="size-5"/></button>
+                        </SongActionMenu>
+                      </AccentRow>
                     ))}
                   </div>
                 )}
@@ -688,18 +559,13 @@ export const Library: React.FC = () => {
               ) : (
                 <div className="flex flex-col gap-2">
                   {filteredFavorites.slice(0, visibleCount).map((song) => (
-                    <LibrarySongRow
-                      key={song.id}
-                      song={song}
-                      queue={filteredFavorites}
-                      currentSong={currentSong}
-                      isPlaying={isPlaying}
-                      playlists={myPlaylists}
-                      onPlay={playSong}
-                      onTogglePlay={togglePlay}
-                      onPlayNext={playNext}
-                      onAddToQueue={addToQueue}
-                    />
+                    <AccentRow key={song.id} song={song} current={currentSong?.id===song.id} playing={isPlaying}
+                        onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,filteredFavorites)}>
+                        <FavoriteButton songId={song.id} className="size-9"/>
+                        <SongActionMenu song={song} playlists={myPlaylists} onPlayNext={playNext} onAddToQueue={addToQueue}>
+                          <button aria-label="Song options" className="p-2"><MoreVertical className="size-5"/></button>
+                        </SongActionMenu>
+                      </AccentRow>
                   ))}
                   {visibleCount < filteredFavorites.length && (
                     <div ref={loadMoreRef} className="py-4 text-center text-xs text-zinc-500">

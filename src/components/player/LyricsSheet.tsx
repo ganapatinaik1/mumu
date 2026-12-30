@@ -1,3 +1,5 @@
+import {useLyricsProvider} from '../../hooks/useLyricsProvider';
+import {lookupLyrics, lrclib, customEndpoint, LyricsRateLimit} from '../../services/lyricsLookup';
 import {useEffect, useRef, useState} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
@@ -7,7 +9,7 @@ import { extractYTVideoId } from '../../services/ytmusicClient';
 
 type Line = {at:number|null;text:string};
 function parseLyrics(raw:string):Line[] {
-  const rows = raw.replace(/^\uFEFF/,'').split(/\r?\n/);
+  const rows = raw.replace(/^\uFEFF/,'').split(/\r\n?|\n/);
   const offset = Number(raw.match(/\[offset:([+-]?\d+)\]/i)?.[1] || 0)/1000;
   const timed:Line[] = [];
   const plain:Line[] = [];
@@ -25,54 +27,67 @@ function parseLyrics(raw:string):Line[] {
 }
 
 type Props = {open:boolean;onClose:()=>void;title:string;artistName:string;accentRgb:string;
-  currentTime?:number;streamingUrl?:string|null;trackId:string};
+  duration:number;currentTime?:number;streamingUrl?:string|null;trackId:string};
 
 export function LyricsSheet(props:Props) {
   const {user} = useAuth();
   const id = extractYTVideoId(props.streamingUrl) || props.trackId;
   if (!user) return null;
   const storageKey = 'mumu:lyrics:'+user.id+':'+id;
-  return <LocalLyrics key={storageKey} {...props} storageKey={storageKey}/>;
+  return <AutomaticLyrics userId={user.id} key={storageKey} {...props} storageKey={storageKey}/>;
 }
 
-function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,storageKey}:Props & {storageKey:string}) {
+function AutomaticLyrics({userId,duration,open,onClose,title,artistName,accentRgb,currentTime=0,storageKey}:Props & {storageKey:string;userId:string}) {
   const {seek} = usePlayer();
-  const [lines,setLines] = useState<Line[]>(()=>{
-    try { return parseLyrics(localStorage.getItem(storageKey) || ''); } catch { return []; }
-  });
-  const [error,setError] = useState('');
+  const {provider,selectProvider} = useLyricsProvider(userId);
+  const lyricsEndpoint = provider==='lrclib' ? lrclib : provider==='custom' ? customEndpoint : undefined;
+  const [lines,setLines] = useState<Line[]>([]);
+  const [status,setStatus] = useState('');
+  const [attempt,retry] = useState(0);
+
+  useEffect(()=>{
+    if (!open) return;
+    setLines([]);
+    if (!lyricsEndpoint) return setStatus('');
+    const controller = new AbortController();
+    const timer = window.setTimeout(()=>{
+      controller.abort();
+      setStatus('Lyrics request timed out.');
+    },10000);
+    setStatus('Looking for lyrics…');
+    lookupLyrics(lyricsEndpoint,storageKey,title,artistName,duration,controller.signal).then(raw=>{
+      if (controller.signal.aborted) return;
+      const parsed = raw ? parseLyrics(raw) : [];
+      if (parsed.length && parsed.length<=3000) {
+        setLines(parsed);
+        setStatus('');
+        setFollow(true);
+      } else setStatus('No matching lyrics for this recording.');
+    }).catch(reason=>{
+      if (!controller.signal.aborted) setStatus(reason instanceof LyricsRateLimit ? reason.message : 'Could not reach the lyrics service.');
+    }).finally(()=>window.clearTimeout(timer));
+    return ()=>{controller.abort();window.clearTimeout(timer);};
+  },[open,storageKey,title,artistName,duration,attempt,lyricsEndpoint]);
+  const resumeTimer = useRef<number | undefined>(undefined);
+  useEffect(()=>()=>window.clearTimeout(resumeTimer.current),[open]);
+  function browseLines() {
+    if (!timed) return;
+    setFollow(false);
+    window.clearTimeout(resumeTimer.current);
+    resumeTimer.current = window.setTimeout(()=>setFollow(true),4000);
+  }
   const [follow,setFollow] = useState(true);
+  const viewport = useRef<HTMLDivElement>(null);
   const activeLine = useRef<HTMLButtonElement>(null);
-  const pending = useRef(0);
-  useEffect(()=>()=>{pending.current++;},[]);
   const timed = lines[0]?.at != null;
   const active = timed ? lines.reduce((index,line,i)=>line.at!<=currentTime?i:index,-1) : -1;
   useEffect(()=>{
-    if (open && follow) activeLine.current?.scrollIntoView({block:'center',behavior:'smooth'});
+    const pane = viewport.current;
+    const line = activeLine.current;
+    if (!open || !follow || !pane || !line) return;
+    pane.scrollTo({top:line.offsetTop - (pane.clientHeight-line.clientHeight)/2,behavior:'smooth'});
   },[open,follow,active,lines]);
 
-  async function load(file:File) {
-    const request = ++pending.current;
-    try {
-      if (file.size>200000) return setError('Choose a text file under 200 KB.');
-      const raw = await file.text();
-      if (request!==pending.current) return;
-      const parsed = parseLyrics(raw);
-      if (!parsed.length || parsed.length>3000 || raw.includes('\0')) return setError('Choose a valid LRC or plain text file.');
-      localStorage.setItem(storageKey,raw);
-      setLines(parsed);
-      setFollow(true);
-      setError('');
-    } catch { setError('Could not save lyrics. Check available storage.'); }
-  }
-  function remove() {
-    pending.current++;
-    try {
-      localStorage.removeItem(storageKey);
-      setLines([]);
-      setError('');
-    } catch {setError('Could not remove lyrics.');}
-  }
   return <AnimatePresence>
     {open && (
         <motion.div
@@ -89,7 +104,7 @@ function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,stor
 
           <div className="relative flex flex-col h-full pt-safe">
             <div className="flex items-center justify-between px-5 py-3 flex-shrink-0">
-              <button onClick={onClose} className="p-2 -ml-2 active:scale-90 transition-transform">
+              <button aria-label="Close lyrics" onClick={onClose} className="p-2 -ml-2 active:scale-90 transition-transform">
                 <ChevronDown className="h-6 w-6 text-white" />
               </button>
               <div className="text-center">
@@ -101,27 +116,26 @@ function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,stor
             <div className="px-6">
               <h2 className="text-xl font-bold truncate text-white">{title}</h2>
               <p className="text-sm text-zinc-400 truncate">{artistName}</p>
-              <div className="flex gap-4 py-4 text-sm">
-                <label className="rounded-full bg-white text-black font-semibold px-4 py-2">
-                  {lines.length ? 'Replace file' : 'Import lyrics'}
-                  <input className="sr-only" type="file" accept=".lrc,.txt,text/plain" onChange={e=>{
-                    const file=e.target.files?.[0];
-                    e.target.value='';
-                    if(file) void load(file);
-                  }}/>
-                </label>
-                {lines.length>0 && <button onClick={remove}>Remove</button>}
-                {timed && !follow && <button onClick={()=>setFollow(true)}>Follow song</button>}
-              </div>
-              {error && <p role="alert" className="text-red-300">{error}</p>}
+              {!lyricsEndpoint && <div className="mt-3 text-sm text-white/80">
+                <p className="mt-2">When you open Lyrics, MuMu sends the song title and artist to LRCLIB{customEndpoint ? " or your chosen service" : ""}.</p>
+                <p className="mt-1">Lyrics may be copyrighted. <a className="underline" href="https://lrclib.net/terms" target="_blank" rel="noreferrer">LRCLIB terms</a></p>
+                <div className="flex flex-wrap gap-4 py-2 text-white">
+                  {provider!=='lrclib' && <button className="rounded-full bg-white text-black px-4 py-2" onClick={()=>selectProvider('lrclib')}>Enable LRCLIB</button>}
+                  {customEndpoint && provider!=='custom' && <button onClick={()=>selectProvider('custom')}>Use custom service</button>}
+                </div>
+              </div>}
+              {!lines.length && status && <p role="status" className="text-sm text-white/75 mt-4">{status}
+                {lyricsEndpoint && status!=='Looking for lyrics…' && <button className="ml-3 text-white underline" onClick={()=>retry(n=>n+1)}>Retry</button>}
+              </p>}
             </div>
-            <div className="flex-1 overflow-y-auto px-6 pb-32" onTouchMove={()=>setFollow(false)} onWheel={()=>setFollow(false)}>
-              {!lines.length && <p className="text-white/60 text-sm">Choose your own timed .lrc or plain .txt file. Lyrics stay on this device for your MuMu profile.</p>}
+            <div ref={viewport} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 mt-4" onTouchMove={browseLines} onWheel={browseLines}>
+              {timed && <div aria-hidden="true" className="h-[40%]" />}
               {lines.map((line,i)=>line.at===null
                 ? <p key={i} className="text-lg text-white/80 my-3">{line.text}</p>
                 : <button key={i} ref={i===active?activeLine:null} aria-current={i===active}
-                    className={'block w-full py-3 text-left text-xl font-bold '+(i===active?'text-white':'text-white/45')}
+                    className={'block w-full py-3 text-left text-2xl font-bold tracking-tight origin-left transition duration-300 motion-reduce:transition-none '+(i===active?'text-white scale-100':'text-white/45 scale-95')}
                     onClick={()=>{seek(line.at!);setFollow(true);}}>{line.text}</button>)}
+              <div aria-hidden="true" className="h-[50%]" />
             </div>
           </div>
         </motion.div>

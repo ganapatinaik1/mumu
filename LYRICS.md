@@ -1,0 +1,9 @@
+# Automatic lyrics
+
+Automatic lyrics are off by default for each profile. In the full player, open Lyrics → Enable LRCLIB to opt in. Opening the sheet then sends the title and artist to LRCLIB. Duration matching happens locally. Turn off automatic lyrics in Settings → Playback to stop future requests. No API key is needed. Requests include Lrclib-Client, run sequentially with a 350 ms gap, and respect Retry-After on HTTP 429 within the session. Previously imported data is left intact and is no longer read by the lyrics sheet.
+
+For an optional alternative, set VITE_LYRICS_SEARCH_URL in .env.local to an HTTPS search endpoint authorized for display and short-lived in-memory caching. Rebuild with npm run build, copy web assets with npx cap copy android, then assemble the Android app. Select the custom service on the initial Lyrics prompt to use it instead of LRCLIB. Vite settings are public. Keep credentials on the server and allow the WebView origin if needed.
+
+The [LRCLIB search format](https://lrclib.net/docs) uses GET with track_name and artist_name. Return a JSON array of objects with trackName, artistName, duration in seconds, and syncedLyrics (LRC) or plainLyrics. An empty array or 404 means unavailable. Match normalized title and artist and reject differences over three seconds when duration is known. Timed text wins within that window. Successful matches are cached in memory for 15 minutes, up to 32 entries across profile-specific keys. No MuMu account ID goes to the service.
+
+Metrolist uses Ktor and Kotlin serialization with multiple providers and local overrides. MuMu implements the search contract independently using fetch. The [public service terms](https://lrclib.net/terms) do not establish rights to every submitted lyric. Use lyrics only as permitted by the rights holders. This client does not implement provider-specific reporting, attribution or DRM.

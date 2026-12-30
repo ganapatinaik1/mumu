@@ -6,6 +6,8 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.metrolist.innertubex.InnerTube
+import com.metrolist.innertubex.models.YouTubeClient
+import io.ktor.client.statement.bodyAsText
 import com.metrolist.innertubex.cipher.PlayerConfigRepository
 import com.metrolist.innertubex.cipher.RemotePlayerConfigStore
 import com.metrolist.innertubex.cipher.YouTubeCipherService
@@ -155,6 +157,38 @@ class YtBrowsePlugin : Plugin() {
                 call.reject(message)
             }
         }
+    }
+
+    // Only fetch recording credits. A queue response can omit or reorder unavailable IDs.
+    @PluginMethod
+    fun songCredits(call: PluginCall) = request(call) { ret ->
+        val input = requireNotNull(call.getArray("ids"))
+        require(input.length() in 1..50)
+        val ids = (0 until input.length()).map { input.getString(it) }.distinct()
+        val valid = Regex("[a-zA-Z0-9_-]{11}")
+        require(ids.all { valid.matches(it) })
+        val response = getQueue(YouTubeClient.WEB_REMIX, ids, null)
+        check(response.status.value in 200..299)
+        val rows = JSONObject(response.bodyAsText()).optJSONArray("queueDatas") ?: JSONArray()
+        val credits = JSONObject()
+        for (i in 0 until rows.length()) {
+            val content = rows.optJSONObject(i)?.optJSONObject("content") ?: continue
+            val panel = content.optJSONObject("playlistPanelVideoWrapperRenderer")
+                ?.optJSONObject("primaryRenderer") ?: content
+            val video = panel.optJSONObject("playlistPanelVideoRenderer") ?: continue
+            val id = video.optString("videoId")
+            if (id !in ids) continue
+            val short = video.optJSONObject("shortBylineText")
+            val byline = short?.takeIf { it.has("runs") || it.has("simpleText") }
+                ?: video.optJSONObject("longBylineText") ?: continue
+            val runs = byline.optJSONArray("runs")
+            val text = if (runs == null) byline.optString("simpleText") else buildString {
+                for (j in 0 until runs.length()) append(runs.optJSONObject(j)?.optString("text").orEmpty())
+            }
+            val name = text.substringBefore(" • ").substringBefore(" · ").trim()
+            if (name.isNotEmpty()) credits.put(id, name)
+        }
+        ret.put("credits", credits)
     }
 
     @PluginMethod
