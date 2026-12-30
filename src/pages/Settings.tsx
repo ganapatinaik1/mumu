@@ -2,7 +2,7 @@ import { useLyricsProvider } from '../hooks/useLyricsProvider';
 import { apiFetch } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import React, { useState, useEffect, useCallback } from 'react';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { getYTCookie, setYTCookie, isYouTubeSignedIn, signInToYouTube, signOutFromYouTube } from '../services/ytmusicClient';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ChevronRight, Loader2, Trash2 } from 'lucide-react';
@@ -22,6 +22,8 @@ const SectionCard: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     {children}
   </div>
 );
+
+const appUpdates = registerPlugin<{checkNow():Promise<void>}>('AppUpdates');
 
 const SectionRow: React.FC<{
   icon: React.ReactNode;
@@ -352,9 +354,14 @@ export const Settings: React.FC = () => {
         <SectionRow
           icon={null}
           label="App Version"
-          sub="3.0.0"
-          rightNode={<span className="text-xs text-zinc-600">—</span>}
+          sub="3.1.0"
+          rightNode={<span />}
         />
+        {Capacitor.getPlatform()==='android' && <>
+          <Divider />
+          <SectionRow icon={null} label="Check for updates" sub="Latest stable release from GitHub"
+            onClick={()=>void appUpdates.checkNow().catch(()=>window.alert('Could not check for updates.'))}/>
+        </>}
       </SectionCard>
     </div>
   );
