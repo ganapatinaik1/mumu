@@ -1,6 +1,6 @@
 # Automatic lyrics
 
-Automatic lyrics are off by default for each profile. In the full player, open Lyrics → Lyrics settings → Enable LRCLIB to opt in. Opening the sheet then sends the title and artist to LRCLIB. Duration matching happens locally. Turn off automatic lyrics in the same menu to stop future requests. No API key is needed. Requests include Lrclib-Client, run sequentially with a 350 ms gap, and respect Retry-After on HTTP 429 within the session. An imported file or pasted text overrides lookup for that profile and recording until removed. Imports stay on the device.
+Automatic lyrics are off by default for each profile. In the full player, open Lyrics → Lyrics settings → Enable LRCLIB to opt in. Opening the sheet then sends the title and artist to LRCLIB. Duration matching happens locally. Turn off automatic lyrics in the same menu to stop future requests. No API key is needed. Requests include Lrclib-Client, run sequentially with a 350 ms gap, and respect Retry-After on HTTP 429 within the session. Previously imported data is left intact and is no longer read by the lyrics sheet.
 
 For an optional alternative, set VITE_LYRICS_SEARCH_URL in .env.local to an HTTPS search endpoint authorized for display and short-lived in-memory caching. Rebuild with npm run build, copy web assets with npx cap copy android, then assemble the Android app. Select the custom service in Lyrics settings to use it instead of LRCLIB. Vite settings are public. Keep credentials on the server and allow the WebView origin if needed.
 
