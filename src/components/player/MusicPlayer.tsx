@@ -1,3 +1,4 @@
+import { ComposePlayer, hasCompose } from './ComposePlayer';
 import React, { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Play, Pause, SkipBack, SkipForward, Music, Users, X } from 'lucide-react';
@@ -38,6 +39,13 @@ const MiniProgressBar: React.FC<{
 
 // ─── Mini Player ─────────────────────────────────────────────
 export const MusicPlayer: React.FC = () => {
+  const {currentSong} = usePlayer();
+  const [failed,setFailed] = useState(false);
+  if (!currentSong) return null;
+  return hasCompose && !failed ? <ComposePlayer onFailure={()=>setFailed(true)}/> : <WebPlayer/>;
+};
+
+const WebPlayer: React.FC = () => {
   const {
     currentSong, isPlaying,
     togglePlay, next, prev, seek,
