@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   User, Check, X, Camera, Loader2, ChevronRight,
-  Settings, ShieldCheck, LogOut, Edit2,
+  Settings, LogOut, Edit2,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useFriends, useFriendships, useRespondToFriendRequest } from '../hooks/useFriends';
@@ -256,17 +256,6 @@ export const Profile: React.FC = () => {
       </div>
       <SectionCard>
         <Row icon={<Settings className="h-5 w-5" />} label="Settings" onClick={() => nav('/settings')} />
-        {profile?.is_admin && (
-          <>
-            <Divider />
-            <Row
-              icon={<ShieldCheck className="h-5 w-5 text-zinc-300" />}
-              label="Admin Dashboard"
-              sub="Manage songs and users"
-              onClick={() => nav('/admin')}
-            />
-          </>
-        )}
         <Divider />
         <Row icon={<LogOut className="h-5 w-5" />} label="Sign out" danger onClick={() => signOut()} />
       </SectionCard>
