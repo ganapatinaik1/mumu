@@ -10,6 +10,7 @@ interface NativeState {
   position: number;
   duration: number;
   ready: boolean;
+  buffering: boolean;
   playing: boolean;
   requested: boolean;
   ended: boolean;
@@ -55,6 +56,7 @@ class Transport extends EventTarget {
   }
 
   private fire(name:string) { this.dispatchEvent(new Event(name)); }
+  get loadToken() { return this.token; }
   get native() { return !!this.token; }
   get src() { return this.url; }
   get currentTime() { return this.native ? this.position : this.web.currentTime; }
@@ -102,6 +104,7 @@ class Transport extends EventTarget {
         this.fire('pause');
       }
     }
+    if (state.buffering && state.requested && (!old?.buffering || !old.requested)) this.fire('waiting');
     this.fire('timeupdate');
     if (state.ended && !old?.ended) this.fire('ended');
     if (state.control) this.dispatchEvent(new CustomEvent('control',{detail:state.control}));
@@ -170,6 +173,7 @@ class Transport extends EventTarget {
     if (!token || token!==this.token || this.switching) return;
     console.warn('Media3 playback unavailable, switching this track to the web player.');
     this.switching=true;
+    if (this.wanted) this.fire('waiting');
     const generation=this.generation;
     try { await engine.command({token,action:'close'}); }
     catch { /* The Android service may already have disconnected. */ }

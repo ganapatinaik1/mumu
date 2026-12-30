@@ -4,7 +4,7 @@ import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-mo
 import {
   ChevronDown,
   Play, Pause, SkipBack, SkipForward,
-  Music2, Users, Crown, MessageSquare, Cast, ListMusic,
+  Music2, Users, Crown, MessageSquare, ListMusic,
 } from 'lucide-react';
 import { usePlayer } from '../../hooks/usePlayer';
 import { usePlayerTime } from '../../contexts/PlayerContext';
@@ -18,8 +18,8 @@ import { OverflowMenu } from './OverflowMenu';
 
 // ─── Progress Bar ───────────────────────────────────────────────────────────
 const FullProgressBar: React.FC<{
-  currentTime: number; duration: number; onSeek: (t: number) => void; accentRgb: string; songId?: string;
-}> = ({ currentTime, duration, onSeek, accentRgb, songId }) => {
+  currentTime: number; duration: number; onSeek: (t: number) => void; accentRgb: string; songId?: string; loading:boolean;
+}> = ({ currentTime, duration, onSeek, accentRgb, songId, loading }) => {
   const barRef = useRef<HTMLDivElement>(null);
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -70,6 +70,9 @@ const FullProgressBar: React.FC<{
             transition={{ opacity: { duration: 0.2, ease: 'easeOut' } }}
           />
         </motion.div>
+        {loading && <div role="status" aria-label="Loading track"
+          className="absolute inset-0 rounded-full pointer-events-none motion-safe:animate-pulse"
+          style={{background:`linear-gradient(90deg,rgba(${accentRgb},.3),rgba(255,255,255,.72),rgba(${accentRgb},.3))`}}/>}
       </div>
       <div className="flex items-center justify-between mt-1.5">
         <span className="text-[11px] text-white/50 tabular-nums w-10">{formatTime(currentTime)}</span>
@@ -90,7 +93,7 @@ interface Props {
 
 export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
   const {
-    currentSong, isPlaying,
+    currentSong, isPlaying, isLoadingTrack,
     togglePlay, next, prev, seek,
     queue, playbackError,
   } = usePlayer();
@@ -100,7 +103,8 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
   const [queueDrawerOpen, setQueueDrawerOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
 
-  useBackDismiss(open, () => lyricsOpen ? setLyricsOpen(false) : queueDrawerOpen ? setQueueDrawerOpen(false) : onClose());
+  useEffect(()=>{ if (!open) { setLyricsOpen(false); setQueueDrawerOpen(false); } },[open]);
+  useBackDismiss(open, () => queueDrawerOpen ? setQueueDrawerOpen(false) : lyricsOpen ? setLyricsOpen(false) : onClose());
   // Swipe down to dismiss
   const y = useMotionValue(0);
   const opacity = useTransform(y, [0, 300], [1, 0]);
@@ -198,11 +202,11 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
                 className="h-full flex flex-col items-center justify-center px-6"
                 initial={{ opacity: 1 }}
               >
-                {/* Album Art — springs up slightly when playing */}
-                <motion.div
-                  animate={{ scale: isPlaying ? 1.15 : 1, y: isPlaying ? 10 : 0 }}
+                <div className="relative w-[85%] aspect-square mb-18 mt-3 flex-shrink-0">
+                <motion.div aria-hidden={lyricsOpen}
+                  animate={{ opacity:lyricsOpen?0:1, scale:lyricsOpen ? 0.92 : isPlaying ? 1.15 : 1, y:!lyricsOpen && isPlaying?10:0 }}
                   transition={{ type: 'spring', stiffness: 300, damping: 28, mass: 1 }}
-                  className="w-[85%] aspect-square rounded-2xl overflow-hidden mb-18 mt-3 flex-shrink-0 will-change-transform"
+                  className="w-full h-full rounded-2xl overflow-hidden will-change-transform"
                   style={{ boxShadow: `0 25px 60px -15px rgba(${accentRgb}, 0.5), 0 10px 25px -5px rgba(0,0,0,0.5)` }}
                 >
                   {coverUrl ? (
@@ -213,6 +217,11 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
                     </div>
                   )}
                 </motion.div>
+
+                <LyricsSheet duration={Math.round(currentSong.duration || duration || 0)}
+                  trackId={currentSong.id} open={lyricsOpen} title={currentSong.title}
+                  artistName={artistName} currentTime={currentTime} streamingUrl={currentSong.audio_url}/>
+                </div>
 
                 {/* Title row: song info + star + more — aligned to artwork edges */}
                 <div className="w-[95%] flex items-center justify-between gap-3 mb-6 flex-shrink-0">
@@ -237,7 +246,7 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
 
                 {/* Progress */}
                 <div className="w-[93%] mb-2 flex-shrink-0">
-                  <FullProgressBar currentTime={currentTime} duration={duration} onSeek={seek} accentRgb={accentRgb} songId={currentSong.id} />
+                  <FullProgressBar loading={isLoadingTrack} currentTime={currentTime} duration={duration} onSeek={seek} accentRgb={accentRgb} songId={currentSong.id} />
                 </div>
 
                 {/* Transport Controls — plain icons, Apple Music style */}
@@ -247,7 +256,7 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
                   </button>
 
                   <button onClick={togglePlay} className="p-2 active:scale-90 transition-transform text-white">
-                    {isPlaying
+                    {isPlaying || isLoadingTrack
                       ? <Pause className="h-11 w-11 fill-current" />
                       : <Play className="h-11 w-11 fill-current translate-x-0.5" />
                     }
@@ -258,17 +267,13 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
                   </button>
                 </div>
 
-                {/* Bottom icon row: Lyrics / AirPlay / Queue */}
+                {/* Bottom icon row: Lyrics / Queue */}
                 <div className="flex items-center justify-between w-full max-w-[320px] mt-auto mb-8 flex-shrink-0">
                   <button
-                    aria-label="Open lyrics" onClick={() => setLyricsOpen(true)}
-                    className="p-2 active:scale-90 transition-transform"
+                    aria-label="Lyrics" aria-pressed={lyricsOpen} onClick={() => setLyricsOpen(show=>!show)}
+                    className="p-2 rounded-full aria-pressed:bg-white/15 active:scale-90 transition duration-200"
                   >
                     <span className="flex gap-2 items-center text-white/80 text-sm"><MessageSquare className="h-5 w-5" /> Lyrics</span>
-                  </button>
-
-                  <button className="p-2 active:scale-90 transition-transform">
-                    <Cast className="h-5 w-5 text-white/60" />
                   </button>
 
                   <button
@@ -290,18 +295,6 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
           {/* Queue Drawer */}
           <QueueDrawer open={queueDrawerOpen} onClose={() => setQueueDrawerOpen(false)} />
 
-          {/* Lyrics Sheet */}
-          <LyricsSheet
-            duration={Math.round(currentSong.duration || duration || 0)}
-            trackId={currentSong.id}
-            open={lyricsOpen}
-            onClose={() => setLyricsOpen(false)}
-            title={currentSong.title}
-            artistName={artistName}
-            accentRgb={accentRgb}
-            currentTime={currentTime}
-            streamingUrl={currentSong.audio_url}
-          />
         </motion.div>
       )}
     </AnimatePresence>

@@ -49,3 +49,16 @@ The A35-tested playback branch merged at `2f411c8`. Phase 2 is isolated on `feat
 ### Rollback
 
 Use a same-signature build from `2f411c8` without uninstalling. Room and DataStore are local additions. The old build cannot read their content. The upgrade transfers legacy listening rows and pending event IDs into Room and removes the old copies after successful import. Let uploads drain before downgrading. Keep app data to retain unuploaded events for a later Phase 2 build. There are no server migrations in this branch.
+
+## Phase 3 — native player UI
+
+The Phase 2 merge is `7d989db`. The Compose player lives on `feature/compose-player`, targeting v3.4.0. This checkpoint does not change the release version.
+
+- Android mounts a ComposeView above the existing WebView. React reserves a measured slot above BottomNav and reports when another web overlay covers it. The full player uses a Compose dialog and the queue uses a modal bottom sheet. Web and missing-plugin builds retain the React player. A bridge initialization failure also selects the React player.
+- Media3 supplies a native StateFlow clock keyed to each playback load. Web playback supplies fallback timing. The player bridge carries display metadata and control events. Track and queue identifiers guard against late actions.
+- Compose renders cover artwork through Coil, derives its palette on a background dispatcher and falls back to the app accent. The player supports swipe left/right for next/previous, swipe up on the mini player to expand, swipe up on artwork for the queue and swipe down to collapse. Hold a queue handle to reorder. Tap a timed lyric to seek.
+- React still owns navigation, queue order, track resolution, playlist and favorite mutations, friend-session actions and automatic lyrics lookup, matching and parsing. Both interfaces use the same lookup hook. Lyrics are requested only while lyrics are visible.
+
+### Phone review
+
+Check mini-player placement around the system navigation area, overlays and keyboard. Check Android Back from the queue, lyrics, menus and full player. Check paused restoration, seeking, queue edits, track changes during lyric lookup, artwork colors and friend controls. Check the mini player after switching tabs. Use a same-signature build of `7d989db` to return to the Phase 2 interface without clearing data.

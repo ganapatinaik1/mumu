@@ -1,6 +1,7 @@
+import { ComposePlayer, hasCompose } from './ComposePlayer';
 import React, { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Play, Pause, SkipBack, SkipForward, Music, Users, X } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Music, Users, X, LoaderCircle } from 'lucide-react';
 import { usePlayer } from '../../hooks/usePlayer';
 import { usePlayerTime } from '../../contexts/PlayerContext';
 import { useSync } from '../../contexts/SyncContext';
@@ -38,8 +39,15 @@ const MiniProgressBar: React.FC<{
 
 // ─── Mini Player ─────────────────────────────────────────────
 export const MusicPlayer: React.FC = () => {
+  const {currentSong} = usePlayer();
+  const [failed,setFailed] = useState(false);
+  if (!currentSong) return null;
+  return hasCompose && !failed ? <ComposePlayer onFailure={()=>setFailed(true)}/> : <WebPlayer/>;
+};
+
+const WebPlayer: React.FC = () => {
   const {
-    currentSong, isPlaying,
+    currentSong, isPlaying, isLoadingTrack,
     togglePlay, next, prev, seek,
   } = usePlayer();
   const { currentTime, duration } = usePlayerTime();
@@ -117,7 +125,7 @@ export const MusicPlayer: React.FC = () => {
           <div className="relative flex items-center justify-between gap-3 px-3 py-3">
             {/* Left: cover + info */}
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full overflow-hidden bg-neutral-700 flex-shrink-0 accent-transition" style={{ boxShadow: `0 2px 8px rgba(${accentRgb}, 0.25)` }}>
+              <div className="w-10 h-10 rounded-[10px] overflow-hidden bg-neutral-700 flex-shrink-0 accent-transition" style={{ boxShadow: `0 2px 8px rgba(${accentRgb}, 0.25)` }}>
                 {coverUrl
                   ? <img src={coverUrl} alt={currentSong.title} className="w-full h-full object-cover" />
                   : <div className="w-full h-full flex items-center justify-center"><Music className="h-4 w-4 text-zinc-300/60" /></div>
@@ -143,7 +151,9 @@ export const MusicPlayer: React.FC = () => {
                 onClick={togglePlay}
                 className="p-2 text-white active:text-white transition-colors active:scale-90"
               >
-                {isPlaying
+                {isLoadingTrack
+                  ? <LoaderCircle aria-label="Loading track, pause" className="h-5 w-5 motion-safe:animate-spin" />
+                  : isPlaying
                   ? <Pause className="h-5 w-5 fill-current" />
                   : <Play className="h-5 w-5 fill-current translate-x-[2px]" />
                 }
