@@ -21,16 +21,7 @@ interface PlaybackPlugin {
 }
 
 const engine = registerPlugin<PlaybackPlugin>('NativePlayback');
-const key = 'mumu:media3-enabled';
-export const nativeAvailable = Capacitor.getPlatform()==='android' && Capacitor.isPluginAvailable('NativePlayback');
-export function prefersNative() {
-  try { return nativeAvailable && localStorage.getItem(key)==='yes'; }
-  catch { return false; }
-}
-export function preferNative(enabled:boolean) {
-  if (enabled) localStorage.setItem(key,'yes');
-  else localStorage.removeItem(key);
-}
+const nativeAvailable = Capacitor.getPlatform()==='android' && Capacitor.isPluginAvailable('NativePlayback');
 
 const events = ['loadedmetadata','timeupdate','durationchange','play','pause','canplay','ended',
   'volumechange','waiting','stalled','playing','error','seeked'];
@@ -173,6 +164,7 @@ class Transport extends EventTarget {
 
   private async fallback(token:string) {
     if (!token || token!==this.token || this.switching) return;
+    console.warn('Media3 playback unavailable, switching this track to the web player.');
     this.switching=true;
     const generation=this.generation;
     try { await engine.command({token,action:'close'}); }
@@ -192,7 +184,7 @@ class Transport extends EventTarget {
     if (this.url) this.reset();
     this.url=url;
     // Blob cache entries and loopback proxy URLs remain owned by the WebView.
-    if (!prefersNative() || !url.startsWith('https://')) {
+    if (!nativeAvailable || !url.startsWith('https://')) {
       this.startWeb();
       return;
     }
