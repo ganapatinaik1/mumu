@@ -1,3 +1,5 @@
+import { NativeBrowse,button,track,type Section } from '../components/browse/NativeBrowse';
+import { shelves } from '../components/browse/shelves';
 import { AccentRow, AccentRail } from '../components/songs/AccentList';
 import { apiFetch } from '../services/api';
 import React, { useState, useCallback } from 'react';
@@ -185,7 +187,63 @@ export const Home: React.FC = () => {
 
 
 
+  const sections:Section[]=[];
+  const play=(song:Song,list:Song[])=>currentSong?.id===song.id ? togglePlay() : playSong(song,list);
+  const open=(item:BrowseItem)=>{
+    if(item.type==='link') setLink(item);
+    else nav('/'+(item.type==='playlist'?'ytplaylist':item.type)+'/'+encodeURIComponent(item.id),{state:{item}});
+  };
+  function songsSection(title:string,list:Song[],rail=false) {
+    if(list.length) sections.push({title,type:rail?'rail':'list',
+      action:button('Play all',()=>playSong(list[0],list)),items:list.map(song=>track(song,()=>play(song,list)))});
+  }
+  if(tab==='Recent') {
+    songsSection('Recently played',recentSongs);
+    if(!recentSongs.length) sections.push({note:recentLoading?'Loading…':'Songs you play will appear here.'});
+  }
+  const personal=tab==='For you' && !link;
+  if(tab==='For you' || tab==='Discover') {
+    const chips=(feedQuery.data?.pages[0]?.chips??[]).map(chip=>button(chip.title,()=>setLink(chip)));
+    if(link) chips.unshift(button('× '+link.title,()=>setLink(undefined),true));
+    chips.push(button(feedQuery.isFetching?'Updating…':'Refresh',feedQuery.isFetching?undefined:()=>feedQuery.refetch()));
+    sections.push({buttons:chips});
+    if(feedQuery.isError) sections.push({title:'Feed unavailable',action:button('Retry',()=>feedQuery.refetch())});
+    if(personal) {
+      songsSection('Quick picks',picks,true);
+      radios.slice(0,2).forEach((radio,i)=>{
+        const source=[...recentSongs,...favorites].find(song=>extractYTVideoId(song.audio_url)===seeds[i]);
+        const items=radio.data?.filter(it=>!picks.some(song=>song.id===it.id))??[];
+        if(source && items.length) sections.push(...shelves([{title:'Because you played '+source.title,items}],open,play));
+      });
+    }
+    if(!link && related?.length) sections.push(...shelves([{
+      title:'Artists like '+(pool.find(s=>s.artist?.name.toLowerCase()===seed)?.artist?.name || seed),items:related}],open,play));
+    if(!link && community?.length) sections.push(...shelves([{title:'From the community',items:community}],open,play));
+    sections.push(...shelves(homeShelves,open,play));
+    if(feedQuery.hasNextPage) sections.push({action:button('More recommendations',feedQuery.isFetching?undefined:()=>feedQuery.fetchNextPage())});
+    if(personal) {
+      songsSection('On repeat',repeat.slice(0,4));
+      songsSection('Forgotten favorites',[...rediscover(local),...forgotten].slice(0,4));
+    }
+  }
+  if(personal || tab==='Library') sections.push({title:'Your Library',type:'cards',action:button('Open',()=>nav('/library')),
+    items:myPlaylists.slice(0,tab==='Library'?undefined:3).map(pl=>({
+      id:pl.id,title:pl.name,art:pl.cover_image_url,run:()=>nav('/playlist/'+pl.id),subtitle:pl.is_public?'Public':'Private'}))});
+  if((personal || tab==='Discover') && !link && recommended.length) sections.push({
+    title:'Recommended',type:'rail',note:playFailed?'Unable to start playback. Tap a track to retry.':undefined,
+    items:recommended.slice(0,14).map(item=>({id:item.id,title:item.title,subtitle:item.artist,art:item.thumbnail,
+      busy:loadingRecId===item.id,run:()=>extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id
+        ? togglePlay():handlePlayRecommended(item)}))});
+  if(personal && recentSongs.length) sections.push({title:'Recently played',type:'rail',action:button('See all',()=>setTab('Recent')),
+    items:recentSongs.slice(0,12).map(song=>track(song,()=>play(song,recentSongs)))});
+  if(personal && !recentLoading && !recLoading && !picks.length && !recommended.length)
+    sections.push({action:button('Find music in Search',()=>nav('/search'))});
   return (
+    <NativeBrowse page={{key:'home:'+tab+':'+(link?.id??'')+':'+(link?.params??''),title:displayName,overline:greeting.toUpperCase(),
+      buttons:[button('Sync'+(pendingRequests.length?' · '+pendingRequests.length:''),()=>nav('/sync')),
+        button('Alerts'+(unread?' · '+unread:''),()=>nav('/notifications'))],
+      tabs:['For you','Recent','Discover','Library'].map(t=>button(t,()=>{setLink(undefined);setTab(t);},t===tab)),
+      loading:tab==='Recent'?recentLoading:tab!=='Library' && feedQuery.isPending,sections}}>
     <div ref={scroller} className="h-dvh overflow-y-auto bg-black pb-[calc(180px+env(safe-area-inset-bottom,0px))]">
       {/* Lightweight Sticky Header (no heavy backdrop-blur for 60fps Android scroll) */}
       <div className="sticky top-0 z-20 bg-black/95 pt-safe border-b border-white/5">
@@ -344,6 +402,7 @@ export const Home: React.FC = () => {
         </div>
       )}
     </div>
+    </NativeBrowse>
   );
 };
 
