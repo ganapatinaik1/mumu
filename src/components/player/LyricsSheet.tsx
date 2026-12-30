@@ -1,3 +1,4 @@
+import {useLyricsProvider} from '../../hooks/useLyricsProvider';
 import {lookupLyrics, lrclib, customEndpoint, LyricsRateLimit} from '../../services/lyricsLookup';
 import {useEffect, useRef, useState} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -33,22 +34,13 @@ export function LyricsSheet(props:Props) {
   const id = extractYTVideoId(props.streamingUrl) || props.trackId;
   if (!user) return null;
   const storageKey = 'mumu:lyrics:'+user.id+':'+id;
-  return <AutomaticLyrics providerKey={'mumu:lyrics-provider:'+user.id} key={storageKey} {...props} storageKey={storageKey}/>;
+  return <AutomaticLyrics userId={user.id} key={storageKey} {...props} storageKey={storageKey}/>;
 }
 
-function AutomaticLyrics({providerKey,duration,open,onClose,title,artistName,accentRgb,currentTime=0,storageKey}:Props & {storageKey:string;providerKey:string}) {
+function AutomaticLyrics({userId,duration,open,onClose,title,artistName,accentRgb,currentTime=0,storageKey}:Props & {storageKey:string;userId:string}) {
   const {seek} = usePlayer();
-  const [provider,setProvider] = useState(()=>{
-    try { return localStorage.getItem(providerKey) || 'off'; } catch { return 'off'; }
-  });
+  const {provider,selectProvider} = useLyricsProvider(userId);
   const lyricsEndpoint = provider==='lrclib' ? lrclib : provider==='custom' ? customEndpoint : undefined;
-  function selectProvider(value:string) {
-    try {
-      localStorage.setItem(providerKey,value);
-      setProvider(value);
-      setError('');
-    } catch { setError('Could not save lyrics settings.'); }
-  }
   const [lines,setLines] = useState<Line[]>([]);
   const [status,setStatus] = useState('');
   const [attempt,retry] = useState(0);
@@ -76,7 +68,14 @@ function AutomaticLyrics({providerKey,duration,open,onClose,title,artistName,acc
     }).finally(()=>window.clearTimeout(timer));
     return ()=>{controller.abort();window.clearTimeout(timer);};
   },[open,storageKey,title,artistName,duration,attempt,lyricsEndpoint]);
-  const [error,setError] = useState('');
+  const resumeTimer = useRef<number | undefined>(undefined);
+  useEffect(()=>()=>window.clearTimeout(resumeTimer.current),[open]);
+  function browseLines() {
+    if (!timed) return;
+    setFollow(false);
+    window.clearTimeout(resumeTimer.current);
+    resumeTimer.current = window.setTimeout(()=>setFollow(true),4000);
+  }
   const [follow,setFollow] = useState(true);
   const viewport = useRef<HTMLDivElement>(null);
   const activeLine = useRef<HTMLButtonElement>(null);
@@ -117,23 +116,19 @@ function AutomaticLyrics({providerKey,duration,open,onClose,title,artistName,acc
             <div className="px-6">
               <h2 className="text-xl font-bold truncate text-white">{title}</h2>
               <p className="text-sm text-zinc-400 truncate">{artistName}</p>
-              <details key={provider} open={!lyricsEndpoint} className="mt-3 text-sm text-white/80">
-                <summary className="font-medium">Lyrics settings · {lyricsEndpoint ? provider==='lrclib' ? 'LRCLIB' : 'Custom' : 'Off'}</summary>
-                <p className="mt-2">When you open Lyrics, MuMu sends the song title and artist to the selected service.</p>
+              {!lyricsEndpoint && <div className="mt-3 text-sm text-white/80">
+                <p className="mt-2">When you open Lyrics, MuMu sends the song title and artist to LRCLIB{customEndpoint ? " or your chosen service" : ""}.</p>
                 <p className="mt-1">Lyrics may be copyrighted. <a className="underline" href="https://lrclib.net/terms" target="_blank" rel="noreferrer">LRCLIB terms</a></p>
                 <div className="flex flex-wrap gap-4 py-2 text-white">
                   {provider!=='lrclib' && <button className="rounded-full bg-white text-black px-4 py-2" onClick={()=>selectProvider('lrclib')}>Enable LRCLIB</button>}
                   {customEndpoint && provider!=='custom' && <button onClick={()=>selectProvider('custom')}>Use custom service</button>}
-                  {lyricsEndpoint && <button onClick={()=>selectProvider('off')}>Turn off automatic lyrics</button>}
                 </div>
-              </details>
+              </div>}
               {!lines.length && status && <p role="status" className="text-sm text-white/75 mt-4">{status}
                 {lyricsEndpoint && status!=='Looking for lyrics…' && <button className="ml-3 text-white underline" onClick={()=>retry(n=>n+1)}>Retry</button>}
               </p>}
-              {timed && !follow && <button className="mt-2 text-white rounded-full bg-white/15 px-4 py-2" onClick={()=>setFollow(true)}>Follow song</button>}
-              {error && <p role="alert" className="text-red-300">{error}</p>}
             </div>
-            <div ref={viewport} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 mt-4" onTouchMove={()=>setFollow(false)} onWheel={()=>setFollow(false)}>
+            <div ref={viewport} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 mt-4" onTouchMove={browseLines} onWheel={browseLines}>
               {timed && <div aria-hidden="true" className="h-[40%]" />}
               {lines.map((line,i)=>line.at===null
                 ? <p key={i} className="text-lg text-white/80 my-3">{line.text}</p>
