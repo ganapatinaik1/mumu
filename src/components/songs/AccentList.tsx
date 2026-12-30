@@ -1,13 +1,16 @@
+import { CoverImage } from '../common/CoverImage';
+import { extractYTVideoId } from '../../services/ytmusicClient';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Music2, Pause, Play } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import type { Song } from '../../types/music';
 import type { YTMusicResult } from '../../services/songs';
 import { resolveCover } from '../../utils/formatTime';
-import { extractCardPalette, getFallbackPalette } from '../../utils/cardColor';
+import { cachedPalette, extractCardPalette, getFallbackPalette, type CardPalette } from '../../utils/cardColor';
 
 type RowProps = {
   song: Song | YTMusicResult;
   subtitle?: string;
+  sharedPalette?: CardPalette;
   compact?: boolean;
   current?: boolean;
   playing?: boolean;
@@ -17,25 +20,27 @@ type RowProps = {
   children?: ReactNode;
 };
 
-export function AccentRow({song, compact, current, playing, disabled, onPlay, leading, subtitle, children}:RowProps) {
+export function AccentRow({song, sharedPalette, compact, current, playing, disabled, onPlay, leading, subtitle, children}:RowProps) {
   const cover = 'thumbnail' in song ? song.thumbnail : resolveCover(song);
   const artist = typeof song.artist === 'string' ? song.artist : song.artist?.name;
   const row = useRef<HTMLDivElement>(null);
-  const [palette,setPalette] = useState(()=>getFallbackPalette(song.id));
+  const seed = cover || song.id;
+  const [sample,setSample] = useState<{key:string;palette:CardPalette}>();
+  const palette = sharedPalette ?? (sample?.key===seed ? sample.palette : cachedPalette(seed) ?? getFallbackPalette(seed));
+  const shared = !!sharedPalette;
 
   useEffect(()=>{
-    setPalette(getFallbackPalette(song.id));
-    if (!cover || !row.current) return;
+    if (shared || !cover || !row.current) return;
     // Defer palette requests for offscreen shelves and long playlists.
     let active = true;
     const observer = new IntersectionObserver(entries=>{
       if (!entries.some(entry=>entry.isIntersecting)) return;
       observer.disconnect();
-      extractCardPalette(cover,song.id).then(value=>{ if (active) setPalette(value); });
+      extractCardPalette(cover,seed).then(palette=>{ if (active) setSample({key:seed,palette}); });
     },{rootMargin:'160px'});
     observer.observe(row.current);
     return ()=>{active=false;observer.disconnect();};
-  },[cover,song.id]);
+  },[cover,seed,shared]);
 
   const Main = onPlay ? 'button' : 'div';
   return <div ref={row} data-accent-row="" style={{backgroundColor:palette.bg}}
@@ -46,7 +51,8 @@ export function AccentRow({song, compact, current, playing, disabled, onPlay, le
     <Main onClick={onPlay} disabled={disabled} aria-current={current || undefined}
       className={'flex flex-1 min-w-0 items-center text-left '+(compact?'gap-2.5 ':'gap-3.5 ')+(onPlay?'active:scale-[0.985] transition-transform':'')}>
       <span className={'relative grid place-items-center shrink-0 overflow-hidden bg-black/20 shadow-sm '+(compact?'size-11 rounded-[10px]':'size-14 rounded-xl')}>
-        {cover ? <img src={cover} alt="" loading="lazy" decoding="async" className="size-full object-cover"/> : <Music2 className="size-5 opacity-75"/>}
+        <CoverImage src={cover} videoId={'thumbnail' in song ? song.id : extractYTVideoId(song.audio_url)}
+          alt="" loading="lazy" className="size-full object-cover"/>
         {current && <span className="absolute inset-0 bg-black/45 grid place-items-center text-white">
           {playing ? <Pause className="size-5 fill-current"/> : <Play className="size-5 fill-current"/>}
         </span>}
@@ -61,8 +67,8 @@ export function AccentRow({song, compact, current, playing, disabled, onPlay, le
 }
 
 // Fill down each column before moving right so swipe order follows the queue.
-export function AccentRail({children}:{children:ReactNode}) {
-  return <div className="grid grid-flow-col grid-rows-2 auto-cols-[min(88%,360px)] gap-2 overflow-x-auto snap-x snap-mandatory scrollbar-none -mx-4 px-4 scroll-px-4 pb-2 [&>*]:snap-start">
+export function AccentRail({children,rows=2}:{children:ReactNode;rows?:1|2|3}) {
+  return <div style={{gridTemplateRows:'repeat('+rows+', auto)'}} className="grid grid-flow-col auto-cols-[min(88%,360px)] gap-2 overflow-x-auto snap-x snap-mandatory scrollbar-none -mx-[var(--gutter,1rem)] px-[var(--gutter,1rem)] scroll-px-[var(--gutter,1rem)] pb-2 [&>*]:snap-start">
     {children}
   </div>;
 }

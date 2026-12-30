@@ -4,7 +4,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -23,15 +22,9 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun QueueDrawer(p:PlayerModel,accent:Color,send:Dispatch,dismiss:()->Unit) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded=true)
-    ModalBottomSheet(onDismissRequest=dismiss,sheetState=sheet,containerColor=Color(0xff17171c),
-        contentColor=Color.White,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp)) {
-        Column(Modifier.fillMaxHeight(.82f).padding(horizontal=16.dp)) {
-            Text("Play queue",fontWeight=FontWeight.Bold,fontSize=22.sp)
-            QueuePanel(p,accent,send)
-        }
+    MuMuBottomSheet("Play queue",dismiss,Modifier.fillMaxHeight(.82f)) {
+        QueuePanel(p,accent,send)
     }
 }
 
@@ -57,32 +50,30 @@ import kotlin.math.roundToInt
         QueueMode(Modifier.weight(1f), if (p.repeat=="one") R.drawable.player_repeat_1 else R.drawable.player_repeat,
             "Repeat "+p.repeat, p.repeat!="off", accent) { send("repeat","") }
     }
-    LazyColumn(state=list,verticalArrangement=Arrangement.spacedBy(6.dp),contentPadding=PaddingValues(bottom=24.dp)) {
-        itemsIndexed(p.queue,key={index,item->"${item.id}:$index"}) { i,item ->
-            var offset by remember(p.revision) { mutableFloatStateOf(0f) }
-            val current = i==p.index
-            Row(Modifier.fillMaxWidth().height(66.dp).zIndex(if(offset!=0f) 1f else 0f)
-                .graphicsLayer { translationY=offset }.clip(RoundedCornerShape(18.dp))
-                .background(when {
-                    offset!=0f -> Color(0xff45454a)
-                    current -> accent.copy(.24f)
-                    else -> Color.White.copy(.065f)
-                }).clickable { send(if(current) "toggle" else "jump",i.toString()) }
-                .padding(start=10.dp),verticalAlignment=Alignment.CenterVertically) {
-                Cover(item,Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
-                Names(item,Modifier.weight(1f).padding(horizontal=10.dp))
-                if (current) Icon(if(p.playing) Icons.Default.GraphicEq else Icons.Default.Pause,"Current",tint=accent)
-                else Action(Icons.Default.Close,"Remove "+item.title,muted,20) { send("remove",i.toString()) }
-                Box(Modifier.size(46.dp).pointerInput(p.revision,i) {
-                    val step=72.dp.toPx()
-                    detectDragGesturesAfterLongPress(onDragCancel={offset=0f},onDragEnd={
+    var dragging by remember(p.revision) { mutableIntStateOf(-1) }
+    var offset by remember(p.revision) { mutableFloatStateOf(0f) }
+    AccentList(p.queue,onPlay={ i->send(if(i==p.index) "toggle" else "jump",i.toString()) },
+        currentIndex=p.index,playing=p.playing,compact=true,state=list,
+        rowModifier={ i->if (dragging==i) Modifier.zIndex(1f).graphicsLayer { translationY=offset } else Modifier }
+    ) { i ->
+        val tint=LocalContentColor.current.copy(.8f)
+        if(i!=p.index) Action(Icons.Default.Close,"Remove "+p.queue[i].title,tint,20) { send("remove",i.toString()) }
+        Box(Modifier.size(44.dp).pointerInput(p.revision,i) {
+            detectDragGesturesAfterLongPress(
+                onDragStart={ dragging=i; offset=0f },
+                onDragCancel={ dragging=-1; offset=0f },
+                onDragEnd={
+                    val row=list.layoutInfo.visibleItemsInfo.firstOrNull { it.index==i }
+                    if(row!=null) {
+                        val step=row.size+list.layoutInfo.mainAxisItemSpacing
                         val to=(i+(offset/step).roundToInt()).coerceIn(p.queue.indices)
-                        if (to!=i) action("move","$i,$to")
-                        offset=0f
-                    }) { change,drag -> change.consume(); offset+=drag.y }
-                },contentAlignment=Alignment.Center) { Icon(Icons.Default.DragHandle,"Hold to reorder",tint=muted) }
-            }
-        }
+                        if(to!=i) action("move","$i,$to")
+                    }
+                    dragging=-1
+                    offset=0f
+                }
+            ) { change,drag -> change.consume(); offset+=drag.y }
+        },contentAlignment=Alignment.Center) { Icon(Icons.Default.DragHandle,"Hold to reorder",tint=tint) }
     }
 }
 
@@ -91,7 +82,7 @@ import kotlin.math.roundToInt
     LazyColumn(Modifier.fillMaxWidth(),contentPadding=PaddingValues(bottom=24.dp)) {
         item {
             Row(Modifier.padding(vertical=18.dp),verticalAlignment=Alignment.CenterVertically) {
-                Cover(p.track,Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)))
+                Cover(p.track,Modifier.size(64.dp).clip(MuMu.compact))
                 Names(p.track,Modifier.weight(1f).padding(start=14.dp))
             }
             HorizontalDivider(color=Color.White.copy(.14f))

@@ -1,8 +1,9 @@
+import { CoverImage } from './CoverImage';
 import React from 'react';
 import { Play, Pause, Music } from 'lucide-react';
-import { enhanceCoverUrl } from '../../utils/formatTime';
 
 export interface ArtworkProps {
+  alternate?:string|null;
   url?: string | null;
   icon?: React.ReactNode;
   size?: number;
@@ -16,6 +17,7 @@ export interface ArtworkProps {
 
 export const Artwork: React.FC<ArtworkProps> = ({
   url,
+  alternate,
   icon,
   size = 160,
   rounded = 'rounded-xl',
@@ -32,7 +34,7 @@ export const Artwork: React.FC<ArtworkProps> = ({
       style={{ width: size, height: size }}
     >
       {url ? (
-        <img src={enhanceCoverUrl(url) ?? ''} alt="" loading="lazy" className="w-full h-full object-cover" />
+        <CoverImage src={url} alternate={alternate} alt="" loading="lazy" className="w-full h-full object-cover" />
       ) : icon ? (
         <div className="w-full h-full flex items-center justify-center bg-zinc-700/60">{icon}</div>
       ) : (
@@ -191,6 +193,7 @@ export const ListItem: React.FC<ListItemProps> = ({
 };
 
 export interface CollectionHeaderProps {
+  alternate?:string|null;
   artworkUrl?: string | null;
   icon?: React.ReactNode;
   title: string;
@@ -203,6 +206,7 @@ export interface CollectionHeaderProps {
 }
 
 export const CollectionHeader: React.FC<CollectionHeaderProps> = ({
+  alternate,
   artworkUrl,
   icon,
   title,
@@ -216,12 +220,12 @@ export const CollectionHeader: React.FC<CollectionHeaderProps> = ({
   <div className="relative">
     {artworkUrl && (
       <div className="absolute inset-x-0 -top-10 h-72 pointer-events-none overflow-hidden -z-10">
-        <img src={enhanceCoverUrl(artworkUrl) ?? ''} alt="" className="w-full h-full object-cover opacity-20 blur-3xl scale-110" />
+        <CoverImage fallback={null} src={artworkUrl} alt="" className="w-full h-full object-cover opacity-20 blur-3xl scale-110" />
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 to-black" />
       </div>
     )}
     <div className="px-4 pt-4 pb-5 flex flex-col sm:flex-row sm:items-end gap-4">
-      <Artwork url={artworkUrl} icon={icon} size={artSize} circular={circular} />
+      <Artwork url={artworkUrl} alternate={alternate} icon={icon} size={artSize} circular={circular} />
       <div className={`min-w-0 flex flex-col justify-end ${circular ? 'items-center text-center' : 'items-start text-left'}`}>
         <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1">
           {overline ?? (circular ? 'Artist' : 'Album')}

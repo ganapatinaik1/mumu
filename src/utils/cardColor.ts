@@ -17,6 +17,8 @@ const FALLBACK_PALETTES: CardPalette[] = [
 
 const colorCache = new Map<string, CardPalette>();
 
+export const cachedPalette = (url:string) => colorCache.get(url);
+
 export function getFallbackPalette(seed: string): CardPalette {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) {
@@ -77,6 +79,7 @@ export function extractCardPalette(imageUrl: string, fallbackSeed: string): Prom
           isLight: luminance > 155,
         };
         colorCache.set(imageUrl, palette);
+        if (colorCache.size>512) colorCache.delete(colorCache.keys().next().value!);
         resolve(palette);
       } catch {
         resolve(getFallbackPalette(fallbackSeed));

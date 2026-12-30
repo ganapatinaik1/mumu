@@ -62,3 +62,28 @@ The Phase 2 merge is `7d989db`. The Compose player lives on `feature/compose-pla
 ### Phone review
 
 Check mini-player placement around the system navigation area, overlays and keyboard. Check Android Back from the queue, lyrics, menus and full player. Check paused restoration, seeking, queue edits, track changes during lyric lookup, artwork colors and friend controls. Check the mini player after switching tabs. Use a same-signature build of `7d989db` to return to the Phase 2 interface without clearing data.
+
+### Phase 3 review checkpoint
+
+`feature/compose-player` at `a504cb1` contains the original MuMu playback controls and inline lyrics. The Lyrics button swaps the artwork for text and back. The title, progress bar, transport controls and footer stay in place. Opening the queue preserves that selection. A timed line seeks to its timestamp. Scrolling temporarily suspends automatic following. No release or tag is required to review this checkpoint.
+
+## Phase 4 — native design system
+
+`feature/native-design-system` starts at the Phase 3 review checkpoint. Compare this branch against `feature/compose-player` to review the design system alone. Keep the Phase 3 APK for independent device review.
+
+The Kotlin components are under `android/app/src/main/kotlin/com/example/app`.
+
+| Component | Intended use | Current integration |
+| --- | --- | --- |
+| MuMuTheme | Color scheme, typography, spacing and corner sizes | Player and queue |
+| MuMuPlayerBar | Compact playback, friend badge and progress | Android mini player |
+| MuMuBottomSheet | Modal sheet with shared shape, title and insets | Queue drawer |
+| AccentCard | Sample displayed artwork off the UI thread and choose readable foreground colors | AccentRow |
+| AccentRow | Standard or compact song, selected state, playback action and trailing controls | Queue row |
+| AccentList | Lazy vertical song list, index-based queue actions and row modifiers | Queue including removal and drag handles |
+| AccentRail | Horizontal columns in playback order, two compact rows by default | Ready for native Quick Picks |
+| CollectionCard | Square artwork, title and subtitle | Ready for native album and playlist views |
+| ArtistCard | Circular artwork and centered labels | Ready for native artist views |
+| MuMuNavigationBar | Four route-driven tabs with animated selection | Ready for a native navigation host |
+
+The existing web navigation, Home, Search and Library remain active. Do not mount both navigation bars at once. The shared components take callbacks and display data and do not perform catalog, login or friend-session requests. List color sampling reuses Coil's existing bitmap. The bounded cache retains 256 colors, with deterministic fallback colors for unavailable artwork.

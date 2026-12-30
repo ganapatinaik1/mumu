@@ -12,11 +12,12 @@ interface SongActionMenuProps {
   song: Song;
   children: React.ReactNode;
   playlists: Playlist[];
+  onOpenAlbum?: () => void;
   onPlayNext: (song: Song) => void;
   onAddToQueue: (song: Song) => void;
 }
 
-export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song, children, playlists, onPlayNext, onAddToQueue }) => {
+export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song, children, playlists, onPlayNext, onAddToQueue, onOpenAlbum }) => {
   const { user } = useAuth();
   const addSongMutation = useAddSongToPlaylist(user?.id);
 
@@ -104,6 +105,10 @@ export const SongActionMenu: React.FC<SongActionMenuProps> = React.memo(({ song,
                 {!showPlaylistSelect ? (
                   /* Action Options */
                   <div className="space-y-1">
+                    {onOpenAlbum && <button onClick={()=>{setIsOpen(false);onOpenAlbum();}}
+                      className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-sm font-semibold text-white active:bg-white/10">
+                      <Music2 className="h-5 w-5 text-zinc-300"/> Go to album
+                    </button>}
                     <button
                       onClick={handlePlayNext}
                       className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-sm font-semibold text-white hover:bg-white/5 active:bg-white/10 transition-colors"

@@ -4,7 +4,7 @@ import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-mo
 import {
   ChevronDown,
   Play, Pause, SkipBack, SkipForward,
-  Music2, Users, Crown, MessageSquare, ListMusic,
+  Shuffle, Repeat, Repeat1, Music2, Users, Crown, MessageSquare, ListMusic,
 } from 'lucide-react';
 import { usePlayer } from '../../hooks/usePlayer';
 import { usePlayerTime } from '../../contexts/PlayerContext';
@@ -95,7 +95,7 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
   const {
     currentSong, isPlaying, isLoadingTrack,
     togglePlay, next, prev, seek,
-    queue, playbackError,
+    queue, playbackError, isShuffle, repeatMode, toggleShuffle, toggleRepeat,
   } = usePlayer();
   const { currentTime, duration } = usePlayerTime();
   const { activeSession, connectedFriend, isController } = useSync();
@@ -250,7 +250,11 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
                 </div>
 
                 {/* Transport Controls — plain icons, Apple Music style */}
-                <div className="flex items-center justify-between w-full max-w-[280px] mt-4 mb-8 flex-shrink-0">
+                <div className="flex items-center justify-between w-full max-w-[344px] mt-4 mb-8 flex-shrink-0">
+                  <button onClick={toggleShuffle} aria-label="Shuffle" aria-pressed={isShuffle}
+                    className="p-2 text-white/60 aria-pressed:text-white aria-pressed:bg-white/15 rounded-full">
+                    <Shuffle className="h-5 w-5"/>
+                  </button>
                   <button onClick={prev} className="p-2 active:scale-90 transition-transform text-white">
                     <SkipBack className="h-8 w-8 fill-current" />
                   </button>
@@ -264,6 +268,10 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
 
                   <button onClick={next} className="p-2 active:scale-90 transition-transform text-white">
                     <SkipForward className="h-8 w-8 fill-current" />
+                  </button>
+                  <button onClick={toggleRepeat} aria-label={'Repeat '+repeatMode} aria-pressed={repeatMode!=='off'}
+                    className="p-2 text-white/60 aria-pressed:text-white aria-pressed:bg-white/15 rounded-full">
+                    {repeatMode==='one' ? <Repeat1 className="h-5 w-5"/> : <Repeat className="h-5 w-5"/>}
                   </button>
                 </div>
 
