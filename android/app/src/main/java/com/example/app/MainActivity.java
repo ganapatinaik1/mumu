@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppUpdatesPlugin.class);
         registerPlugin(MediaSessionPlugin.class);
+        registerPlugin(NativeDataPlugin.class);
         registerPlugin(NativePlaybackPlugin.class);
         registerPlugin(YTStreamProxyPlugin.class);
         registerPlugin(YtExtractPlugin.class);
