@@ -50,7 +50,7 @@ class BrowseUiPlugin : Plugin() {
     }
 
     private fun attach(id:String) {
-        detach()
+        playback.value=BrowsePlayback()
         owner=id
         if(view!=null) return
         val root=activity.findViewById<FrameLayout>(android.R.id.content)
@@ -67,11 +67,11 @@ class BrowseUiPlugin : Plugin() {
                         .put("owner",id).put("revision",snapshot.revision)
                         .put("index",backTarget.getInt("back")).put("value",""))
                 }
-                key(id) { BrowseScreen(snapshot,playback,footer,id,positions) { index,value,input ->
+                BrowseScreen(snapshot,playback,footer,id,positions) { index,value,input ->
                     if(owner==id && visible && !blocked) notifyListeners("action",JSObject()
                         .put("owner",id).put("revision",snapshot.revision)
                         .put("index",index).put("value",value).put("input",input))
-                } }
+                }
             }
         }
     }
@@ -97,10 +97,15 @@ class BrowseUiPlugin : Plugin() {
         try {
             val id=call.getString("owner") ?: error("Missing owner")
             val op=call.getString("op")
-            val next=if(op=="state") BrowseState(JSONObject(call.getString("payload")!!),call.getString("revision")!!,id) else null
+            val next=if(op=="state" || op=="attach") BrowseState(JSONObject(call.getString("payload")!!),call.getString("revision")!!,id) else null
             activity.runOnUiThread {
                 try {
-                    if(op=="attach") attach(id)
+                    if(op=="attach") {
+                        attach(id)
+                        layout(call.data)
+                        blocked=call.getBoolean("blocked",false)==true
+                        state=next
+                    }
                     else if(owner==id) when(op) {
                         "detach" -> detach()
                         "layout" -> layout(call.data)

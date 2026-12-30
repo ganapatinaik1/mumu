@@ -221,6 +221,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     SideEffect { layer.compositingStrategy=LayerStrategy.Offscreen }
     MuMuTheme(accent) {
         Box(Modifier.fillMaxSize()) {
+        key(owner) {
         Column(Modifier.fillMaxSize().drawWithContent {
             layer.record { this@drawWithContent.drawContent() }
             drawLayer(layer)
@@ -351,11 +352,12 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                 }
             }
         }
+        }
         if(footer.inset>0) {
             val bottom=with(density){footer.navBottom.toDp().coerceAtLeast(0.dp)}
             GlassPill(layer,bottom,56.dp,false)
             if(footer.playerBottom>0) GlassPill(layer,with(density){footer.playerBottom.toDp()},66.dp,true)
-            MuMuNavigationBar(page.text("route"),{page.invokeAction(dispatch,"navigate",it)},
+            MuMuNavigationBar(page.text("route"),{dispatch(-1,it,false)},
                 Modifier.align(Alignment.BottomCenter).padding(bottom=bottom))
         }
         }
