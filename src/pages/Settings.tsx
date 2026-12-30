@@ -1,3 +1,4 @@
+import { nativeAvailable, preferNative, prefersNative } from '../playback/transport';
 import { searchHistoryKey } from '../hooks/useSearchHistory';
 import { useLyricsProvider } from '../hooks/useLyricsProvider';
 import { apiFetch } from '../services/api';
@@ -123,6 +124,7 @@ const AudioQualitySetting: React.FC = () => {
 export const Settings: React.FC = () => {
   const { user, signOut } = useAuth();
   const {provider,selectProvider} = useLyricsProvider(user?.id);
+  const [nativePlayback,setNativePlayback] = useState(prefersNative);
   const [deleting, setDeleting] = useState(false);
   async function deleteAccount() {
     if (deleting || window.prompt('Permanently delete your MuMu profile, playlists, likes, history and friendships? Type DELETE to confirm.') !== 'DELETE') return;
@@ -248,6 +250,17 @@ export const Settings: React.FC = () => {
         <div className="p-4">
           <AudioQualitySetting />
         </div>
+        {nativeAvailable && <>
+          <Divider />
+          <ToggleRow icon={null} label="Native playback (preview)"
+            sub="Use Android Media3 for supported streams starting with the next song. Cached tracks use the standard player."
+            value={nativePlayback} onChange={enabled=>{
+              try {
+                preferNative(enabled);
+                setNativePlayback(enabled);
+              } catch { window.alert('Could not save the playback preference.'); }
+            }}/>
+        </>}
         {provider!=='off' && <>
           <Divider />
           <ToggleRow icon={null} label="Automatic lyrics"

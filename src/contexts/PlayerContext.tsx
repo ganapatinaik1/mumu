@@ -1,4 +1,4 @@
-import { audio, setSource } from '../playback/transport';
+import { audio, setSource, subscribeEngine, usingNative } from '../playback/transport';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 const MediaSessionNative = Capacitor.getPlatform() === 'android'
   ? registerPlugin<any>('MediaSession') : null;
@@ -49,6 +49,7 @@ preloadAudio.preload = 'none';
 export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
+  const native = React.useSyncExternalStore(subscribeEngine,usingNative);
   const { audioQuality, offlineCacheEnabled } = useSettings();
   const { setAccentFromHex } = useAccentTheme();
 
@@ -147,6 +148,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     });
   }, [currentSong?.id, currentSong?.cover_image_url, currentSong?.album?.cover_image_url, setAccentFromHex]);
 
+  const activeSong = useRef(currentSong);
+  useEffect(()=>{ activeSong.current=currentSong; },[currentSong]);
+
   const attemptPlay = useCallback(() => {
     if (!audio.src) return;
     audio.play()
@@ -213,9 +217,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     let cacheTimer: ReturnType<typeof setTimeout> | null = null;
 
     const handleStall = () => {
+      if (audio.native) return;
       if (stallTimer) clearTimeout(stallTimer);
       stallTimer = setTimeout(() => {
-        if (isPlaying_ref.current && !audio.ended) {
+        if (!audio.native && isPlaying_ref.current && !audio.ended) {
           if (audio.paused) {
             audio.play().catch(() => {});
           } else if (audio.readyState < 3) {
@@ -247,6 +252,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Handle playback errors (e.g. offline and not cached)
     const onError = () => {
+      const currentSong = activeSong.current;
       if (currentSong) {
         if (!navigator.onLine) {
           setPlaybackError(`"${currentSong.title}" is not available offline. Connect to the internet and try again.`);
@@ -298,77 +304,47 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Load + play when currentIndex changes
   useEffect(() => {
-    if (currentIndex < 0 || currentIndex >= queue.length) return;
     const song = queue[currentIndex];
+    if (song?.audio_url && lastPlayedSongIdRef.current === song.id) return;
+    lastPlayedSongIdRef.current = null;
+    if (preloadTimerRef.current) clearTimeout(preloadTimerRef.current);
+    pendingCacheRef.current = null;
+    audio.reset();
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    if (activeBlobUrlRef.current) {
+      URL.revokeObjectURL(activeBlobUrlRef.current);
+      activeBlobUrlRef.current = null;
+    }
     if (!song?.audio_url) return;
 
     let cancelled = false;
 
-    // Immediately stop any current playback the moment the target song changes,
-    // so the previous track never keeps playing while the new one loads/resolves.
-    const prevSongId = lastPlayedSongIdRef.current;
-    if (prevSongId !== song.id) {
-      audio.pause();
-      setIsPlaying(false);
-      try { audio.currentTime = 0; } catch { /* ignore */ }
-    }
-
-    // Resolve URL: check cache first, fall back to streaming
-    resolveAudioUrl(song).then((url) => {
-      if (cancelled) return;
-
-      // Clear any previous playback error
-      setPlaybackError(null);
-
-      // Only restart audio if the current song actually changed.
-      // Queue-only mutations (like playNext / addToQueue) must not interrupt playback.
-      if (prevSongId !== song.id) {
-        lastPlayedSongIdRef.current = song.id;
-
-        // If this is a streaming URL (not blob), prepare to cache in background
-        if (offlineCacheEnabled && !url.startsWith('blob:')) {
-          // Store cache info to start caching once playback actually begins
-          pendingCacheRef.current = { songId: song.id, url, quality: audioQuality };
-        } else {
-          pendingCacheRef.current = null;
-        }
-
-        // Safely manage blob URLs: revoke previous blob URL if switching to a new song
-        if (activeBlobUrlRef.current && activeBlobUrlRef.current !== url) {
-          URL.revokeObjectURL(activeBlobUrlRef.current);
-          activeBlobUrlRef.current = null;
-        }
-
-        if (url.startsWith('blob:')) {
-          activeBlobUrlRef.current = url;
-        }
-
-        if (preloadTimerRef.current) {
-          clearTimeout(preloadTimerRef.current);
-          preloadTimerRef.current = null;
-        }
-
-        setSource(url, song);
-
-        // Mark that we want to play as soon as first bytes arrive
-        pendingPlay.current = true;
-        setIsPlaying(true);
-
-        // Call play() directly without a redundant audio.load() so the browser
-        // doesn't abort and restart the initial HTTP Range request.
-        audio.play()
-          .then(() => { setIsPlaying(true); pendingPlay.current = false; })
-          .catch((err) => {
-            if (err.name !== 'AbortError') console.warn('Initial play catch:', err);
-          });
-
-        // Record play in listening_history & increment play_count
-        // Native provider IDs use ListeningHistory, not the UUID catalog endpoint.
-        if (!song.audio_url?.startsWith('ytmusic://')) incrementPlayCount(song.id);
-
-        // Preload next track in background after 10s so current track stream is established
-        preloadTimerRef.current = setTimeout(() => preloadNextTrack(), 10000);
+    // A queue edit must not re-resolve or restart the active recording.
+    resolveAudioUrl(song).then(async url => {
+      if (cancelled) {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+        return;
       }
+      setPlaybackError(null);
+      lastPlayedSongIdRef.current = song.id;
+      if (offlineCacheEnabled && !url.startsWith('blob:')) {
+        pendingCacheRef.current = {songId:song.id,url,quality:audioQuality};
+      }
+      if (url.startsWith('blob:')) activeBlobUrlRef.current = url;
+      setSource(url,song);
+      pendingPlay.current = !audio.native;
+      setIsPlaying(true);
+      if (!song.audio_url?.startsWith('ytmusic://')) incrementPlayCount(song.id);
+      if (!audio.native) preloadTimerRef.current = setTimeout(preloadNextTrack,10000);
+      await audio.play();
+      if (!cancelled) pendingPlay.current = false;
+    }).catch(error=>{
+      if (cancelled || error?.name==='AbortError') return;
+      pendingPlay.current = false;
+      setIsPlaying(false);
+      setPlaybackError('Could not start playback. Please retry.');
     });
 
     return () => {
@@ -503,9 +479,28 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const toggleShuffle = useCallback(() => setIsShuffle((prev) => !prev), []);
 
+  // Media3 handles the Android session itself. Never publish a second session for it.
+  useEffect(()=>{
+    if (!native) return;
+    MediaSessionNative?.stop().catch(console.warn);
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata=null;
+      navigator.mediaSession.playbackState='none';
+    }
+    const control = (event:Event)=>{
+      const action = (event as CustomEvent).detail;
+      if (action==='next') next();
+      else if (action==='previous') prev();
+      else if (action==='seek') window.dispatchEvent(new Event('mumu-seek'));
+      else if (action==='play' || action==='pause') notifySyncControl(action);
+    };
+    audio.addEventListener('control',control);
+    return ()=>audio.removeEventListener('control',control);
+  },[native,next,prev]);
+
   // MediaSession API Integration for Android / Lockscreen / Notification / Samsung Now Bar
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (native || !('mediaSession' in navigator)) return;
 
     if (currentSong) {
       let rawArtwork = currentSong.cover_image_url || currentSong.album?.cover_image_url || '/app_icon.jpg';
@@ -539,11 +534,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     } else {
       navigator.mediaSession.metadata = null;
     }
-  }, [currentSong]);
+  }, [currentSong, native]);
 
   // Update MediaSession playback state & position state
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (native || !('mediaSession' in navigator)) return;
 
     navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
 
@@ -558,11 +553,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         // Ignore edge-case duration sync errors
       }
     }
-  }, [isPlaying, currentTime, duration]);
+  }, [isPlaying, currentTime, duration, native]);
 
   // Wire MediaSession Action Handlers once
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (native || !('mediaSession' in navigator)) return;
 
     const actionHandlers: [MediaSessionAction, MediaSessionActionHandler][] = [
       ['play', () => { audio.play().catch(console.warn); setIsPlaying(true); notifySyncControl('play'); }],
@@ -608,13 +603,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch (error) {}
       }
     };
-  }, [prev, next, seek]);
+  }, [prev, next, seek, native]);
 
 
 
   // Native Android MediaSession integration via Capacitor plugin
   useEffect(() => {
-    if (!MediaSessionNative) return;
+    if (native || !MediaSessionNative) return;
     const plugin = MediaSessionNative;
 
     if (currentSong) {
@@ -632,13 +627,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         duration: currentSong.duration || 0,
       }).catch(() => {});
     }
-  }, [currentSong]);
+  }, [currentSong, native]);
 
   useEffect(() => {
-    if (!MediaSessionNative) return;
+    if (native || !MediaSessionNative) return;
     const plugin = MediaSessionNative;
 
-    if (!currentSong) { plugin.stop().catch(console.warn); return; }
+    if (!currentSong || !audio.src || audio.native) { plugin.stop().catch(console.warn); return; }
     const update = () => plugin.updatePlaybackState({
       state: audio.paused ? 'paused' : 'playing',
       position: audio.currentTime,
@@ -647,10 +642,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     update();
     audio.addEventListener('seeked', update);
     return () => audio.removeEventListener('seeked', update);
-  }, [isPlaying, duration, currentSong?.id]);
+  }, [isPlaying, duration, currentSong?.id, native]);
 
   useEffect(() => {
-    if (!MediaSessionNative) return;
+    if (native || !MediaSessionNative) return;
     const plugin = MediaSessionNative;
 
     const listener = (data: any) => {
@@ -667,12 +662,12 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       subscription.then((handle: {remove: () => Promise<void>}) => handle.remove()).catch(console.warn);
     };
-  }, [prev, next, seek]);
+  }, [prev, next, seek, native]);
 
   useEffect(() => {
     const stop = () => {
-      audio.pause();
-      MediaSessionNative?.stop().catch(console.warn);
+      if (!audio.native) MediaSessionNative?.stop().catch(console.warn);
+      audio.reset();
     };
     window.addEventListener('beforeunload', stop);
     return () => window.removeEventListener('beforeunload', stop);
