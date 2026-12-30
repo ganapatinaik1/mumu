@@ -2,7 +2,7 @@ import { apiFetch } from './api';
 import { normalizeSong, normalizeArtist, normalizeAlbum, normalizeProfile } from './normalize';
 import type { SearchResults } from '../types/search';
 
-export const search = async (query: string): Promise<SearchResults> => {
+export const search = async (query: string, signal?: AbortSignal): Promise<SearchResults> => {
   const q = query.trim();
   if (!q) return { songs: [], artists: [], albums: [], users: [] };
 
@@ -11,7 +11,7 @@ export const search = async (query: string): Promise<SearchResults> => {
     artists: any[];
     albums: any[];
     users: any[];
-  }>(`/api/catalog/search?q=${encodeURIComponent(q)}`);
+  }>(`/api/catalog/search?q=${encodeURIComponent(q)}`, {signal});
 
   return {
     songs: (data.songs ?? []).map(normalizeSong),

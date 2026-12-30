@@ -1,3 +1,4 @@
+import { searchHistoryKey } from '../hooks/useSearchHistory';
 import { useLyricsProvider } from '../hooks/useLyricsProvider';
 import { apiFetch } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
@@ -136,6 +137,7 @@ export const Settings: React.FC = () => {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith('mumu:lyrics:'+user?.id+':')) localStorage.removeItem(key);
     }
+    if (user) localStorage.removeItem(searchHistoryKey(user.id));
     localStorage.removeItem('mumu:lyrics-provider:'+user?.id);
     localStorage.removeItem('mumu:pending-listens:'+user?.id);
     localStorage.removeItem('mumu:listens:'+user?.id);
@@ -354,7 +356,7 @@ export const Settings: React.FC = () => {
         <SectionRow
           icon={null}
           label="App Version"
-          sub="3.1.0"
+          sub="3.2.0"
           rightNode={<span />}
         />
         {Capacitor.getPlatform()==='android' && <>
