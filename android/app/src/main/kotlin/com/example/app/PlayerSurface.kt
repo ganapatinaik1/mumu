@@ -54,10 +54,13 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
     IconButton(onClick=click) { Icon(icon,label,Modifier.size(size.dp),tint=tint) }
 }
 
-@Composable internal fun Cover(track:Recording,modifier:Modifier,onBitmap:((android.graphics.Bitmap)->Unit)?=null) {
+@Composable internal fun Cover(track:Recording,modifier:Modifier,onBitmap:((android.graphics.Bitmap)->Unit)?=null) =
+    Artwork(track.art,modifier,onBitmap)
+
+@Composable internal fun Artwork(url:String,modifier:Modifier,onBitmap:((android.graphics.Bitmap)->Unit)?=null) {
     val context = LocalContext.current
-    val model = remember(track.art,onBitmap!=null,context) {
-        ImageRequest.Builder(context).data(track.art.takeIf { it.startsWith("https://") })
+    val model = remember(url,onBitmap!=null,context) {
+        ImageRequest.Builder(context).data(url.takeIf { it.startsWith("https://") })
             .allowHardware(onBitmap==null).crossfade(true).build()
     }
     Box(modifier.background(Color(0xff292831)),contentAlignment=Alignment.Center) {
