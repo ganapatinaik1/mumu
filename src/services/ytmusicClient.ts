@@ -13,7 +13,7 @@ interface YTStreamProxyPlugin {
 const YTStreamProxy = registerPlugin<YTStreamProxyPlugin>('YTStreamProxy');
 
 interface YtExtractPlugin {
-  extract(options: { videoId: string; cookie?: string }): Promise<{
+  extract(options: { videoId: string; cookie?: string; quality: string }): Promise<{
     audioUrl: string;
     headers: Record<string, string>;
     mimeType: string;
@@ -191,12 +191,12 @@ export async function searchYTMusicClient(query: string): Promise<YTMusicResult[
  * innertubex extractor (handles player cipher + PO token). Falls back to the
  * Java proxy if extraction fails.
  */
-export async function extractStreamUrl(videoId: string): Promise<string> {
+export async function extractStreamUrl(videoId: string, quality: "LOW"|"AUTO"|"HIGH"="HIGH"): Promise<string> {
   if (Capacitor.isNativePlatform()) {
     try {
       const signedIn = await isYouTubeSignedIn();
       const cookie = signedIn ? undefined : (getYTCookie() || undefined);
-      const res = await YtExtract.extract({ videoId, cookie });
+      const res = await YtExtract.extract({ videoId, cookie, quality });
       if (res?.audioUrl) return res.audioUrl;
     } catch (e) {
       console.warn('YtExtract failed, falling back to proxy', e);

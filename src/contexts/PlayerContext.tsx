@@ -14,7 +14,7 @@ import React, {
   useMemo,
 } from 'react';
 import type { Song, PlayerContextType, RepeatMode } from '../types/music';
-import { useSettings } from './SettingsContext';
+import { useSettings, streamQuality } from './SettingsContext';
 import { useAccentTheme } from './AccentThemeContext';
 import {
   getCachedBlobUrl,
@@ -85,7 +85,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       const ytVideoId = extractYTVideoId(streamingUrl);
       if (ytVideoId) {
         try {
-          return await extractStreamUrl(ytVideoId);
+          return await extractStreamUrl(ytVideoId,streamQuality(audioQuality));
         } catch (err) {
           console.warn('Client YT stream resolve failed, falling back:', err);
         }

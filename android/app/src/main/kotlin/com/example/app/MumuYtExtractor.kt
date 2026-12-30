@@ -36,7 +36,7 @@ object MumuYtExtractor {
 
     private val noopLogger = com.metrolist.innertubex.InnerTubeLogger.NONE
 
-    suspend fun extract(videoId: String, cookie: String?): Result? = withContext(Dispatchers.IO) {
+    suspend fun extract(videoId: String, cookie: String?, quality: AudioQuality = AudioQuality.HIGH): Result? = withContext(Dispatchers.IO) {
         val httpClient = HttpClient(OkHttp)
         try {
             val innerTube = InnerTube(httpClient)
@@ -59,7 +59,7 @@ object MumuYtExtractor {
             val stream = extractor.extract(
                 videoId = videoId,
                 hints = ContentHints(wantVideo = false),
-                audioQuality = AudioQuality.HIGH,
+                audioQuality = quality,
             )
             if (stream == null) return@withContext null
             Result(stream.audioUrl, stream.headers, stream.mimeType)

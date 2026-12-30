@@ -2,7 +2,9 @@ import { androidData, data } from '../services/nativeData';
 import React, { createContext, useContext, useState } from 'react';
 import { setCacheLimit } from '../services/offlineCache';
 
-export type AudioQuality = 'original' | 'compressed';
+// Both legacy cache keys used HIGH for provider streams. Keep them readable.
+export type AudioQuality = 'original' | 'compressed' | 'low' | 'auto';
+export const streamQuality=(value:AudioQuality)=>value==='low'?'LOW':value==='auto'?'AUTO':'HIGH';
 
 export interface SettingsContextType {
   audioQuality: AudioQuality;
