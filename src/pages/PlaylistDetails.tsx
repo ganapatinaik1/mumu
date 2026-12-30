@@ -1,3 +1,4 @@
+import {useBackDismiss} from '../hooks/useBackDismiss';
 import {NativeBrowse,button,iconButton,track} from '../components/browse/NativeBrowse';
 import { AccentRow } from '../components/songs/AccentList';
 import React, { useState, useRef, useEffect } from 'react';
@@ -33,6 +34,9 @@ export const PlaylistDetails: React.FC = () => {
   const [isPublic, setIsPublic] = useState(false);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  useBackDismiss(isEditing,()=>{
+    if(!updatePlaylist.isPending && !isUploading) setIsEditing(false);
+  });
   const coverInputRef = useRef<HTMLInputElement>(null);
 
   // Lock body scroll when edit modal is open

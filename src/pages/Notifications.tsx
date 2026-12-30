@@ -1,3 +1,4 @@
+import {NativeBrowse,button,type Section} from '../components/browse/NativeBrowse';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -151,7 +152,29 @@ export const Notifications: React.FC = () => {
   const allNotifs = [...syncNotifs, ...friendNotifs];
   const unreadCount = allNotifs.filter(n => n.unread).length;
 
+  const [busy,setBusy]=React.useState(false);
+  const [error,setError]=React.useState('');
+  async function respond(notif:Notification,accept:boolean){
+    if(busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const id=String(notif.id);
+      if(notif.type==='friend_request') await respondMut.mutateAsync({id,status:accept?'accepted':'rejected'});
+      else if(accept){ await acceptSession(id); nav('/sync'); }
+      else await declineSession(id);
+    } catch { setError('Could not respond. Please try again.'); }
+    finally {setBusy(false)}
+  }
+  const sections:Section[]=allNotifs.map(n=>({title:n.title,note:n.body,buttons:[
+    button('Accept',busy?undefined:()=>void respond(n,true)),
+    button('Decline',busy?undefined:()=>void respond(n,false)),
+  ]}));
+  if(error) sections.unshift({note:error});
+  if(!sections.length) sections.push({note:'No notifications yet.'});
   return (
+    <NativeBrowse page={{key:'notifications',title:'Notifications',back:()=>nav(-1),
+      overline:unreadCount?unreadCount+' unread':undefined,sections,loading:busy}}>{()=>(
     <div className="min-h-screen bg-black/90 pb-36">
       {/* Header */}
       <div className="sticky top-0 z-20 bg-black/95 backdrop-blur-xl pt-safe">
@@ -205,6 +228,7 @@ export const Notifications: React.FC = () => {
         )}
       </div>
     </div>
+    )}</NativeBrowse>
   );
 };
 

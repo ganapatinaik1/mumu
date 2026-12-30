@@ -5,6 +5,7 @@ const config: CapacitorConfig = {
   appName: 'mumu',
   webDir: 'dist',
   plugins: {
+    SystemBars: { style: "DARK", initialViewportFitValueHint: "cover" },
     CapacitorHttp: {
       enabled: true,
     },

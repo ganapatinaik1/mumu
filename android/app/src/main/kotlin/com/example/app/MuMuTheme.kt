@@ -2,7 +2,6 @@ package com.example.app
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -14,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -23,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 
 internal object MuMu {
+    val navigationHeight = 56.dp
     val ink = Color(0xff0b0b10)
     val sheet = Color(0xff17171c)
     val muted = Color.White.copy(.66f)
@@ -65,13 +64,15 @@ internal enum class Destination(val route:String,val label:String,val icon:Int) 
     Library("/library","Library",R.drawable.nav_library), Profile("/profile","You",R.drawable.nav_user)
 }
 
+internal fun Modifier.floatingGlass() = background(Color(0xd1121212))
+    .border(1.dp,Color.White.copy(.09f),CircleShape)
+
 /** The navigation owner supplies the selected route. Detail pages may have no selected tab. */
 @Composable internal fun MuMuNavigationBar(route:String,onNavigate:(String)->Unit,modifier:Modifier=Modifier,
     accent:Color=MaterialTheme.colorScheme.primary) {
     val tabs=Destination.entries
     val selected=tabs.indexOfFirst { it.route==route }
-    BoxWithConstraints(modifier.fillMaxWidth(.92f).clip(CircleShape)
-        .background(Color(0xd1121212)).border(1.dp,Color.White.copy(.08f),CircleShape)
+    BoxWithConstraints(modifier.fillMaxWidth(.92f).height(MuMu.navigationHeight).clip(CircleShape)
         .padding(horizontal=12.dp,vertical=4.dp)) {
         val width=maxWidth/tabs.size
         if(selected>=0) {
@@ -83,9 +84,8 @@ internal enum class Destination(val route:String,val label:String,val icon:Int) 
             tabs.forEachIndexed { index,tab ->
                 val active=selected==index
                 val tint by animateColorAsState(if(active) accent else Color(0xff8b8b95),tween(200),label="tab tint")
-                val scale by animateFloatAsState(if(active) 1.08f else 1f,label="selected icon")
                 Column(Modifier.weight(1f).heightIn(min=48.dp).clip(CircleShape)
-                    .selectable(active,role=Role.Tab) { if (!active) onNavigate(tab.route) }.scale(scale),
+                    .selectable(active,role=Role.Tab) { if (!active) onNavigate(tab.route) },
                     horizontalAlignment=Alignment.CenterHorizontally,
                     verticalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterVertically)) {
                     Icon(painterResource(tab.icon),null,Modifier.size(18.dp),tint=tint)

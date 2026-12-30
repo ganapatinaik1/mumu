@@ -29,8 +29,8 @@ class BrowseUiPlugin : Plugin() {
     private var state by mutableStateOf<BrowseState?>(null)
     private val playback=mutableStateOf(BrowsePlayback())
     private var footer by mutableStateOf(FooterBounds())
-    private var visible=false
-    private var blocked=false
+    private var visible by mutableStateOf(false)
+    private var blocked by mutableStateOf(false)
     // Only positions, never profile data. React Activity reuses the same owner on Home.
     private val positions=android.util.LruCache<String,Pair<Int,Int>>(24)
 
@@ -50,7 +50,7 @@ class BrowseUiPlugin : Plugin() {
     }
 
     private fun attach(id:String) {
-        detach()
+        playback.value=BrowsePlayback()
         owner=id
         if(view!=null) return
         val root=activity.findViewById<FrameLayout>(android.R.id.content)
@@ -61,11 +61,17 @@ class BrowseUiPlugin : Plugin() {
         host.setContent {
             state?.let { snapshot ->
                 val id=snapshot.owner
-                key(id) { BrowseScreen(snapshot,playback,footer,id,positions) { index,value,input ->
+                val backTarget=snapshot.page.optJSONObject("hero")?.takeIf { it.has("back") } ?: snapshot.page
+                androidx.activity.compose.BackHandler(enabled=visible && !blocked && backTarget.has("back")) {
+                    if(owner==id && visible && !blocked) notifyListeners("action",JSObject()
+                        .put("owner",id).put("revision",snapshot.revision)
+                        .put("index",backTarget.getInt("back")).put("value",""))
+                }
+                BrowseScreen(snapshot,playback,footer,id,positions) { index,value,input ->
                     if(owner==id && visible && !blocked) notifyListeners("action",JSObject()
                         .put("owner",id).put("revision",snapshot.revision)
                         .put("index",index).put("value",value).put("input",input))
-                } }
+                }
             }
         }
     }
@@ -91,10 +97,15 @@ class BrowseUiPlugin : Plugin() {
         try {
             val id=call.getString("owner") ?: error("Missing owner")
             val op=call.getString("op")
-            val next=if(op=="state") BrowseState(JSONObject(call.getString("payload")!!),call.getString("revision")!!,id) else null
+            val next=if(op=="state" || op=="attach") BrowseState(JSONObject(call.getString("payload")!!),call.getString("revision")!!,id) else null
             activity.runOnUiThread {
                 try {
-                    if(op=="attach") attach(id)
+                    if(op=="attach") {
+                        attach(id)
+                        layout(call.data)
+                        blocked=call.getBoolean("blocked",false)==true
+                        state=next
+                    }
                     else if(owner==id) when(op) {
                         "detach" -> detach()
                         "layout" -> layout(call.data)
@@ -111,5 +122,8 @@ class BrowseUiPlugin : Plugin() {
         } catch(e:Exception) { call.reject("Invalid browse state",e) }
     }
 
-    override fun handleOnDestroy() { activity.runOnUiThread { detach(true);positions.evictAll() } }
+    override fun handleOnDestroy() {
+        android.os.Handler(android.os.Looper.getMainLooper()).post { detach(true);positions.evictAll() }
+        super.handleOnDestroy()
+    }
 }

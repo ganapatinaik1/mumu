@@ -1,6 +1,7 @@
 package com.example.app
 
 import android.util.LruCache
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -23,8 +24,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerStrategy
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.*
@@ -214,12 +213,13 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     var menu by remember(snapshot.revision) { mutableStateOf<JSONObject?>(null) }
     val density=LocalDensity.current
     val inset=with(density){footer.inset.toDp()}
-    val layer=rememberGraphicsLayer()
+    val layer=key(owner) { rememberGraphicsLayer() }
     // Reuse one rasterized feed for both glass panels, rather than replaying
     // the display lists, artwork clips and text for every panel.
     SideEffect { layer.compositingStrategy=LayerStrategy.Offscreen }
     MuMuTheme(accent) {
         Box(Modifier.fillMaxSize()) {
+        key(owner) {
         Column(Modifier.fillMaxSize().drawWithContent {
             layer.record { this@drawWithContent.drawContent() }
             drawLayer(layer)
@@ -229,7 +229,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                 if(page.has("back")) IconButton({page.invokeAction(dispatch,"back")}) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back") }
                 Column(Modifier.weight(1f)) {
                     if(page.has("overline")) Text(page.text("overline"),color=MuMu.muted,fontSize=10.sp)
-                    Text(page.text("title"),style=MuMu.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(page.text("title"),Modifier.semantics { heading() },style=MuMu.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
                 page.objects("buttons").forEach {Pill(it,dispatch)}
             }
@@ -251,7 +251,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         item {
                             Column(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=8.dp)) {
                                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                                    Avatar(person.text("photo"),Modifier.size(76.dp).clickable {person.invokeAction(dispatch,"edit")})
+                                    Avatar(person.text("photo"),Modifier.size(76.dp).semantics { contentDescription="Edit profile photo" }.clickable {person.invokeAction(dispatch,"edit")})
                                     Column(Modifier.weight(1f)) {
                                         Text(person.text("name"),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
                                         Text(person.text("handle"),style=MuMu.typography.labelMedium,color=MuMu.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -274,7 +274,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         if(title.isNotEmpty() || section.has("action")) item {
                             Row(Modifier.fillMaxWidth().padding(start=gutter,end=gutter,top=if(page.has("identity")) 6.dp else 12.dp),
                                 verticalAlignment=Alignment.CenterVertically) {
-                                Text(title,Modifier.weight(1f),fontSize=if(page.has("identity")) 16.sp else 18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
+                                Text(title,Modifier.weight(1f).semantics { heading() },fontSize=if(page.has("identity")) 16.sp else 18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
                                 section.optJSONObject("action")?.let {Pill(it,dispatch)}
                             }
                         }
@@ -350,13 +350,20 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                 }
             }
         }
+        }
         if(footer.inset>0) {
             val bottom=with(density){footer.navBottom.toDp().coerceAtLeast(0.dp)}
-            GlassPill(layer,bottom,56.dp,false)
-            if(footer.playerBottom>0) GlassPill(layer,with(density){footer.playerBottom.toDp()},66.dp,true)
-            MuMuNavigationBar(page.text("route"),{page.invokeAction(dispatch,"navigate",it)},
+            // Fade only the bottom edge of the feed. Leave both glass layers untouched.
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom+32.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(.28f)))))
+            GlassPill(layer,bottom,MuMu.navigationHeight)
+            if(footer.playerBottom>0) GlassPill(layer,with(density){footer.playerBottom.toDp()},66.dp)
+            MuMuNavigationBar(page.text("route"),{dispatch(-1,it,false)},
                 Modifier.align(Alignment.BottomCenter).padding(bottom=bottom))
         }
+        }
+        page.optJSONObject("identity")?.takeIf { it.optBoolean("editing") }?.let { person ->
+            ProfileEditor(person) { action,value -> person.invokeAction(dispatch,action,value) }
         }
         menu?.let { Options(it,page,dispatch){menu=null} }
     }
@@ -364,22 +371,19 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
 
 // Reuse the recorded feed instead of capturing bitmaps while scrolling.
 // Only the two clipped pill-sized layers are blurred.
-@Composable private fun BoxScope.GlassPill(layer:GraphicsLayer,bottom:Dp,height:Dp,player:Boolean) {
+@Composable private fun BoxScope.GlassPill(layer:GraphicsLayer,bottom:Dp,height:Dp) {
     Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom).fillMaxWidth(.92f)
-        .height(height).clip(CircleShape)) {
+        .height(height).clip(CircleShape).background(Color.Black)) {
+        // Cover the sharp list underneath even when the blur sample is empty
+        // or translucent at its edges. Only the blurred layer can show through.
         if(android.os.Build.VERSION.SDK_INT>=31) {
-            // A quarter-size sample is sufficient for an 18 dp blur.
-            Box(Modifier.align(Alignment.Center).fillMaxSize(.25f)
-                .graphicsLayer {scaleX=4.1f;scaleY=4.1f}.blur(4.5.dp).drawBehind {
-                    scale(.25f,.25f,Offset.Zero) {
-                        translate((size.width*4-layer.size.width)/2f,size.height*4+bottom.toPx()-layer.size.height) {
-                            drawLayer(layer)
-                        }
-                    }
-                })
-        } else Box(Modifier.matchParentSize().background(MuMu.ink.copy(.8f)))
-        if(player) Box(Modifier.matchParentSize().background(Color(0xd1121212))
-            .border(1.dp,Color.White.copy(.09f),CircleShape))
+            Box(Modifier.matchParentSize().blur(18.dp).drawBehind {
+                translate((size.width-layer.size.width)/2f,size.height+bottom.toPx()-layer.size.height) {
+                    drawLayer(layer)
+                }
+            })
+        }
+        Box(Modifier.matchParentSize().floatingGlass())
     }
 }
 

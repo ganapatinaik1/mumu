@@ -33,7 +33,7 @@ export type Section = {
 export type Page = {
   key:string; back?:()=>void; title?:string; overline?:string; buttons?:Command[]; tabs?:Command[];
   query?:{value:string;hint:string;change:(s:string)=>void;submit?:(s:string)=>void};
-  identity?:{name:string;handle:string;photo:string;bio?:string|null;edit:()=>void};
+  identity?:{name:string;handle:string;photo:string;bio?:string|null;edit:()=>void; draftName:string; busy:boolean; error?:string|null; save:(value:string)=>void; upload:(value:string)=>void; dismiss:()=>void; editing:boolean};
   hero?:{alternate?:string|null;back?:()=>void;artist?:boolean;art?:string|null;title:string;subtitle:string;description?:string;buttons:Command[]};
   sections:Section[]; loading?:boolean; refresh?:()=>void; refreshing?:boolean;
 };
@@ -50,6 +50,9 @@ export function NativeBrowse({page,children,blocked=false}:{page:Page;children:(
     <Surface page={page} blocked={blocked} fail={()=>setFailed(true)}/>;
 }
 
+// Give adjacent native routes one frame to transfer the same Compose host.
+// A web-only route still gets its footer back without waiting for a new owner.
+let pendingDetach: {owner:string;timer:number}|undefined;
 function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) {
   const {user}=useAuth();
   const navigate=useNavigate();
@@ -60,12 +63,13 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
   const {data:stars}=useFavoriteSongIds(user?.id);
   const add=useAddSongToPlaylist(user?.id);
   const star=useToggleFavorite(user?.id);
+  const ownsFooter=useRef(false);
   const slot=useRef<HTMLDivElement>(null);
   const [owner]=useState(()=>crypto.randomUUID());
   const [ready,setReady]=useState(0);
   const actions:Array<(value:string)=>void>=[];
   // Never send Song objects, playback URLs, account tokens or executable code.
-  const payload=JSON.stringify({...page,accent:accentHex,route:pathname,navigate:(path:string)=>navigate(path),
+  const payload=JSON.stringify({...page,accent:accentHex,route:pathname,
     playlists:lists.filter(p=>!p.is_system).map(p=>({id:p.id,title:p.name}))},(key,value)=>{
     if(key==='track'){
       const song:Song=value;
@@ -78,8 +82,8 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
     return value??undefined;
   });
   const revision=useMemo(()=>crypto.randomUUID(),[payload]);
-  const state=useRef({actions,revision,blocked,fail,page});
-  useLayoutEffect(()=>{state.current={actions,revision,blocked,fail,page};});
+  const state=useRef({actions,revision,blocked,fail,page,payload,navigate});
+  useLayoutEffect(()=>{state.current={actions,revision,blocked,fail,page,payload,navigate};});
   useLayoutEffect(()=>{
     const host=slot.current!;
     const footer=document.querySelector<HTMLElement>('[data-player-footer]');
@@ -89,11 +93,15 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
     const listener=native.addListener('action',event=>{
       const latest=state.current;
       if(!alive || event.owner!==owner || latest.blocked) return;
+      if(event.index===-1 && !event.input && ['/','/search','/library','/profile'].includes(event.value)){
+        latest.navigate(event.value);
+        return;
+      }
       // Fast typing may outrun the previous result set. Only result actions need a matching revision.
       if(event.input) return latest.page.query?.change(event.value);
       if(event.revision===latest.revision) latest.actions[event.index]?.(event.value);
     });
-    function layout(){
+    function layout(attach=false){
       frame=0;
       if(!alive || !host.isConnected) return;
       const {top,left,width,height}=host.getBoundingClientRect();
@@ -104,19 +112,27 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
       // Use the measured slots, including gesture insets. A fallback web player
       // still needs the original unobstructed WebView footer.
       const floating=!!bar && bar.height>0 && (!!player || footer?.firstElementChild===nav);
-      if(nav) nav.inert=floating && visible;
+      ownsFooter.current=floating && visible;
+      if(nav) nav.inert=ownsFooter.current && !state.current.blocked;
       const bounds={top,left,width,height:floating?height:h,viewport:innerWidth,visible,
         inset:floating?height-h:0,navBottom:floating?top+height-bar.bottom:0,
         playerBottom:floating && player?top+height-player.bottom:0};
       const key=JSON.stringify(bounds);
+      if(attach){
+        if(pendingDetach) window.clearTimeout(pendingDetach.timer);
+        pendingDetach=undefined;
+        previous=key;
+        const {payload,revision,blocked}=state.current;
+        return native.update({op:'attach',owner,...bounds,payload,revision,blocked});
+      }
       if(key!==previous){previous=key;void native.update({op:'layout',owner,...bounds}).catch(error);}
     }
-    const schedule=()=>{if(!frame) frame=requestAnimationFrame(layout);};
+    const schedule=()=>{if(!frame) frame=requestAnimationFrame(()=>layout());};
     const resize=new ResizeObserver(schedule);
     const overlays=new MutationObserver(schedule);
     void listener.then(async()=>{
       if(!alive) return;
-      await native.update({op:'attach',owner});
+      await layout(true);
       if(!alive) return;
       setReady(n=>n+1);
       resize.observe(host);
@@ -134,14 +150,23 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
       window.removeEventListener('resize',schedule);
       window.visualViewport?.removeEventListener('resize',schedule);
       void listener.then(handle=>handle.remove()).catch(()=>{});
-      void native.update({op:'detach',owner}).catch(()=>{});
+      if(pendingDetach) {
+        window.clearTimeout(pendingDetach.timer);
+        void native.update({op:'detach',owner:pendingDetach.owner}).catch(()=>{});
+      }
+      pendingDetach={owner,timer:window.setTimeout(()=>{
+        pendingDetach=undefined;
+        void native.update({op:'detach',owner}).catch(()=>{});
+      },32)};
     };
   },[owner]);
   useLayoutEffect(()=>{
+    const nav=document.querySelector<HTMLElement>('[data-player-footer] nav');
+    if(ownsFooter.current && nav) nav.inert=!blocked;
     if(ready) void native.update({op:'state',owner,revision,payload,blocked}).catch(()=>state.current.fail());
   },[owner,ready,revision,payload,blocked]);
   useLayoutEffect(()=>{
     if(ready) void native.update({op:'playback',owner,current:currentSong?.id??'',playing:isPlaying}).catch(()=>state.current.fail());
   },[owner,ready,currentSong?.id,isPlaying]);
-  return <div ref={slot} className="fixed inset-x-0 bottom-0 top-[env(safe-area-inset-top,0px)] bg-black"/>;
+  return <div ref={slot} className="fixed left-[env(safe-area-inset-left,0px)] right-[env(safe-area-inset-right,0px)] bottom-0 top-[env(safe-area-inset-top,0px)] bg-black"/>;
 }
