@@ -160,7 +160,7 @@ export const Settings: React.FC = () => {
       {icon:'advanced',title:'Advanced sign-in',run:()=>setAdvanced(true)},
     ]},
     {title:'About',preferences:[
-      {icon:'update',title:android?'Check for updates':'MuMu',subtitle:'Version 3.2.0',
+      {icon:'update',title:android?'Check for updates':'MuMu',subtitle:'Version 4.0.0',
         run:android?()=>void appUpdates.checkNow().catch(()=>window.alert('Could not check for updates.')):undefined},
       {icon:'delete',title:deleting?'Deleting…':'Delete MuMu account',run:deleting?undefined:deleteAccount},
     ]},
