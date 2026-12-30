@@ -1,3 +1,4 @@
+import { mergeSearchTracks, type SearchTrack } from '../services/searchTracks';
 import { NativeBrowse,button,iconButton,track,type Section } from '../components/browse/NativeBrowse';
 import { collectionEntry } from '../components/browse/shelves';
 import { useSearchHistory } from '../hooks/useSearchHistory';
@@ -159,13 +160,7 @@ function AccountSearch({userId}:{userId:string}) {
   const nativeRes = {artist:byType('artist'),album:byType('album'),playlist:byType('playlist')};
 
   // Credits are keyed by recording, never by title or search ranking.
-  const seen = new Set<string>();
-  const songs = (data?.songs ?? []).filter(song=>{
-    const id = extractYTVideoId(song.audio_url) || song.id;
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
+  const songs=data?.songs ?? [];
   const known = new Map<string,string>();
   const missing = new Set<string>();
   function collect(id:string|null, name?:string) {
@@ -183,9 +178,24 @@ function AccountSearch({userId}:{userId:string}) {
     queryFn:()=>songCredits(ids),
   });
   const credit = (id:string)=>known.get(id) || credits.data?.[id];
-  const searchSongs = songs.map(song=>withCredit(song,credit(extractYTVideoId(song.audio_url) || '')));
-  const ytResults = [...new Map(rawResults.filter(item=>!seen.has(item.id)).map(item=>[item.id,item])).values()]
-    .map(item=>({...item,artist:credit(item.id) || item.artist}));
+  const results=mergeSearchTracks(
+    songs.map(song=>withCredit(song,credit(extractYTVideoId(song.audio_url) || ''))),
+    rawResults.map(item=>({...item,artist:credit(item.id) || item.artist})),
+    extractYTVideoId,
+  );
+  const savedSongs=results.filter((item):item is Song=>'audio_url' in item);
+  const startFailed=results.some(item=>item.id===failedId);
+  const activeVideo=extractYTVideoId(currentSong?.audio_url);
+  function selected(item:SearchTrack) {
+    const id='audio_url' in item?extractYTVideoId(item.audio_url):item.id;
+    return currentSong?.id===item.id || (!!id && activeVideo===id);
+  }
+  function selectTrack(item:SearchTrack) {
+    commit(term);
+    if(selected(item)) togglePlay();
+    else if('audio_url' in item) playSong(item,savedSongs);
+    else void handleSelectYTMusic(item);
+  }
 
   const handleSelectYTMusic = async (item: YTMusicResult) => {
     if (downloadingId) return;
@@ -203,7 +213,7 @@ function AccountSearch({userId}:{userId:string}) {
     }
   };
 
-  const hasResults = (show('songs') && (searchSongs.length || ytResults.length)) ||
+  const hasResults = (show('songs') && results.length) ||
     (show('users') && data?.users.length) || (show('artists') && nativeRes.artist.length) ||
     (show('albums') && nativeRes.album.length) || (show('playlists') && nativeRes.playlist.length);
   const loading = trimmed!==term || isLoading || nativeLoading || ytLoading;
@@ -228,23 +238,19 @@ function AccountSearch({userId}:{userId:string}) {
   if(term) {
     if(show('artists') && nativeRes.artist.length) sections.push({title:'Artists',type:'cards',
       items:nativeRes.artist.map(item=>collectionEntry(item,open))});
-    if(show('songs') && searchSongs.length) sections.push({title:'Songs',items:searchSongs.map(song=>({
-      ...track(song,()=>{commit(term);currentSong?.id===song.id?togglePlay():playSong(song,searchSongs);}),
-      duration:formatDuration(song.duration)}))});
-    if(show('songs') && ytResults.length) sections.push({type:'list',title:searchSongs.length?'More results':'Songs',
-      note:ytResults.some(i=>i.id===failedId)?'Couldn’t start playback. Tap the song to retry.':undefined,
-      items:ytResults.map(item=>({
-        id:item.id,videoId:item.id,title:item.title,art:item.thumbnail,subtitle:item.artist,busy:downloadingId===item.id,
-        duration:formatDuration(item.duration),run:()=>{
-          commit(term);
-          if(extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id) togglePlay();
-          else void handleSelectYTMusic(item);
-        }}))});
+    if(show('songs') && results.length) sections.push({type:'list',title:'Songs',
+      note:startFailed?'Couldn’t start playback. Tap the song to retry.':undefined,
+      items:results.map(item=>{
+        const run=()=>selectTrack(item);
+        const row='audio_url' in item ? track(item,run) : {
+          id:item.id,videoId:item.id,title:item.title,art:item.thumbnail,subtitle:item.artist,busy:downloadingId===item.id,run};
+        return {...row,id:selected(item)?currentSong!.id:item.id,duration:formatDuration(item.duration)};
+      })});
     if(show('albums') && nativeRes.album.length) sections.push({title:'Albums',type:'cards',
       items:nativeRes.album.map(item=>collectionEntry(item,open))});
     if(show('playlists') && nativeRes.playlist.length) sections.push({title:'Playlists',type:'cards',
       items:nativeRes.playlist.map(item=>collectionEntry(item,open))});
-    if(browse.hasNextPage) sections.push({action:button(browse.isFetchingNextPage?'Loading…':'More results',
+    if(browse.hasNextPage) sections.push({action:button(browse.isFetchingNextPage?'Loading…':'Load more',
       browse.isFetching?undefined:()=>browse.fetchNextPage())});
     if(show('users') && data?.users.length) sections.push({title:'People',items:data.users.map(u=>({
       id:u.id,title:u.display_name||u.username,subtitle:'@'+u.username,art:u.avatar_url,
@@ -348,37 +354,18 @@ function AccountSearch({userId}:{userId:string}) {
                 <p className="text-sm text-zinc-400">{nativeRes.artist[0].subtitle}</p></div>
               </button>
             )}
-            {show('songs') && searchSongs.length > 0 && (
+            {show('songs') && results.length>0 && (
               <section>
                 <SectionHeader label="Songs" />
+                {startFailed && <p role="alert" className="px-4 text-sm text-red-300">Couldn’t start playback. Tap the song to retry.</p>}
                 <div className="px-4 space-y-2 mt-2">
-                  {searchSongs.map(song=><AccentRow key={song.id} song={song} compact
-                    current={currentSong?.id===song.id} playing={isPlaying}
-                    onPlay={()=>{commit(term);currentSong?.id===song.id ? togglePlay() : playSong(song,searchSongs);}}>
-                    <span className="text-xs opacity-75">{formatDuration(song.duration)}</span>
-                    <FavoriteButton songId={song.id} className="size-9"/>
+                  {results.map(item=><AccentRow key={item.id} compact song={item} current={selected(item)}
+                    playing={isPlaying} disabled={!!downloadingId && !('audio_url' in item)}
+                    onPlay={()=>selectTrack(item)}>
+                    {downloadingId===item.id ? <Loader2 className="size-4 animate-spin"/> :
+                      <span className="text-xs opacity-75 px-2">{formatDuration(item.duration)}</span>}
+                    {'audio_url' in item && <FavoriteButton songId={item.id} className="size-9"/>}
                   </AccentRow>)}
-                </div>
-              </section>
-            )}
-            {show('songs') && (ytResults.length > 0 || ytLoading) && (
-              <section className="mt-2">
-                <div className="flex items-center justify-between pr-4">
-                  <SectionHeader label={searchSongs.length ? "More Results" : "Songs"} />
-                  {ytLoading && (
-                    <Loader2 className="h-3.5 w-3.5 text-zinc-400 animate-spin" />
-                  )}
-                </div>
-                {ytResults.some(item=>item.id===failedId) && <p role="alert" className="px-4 text-sm text-red-300">Couldn’t start playback. Tap the song to retry.</p>}
-                <div className="px-4 space-y-2 mt-2">
-                  {ytResults.map(item=>{
-                    const current = extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id;
-                    return <AccentRow key={item.id} compact song={item} current={current} playing={isPlaying}
-                      disabled={Boolean(downloadingId)} onPlay={()=>{commit(term);current ? togglePlay() : void handleSelectYTMusic(item);}}>
-                      {downloadingId===item.id ? <Loader2 className="size-4 animate-spin"/> :
-                        <span className="text-xs opacity-75 px-2">{formatDuration(item.duration)}</span>}
-                    </AccentRow>;
-                  })}
                 </div>
               </section>
             )}
@@ -436,7 +423,7 @@ function AccountSearch({userId}:{userId:string}) {
               </div>
             )}
             {browse.hasNextPage && <button className="px-4 py-3 text-zinc-300" disabled={browse.isFetching} onClick={()=>browse.fetchNextPage()}>
-              {browse.isFetchingNextPage ? 'Loading…' : 'More results'}
+              {browse.isFetchingNextPage ? 'Loading…' : 'Load more'}
             </button>}
             {show('users') && data && data.users.length > 0 && (
               <section>
