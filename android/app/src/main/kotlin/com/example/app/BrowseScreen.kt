@@ -24,8 +24,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerStrategy
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.*
@@ -355,8 +353,8 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
         }
         if(footer.inset>0) {
             val bottom=with(density){footer.navBottom.toDp().coerceAtLeast(0.dp)}
-            GlassPill(layer,bottom,56.dp,false)
-            if(footer.playerBottom>0) GlassPill(layer,with(density){footer.playerBottom.toDp()},66.dp,true)
+            GlassPill(layer,bottom,56.dp)
+            if(footer.playerBottom>0) GlassPill(layer,with(density){footer.playerBottom.toDp()},66.dp)
             MuMuNavigationBar(page.text("route"),{dispatch(-1,it,false)},
                 Modifier.align(Alignment.BottomCenter).padding(bottom=bottom))
         }
@@ -370,22 +368,19 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
 
 // Reuse the recorded feed instead of capturing bitmaps while scrolling.
 // Only the two clipped pill-sized layers are blurred.
-@Composable private fun BoxScope.GlassPill(layer:GraphicsLayer,bottom:Dp,height:Dp,player:Boolean) {
+@Composable private fun BoxScope.GlassPill(layer:GraphicsLayer,bottom:Dp,height:Dp) {
     Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom).fillMaxWidth(.92f)
-        .height(height).clip(CircleShape)) {
+        .height(height).clip(CircleShape).background(Color.Black)) {
+        // Cover the sharp list underneath even when the blur sample is empty
+        // or translucent at its edges. Only the blurred layer can show through.
         if(android.os.Build.VERSION.SDK_INT>=31) {
-            // A quarter-size sample is sufficient for an 18 dp blur.
-            Box(Modifier.align(Alignment.Center).fillMaxSize(.25f)
-                .graphicsLayer {scaleX=4.1f;scaleY=4.1f}.blur(4.5.dp).drawBehind {
-                    scale(.25f,.25f,Offset.Zero) {
-                        translate((size.width*4-layer.size.width)/2f,height.toPx()+bottom.toPx()-layer.size.height) {
-                            drawLayer(layer)
-                        }
-                    }
-                })
-        } else Box(Modifier.matchParentSize().background(MuMu.ink.copy(.8f)))
-        if(player) Box(Modifier.matchParentSize().background(Color(0xd1121212))
-            .border(1.dp,Color.White.copy(.09f),CircleShape))
+            Box(Modifier.matchParentSize().blur(18.dp).drawBehind {
+                translate((size.width-layer.size.width)/2f,size.height+bottom.toPx()-layer.size.height) {
+                    drawLayer(layer)
+                }
+            })
+        }
+        Box(Modifier.matchParentSize().floatingGlass())
     }
 }
 
