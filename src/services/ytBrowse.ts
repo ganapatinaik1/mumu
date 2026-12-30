@@ -2,6 +2,7 @@ import type { Song } from '../types/music';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 interface YtBrowsePlugin {
+  songCredits(options:{ids:string[];cookie?:string}):Promise<{credits:Record<string,string>}>;
   recommendations(options:{videoId:string;cookie?:string}):Promise<{songs:BrowseItem[]}>;
   continuePage(options:{cookie?:string;cursor:string}):Promise<BrowsePageResult>;
   search(options: { query: string; filter?: string; cookie?: string }): Promise<{
@@ -139,4 +140,9 @@ export async function continuePage(cursor:string) {
 export async function songRadio(videoId:string) {
   const result = await YtBrowse.recommendations({videoId,cookie:await cookieHeader()});
   return result.songs.filter(it=>it.id !== videoId && it.videoType !== 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE');
+}
+
+export async function songCredits(ids:string[]):Promise<Record<string,string>> {
+  if (!ids.length || !Capacitor.isNativePlatform()) return {};
+  return (await YtBrowse.songCredits({ids,cookie:await cookieHeader()})).credits;
 }

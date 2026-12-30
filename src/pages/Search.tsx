@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search as SearchIcon, Music, User, X, Loader2, Play } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
@@ -11,11 +11,11 @@ import {
   streamYTMusicTrack,
   type YTMusicResult,
 } from '../services/songs';
-import { searchYTMusicClient } from '../services/ytmusicClient';
+import { extractYTVideoId, searchYTMusicClient } from '../services/ytmusicClient';
 import { resolveCover, formatDuration } from '../utils/formatTime';
 import { enhanceCoverUrl } from '../utils/formatTime';
 import { GridCard } from '../components/common/cards';
-import { continuePage, ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
+import { continuePage, songCredits, ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
 import type { Song } from '../types/music';
@@ -125,19 +125,28 @@ const SoundCloudRow: React.FC<{
   );
 };
 
+function missingCredit(name?:string) {
+  return !name?.trim() || /^(unknown( artist)?|\[object Object\])$/i.test(name.trim());
+}
+
+function withCredit(song:Song, name?:string):Song {
+  if (!name || missingCredit(name) || !missingCredit(song.artist?.name)) return song;
+  return {...song,artist:{id:'',name,bio:null,image_url:null,created_at:'',updated_at:''},artist_id:null};
+}
+
 // ─── Main Search Page ─────────────────────────────────────────
 export const Search: React.FC = () => {
   const nav = useNavigate();
   const [input, setInput] = useState('');
   const [category, setCategory] = useState<SearchCategory>('all');
   const query = useDebounce(input, 300);
-  const scQuery = useDebounce(input, 350);
+  const scQuery = query;
   const queryClient = useQueryClient();
   const { playSong } = usePlayer();
 
   const { data, isLoading, isError, error } = useSearch(query);
 
-  const [ytResults, setYtResults] = useState<YTMusicResult[]>([]);
+  const [rawResults, setYtResults] = useState<YTMusicResult[]>([]);
   const [ytLoading, setYtLoading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const {user} = useAuth();
@@ -167,9 +176,9 @@ export const Search: React.FC = () => {
   const nativeRes = {artist:byType('artist'),album:byType('album'),playlist:byType('playlist')};
 
   useEffect(() => {
+    setYtResults([]);
     const trimmed = scQuery.trim();
     if (trimmed.length < 3) {
-      setYtResults([]);
       setYtLoading(false);
       return;
     }
@@ -190,7 +199,7 @@ export const Search: React.FC = () => {
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          searchYTMusic(trimmed, controller.signal)
+          return searchYTMusic(trimmed, controller.signal)
             .then((fallback) => {
               if (!controller.signal.aborted) setYtResults(fallback);
             })
@@ -206,13 +215,36 @@ export const Search: React.FC = () => {
     };
   }, [scQuery]);
 
+  // Credits are keyed by recording, never by title or search ranking.
+  const songs = data?.songs ?? [];
+  const known = new Map<string,string>();
+  const missing = new Set<string>();
+  function collect(id:string|null, name?:string) {
+    if (!id || !/^[a-zA-Z0-9_-]{11}$/.test(id)) return;
+    if (name && !missingCredit(name)) known.set(id,name);
+    else missing.add(id);
+  }
+  songs.forEach(song=>collect(extractYTVideoId(song.audio_url),song.artist?.name));
+  rawResults.forEach(item=>collect(item.id,item.artist));
+  const ids = [...missing].filter(id=>!known.has(id)).sort();
+  const credits = useQuery({
+    queryKey:['song-credits',user?.id,ids],
+    enabled:ids.length>0 && !ytLoading && !isLoading && !!term && (category==='songs'||category==='all'),
+    staleTime:30*60*1000, retry:false,
+    queryFn:()=>songCredits(ids),
+  });
+  const credit = (id:string)=>known.get(id) || credits.data?.[id];
+  const searchSongs = songs.map(song=>withCredit(song,credit(extractYTVideoId(song.audio_url) || '')));
+  const ytResults = rawResults.map(item=>({...item,artist:credit(item.id) || item.artist}));
+
   const handleSelectYTMusic = async (item: YTMusicResult) => {
     if (downloadingId) return;
     setDownloadingId(item.id);
     try {
       const song = await streamYTMusicTrack(item);
       queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
-      playSong(song, [song]);
+      const credited = withCredit(song,item.artist);
+      playSong(credited, [credited]);
     } catch {
       // silently ignore
     } finally {
@@ -324,7 +356,7 @@ export const Search: React.FC = () => {
             {show('songs') && data && data.songs.length > 0 && (
               <section>
                 <SectionHeader label="Songs" />
-                {data.songs.map((s) => <SongRow key={s.id} song={s} queue={data.songs} />)}
+                {searchSongs.map((s) => <SongRow key={s.id} song={s} queue={searchSongs} />)}
               </section>
             )}
             {show('songs') && (ytResults.length > 0 || ytLoading) && (
