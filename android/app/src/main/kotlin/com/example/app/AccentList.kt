@@ -124,19 +124,20 @@ private fun average(bitmap:Bitmap):Color? {
 
 /** Quick Picks fills each column top to bottom so playback follows the visible order. */
 @Composable internal fun AccentRail(songs:List<Recording>,onPlay:(Int)->Unit,modifier:Modifier=Modifier,
-    currentIndex:Int=-1,playing:Boolean=false,rows:Int=2,compact:Boolean=true) {
+    currentIndex:Int=-1,playing:Boolean=false,rows:Int=2,compact:Boolean=true,gutter:Dp=MuMu.gutter,
+    actions:@Composable RowScope.(Int)->Unit={}) {
     require(rows>0)
     val state=rememberLazyListState()
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width=minOf(360.dp,maxWidth*.88f)
         LazyRow(state=state,horizontalArrangement=Arrangement.spacedBy(MuMu.gap),
-            contentPadding=PaddingValues(horizontal=MuMu.gutter,vertical=MuMu.gap),
+            contentPadding=PaddingValues(horizontal=gutter,vertical=MuMu.gap),
             flingBehavior=rememberSnapFlingBehavior(state,androidx.compose.foundation.gestures.snapping.SnapPosition.Start)) {
             items((songs.size+rows-1)/rows) { column ->
                 Column(Modifier.width(width),verticalArrangement=Arrangement.spacedBy(MuMu.gap)) {
                     for(i in column*rows until minOf(songs.size,(column+1)*rows)) {
                         key(songs[i].id,i) {
-                            AccentRow(songs[i],{onPlay(i)},compact=compact,current=currentIndex==i,playing=playing)
+                            AccentRow(songs[i],{onPlay(i)},compact=compact,current=currentIndex==i,playing=playing) { actions(i) }
                         }
                     }
                 }

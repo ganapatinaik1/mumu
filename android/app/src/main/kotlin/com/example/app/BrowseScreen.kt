@@ -1,0 +1,237 @@
+package com.example.app
+
+import android.util.LruCache
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import coil.compose.AsyncImage
+import org.json.JSONObject
+
+private typealias Send = (Int,String,Boolean)->Unit
+private fun JSONObject.objects(name:String):List<JSONObject> {
+    val array=optJSONArray(name) ?: return emptyList()
+    return List(array.length()){ array.getJSONObject(it) }
+}
+private fun JSONObject.text(key:String)=optString(key,"")
+private fun JSONObject.recording()=Recording(text("id"),text("title"),text("subtitle"),text("art"))
+private fun JSONObject.invokeAction(send:Send,field:String="run",value:String="") {
+    if(has(field)) send(getInt(field),value,false)
+}
+
+@Composable private fun Pill(command:JSONObject,send:Send) {
+    val selected=command.optBoolean("selected")
+    Box(Modifier.clip(CircleShape).background(if(selected) Color.White else Color(0xe6222226))
+        .clickable(enabled=command.has("run")){command.invokeAction(send)}
+        .padding(horizontal=15.dp,vertical=11.dp)) {
+        Text(command.text("label"),color=if(selected) Color.Black else Color.White,
+            fontSize=13.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+    }
+}
+
+@Composable private fun Buttons(items:List<JSONObject>,send:Send,gutter:Dp) {
+    if(items.isEmpty()) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=gutter,vertical=4.dp),
+        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        items.forEach { Pill(it,send) }
+    }
+}
+
+@Composable private fun QueryBox(query:JSONObject,send:Send) {
+    val focus=LocalFocusManager.current
+    val incoming=query.text("value")
+    var value by remember { mutableStateOf(incoming) }
+    var editing by remember { mutableStateOf(false) }
+    LaunchedEffect(incoming) { if(!editing) value=incoming }
+    fun change(next:String) {
+        value=next
+        send(-1,next,true)
+    }
+    TextField(value=value,onValueChange=::change,singleLine=true,shape=MuMu.compact,
+        modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp).onFocusChanged {editing=it.isFocused},
+        placeholder={Text(query.text("hint"),maxLines=1,overflow=TextOverflow.Ellipsis)},
+        leadingIcon={Icon(Icons.Default.Search,null)},
+        trailingIcon={if(value.isNotEmpty()) IconButton(onClick={change("")}){ Icon(Icons.Default.Close,"Clear") }},
+        colors=TextFieldDefaults.colors(focusedContainerColor=MuMu.sheet,unfocusedContainerColor=MuMu.sheet,
+            focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent),
+        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
+        keyboardActions=KeyboardActions(onSearch={query.invokeAction(send,"submit",value);focus.clearFocus()}))
+}
+
+@Composable private fun Hero(hero:JSONObject,send:Send,gutter:Dp) {
+    val artist=hero.optBoolean("artist")
+    val art=hero.text("art")
+    val title=hero.text("title")
+    val about=hero.text("description")
+    var expanded by remember(title){mutableStateOf(false)}
+    if(artist) {
+        Box(Modifier.fillMaxWidth().heightIn(min=315.dp).background(MuMu.sheet)) {
+            AsyncImage(art,null,Modifier.matchParentSize(),contentScale=ContentScale.Crop,
+                alignment=BiasAlignment(0f,-.4f),colorFilter=ColorFilter.colorMatrix(ColorMatrix().apply {setToSaturation(0f)}))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.16f),
+                Color.Black.copy(.1f),Color.Black.copy(.6f),Color.Black))))
+            IconButton({hero.invokeAction(send,"back")},Modifier.padding(14.dp).background(Color.Black.copy(.42f),CircleShape)){
+                Icon(Icons.Default.ArrowBack,"Back")
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(top=78.dp)) {
+                Text(title,Modifier.padding(horizontal=gutter),fontSize=32.sp,lineHeight=36.sp,fontWeight=FontWeight.Bold)
+                Text(hero.text("subtitle"),Modifier.padding(horizontal=gutter,vertical=9.dp),color=MuMu.muted,fontSize=14.sp)
+                Buttons(hero.objects("buttons"),send,gutter)
+            }
+        }
+    } else Column(Modifier.fillMaxWidth().padding(horizontal=gutter),horizontalAlignment=Alignment.CenterHorizontally) {
+        Artwork(art,Modifier.size(168.dp).clip(MuMu.card))
+        Text(title,Modifier.padding(top=14.dp),style=MuMu.typography.titleLarge)
+        Text(hero.text("subtitle"),Modifier.padding(vertical=6.dp),color=MuMu.muted,fontSize=13.sp)
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            hero.objects("buttons").forEach { Pill(it,send) }
+        }
+    }
+    if(about.isNotBlank()) {
+        Text(if(expanded) "Hide details" else "About "+title,Modifier.fillMaxWidth().clickable {expanded=!expanded}
+            .padding(horizontal=gutter,vertical=10.dp),fontSize=14.sp,color=MuMu.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+        if(expanded) Text(about,Modifier.padding(horizontal=gutter),fontSize=14.sp,color=MuMu.muted)
+    }
+}
+
+@Composable private fun Options(item:JSONObject,page:JSONObject,send:Send,close:()->Unit) {
+    val track=item.optJSONObject("track")
+    var choose by remember {mutableStateOf(false)}
+    MuMuBottomSheet(if(choose) "Add to playlist" else item.text("title"),{if(choose) choose=false else close()}) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max=440.dp)) {
+            fun option(label:String,action:()->Unit) {
+                item { Text(label,Modifier.fillMaxWidth().clickable(onClick=action).padding(vertical=15.dp),fontSize=16.sp) }
+            }
+            if(choose && track!=null) {
+                option("Back"){choose=false}
+                for(list in page.objects("playlists")) option(list.text("title")){
+                    track.invokeAction(send,"add",list.text("id")); close()
+                }
+            } else {
+                for(command in item.objects("commands")) option(command.text("label")){
+                    command.invokeAction(send);close()
+                }
+                if(track!=null) {
+                    option(if(track.optBoolean("starred")) "Remove from favorites" else "Add to favorites"){
+                        track.invokeAction(send,"favorite");close()
+                    }
+                    option("Play next"){track.invokeAction(send,"next");close()}
+                    option("Add to queue"){track.invokeAction(send,"queue");close()}
+                    if(page.objects("playlists").isNotEmpty()) option("Add to playlist"){choose=true}
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun RowScope.Trailing(entry:JSONObject,open:(JSONObject)->Unit) {
+    if(entry.optBoolean("busy")) CircularProgressIndicator(Modifier.size(20.dp))
+    else if(entry.has("duration")) Text(entry.text("duration"),fontSize=11.sp)
+    if(entry.has("track") || entry.objects("commands").isNotEmpty()) {
+        IconButton({open(entry)}) { Icon(Icons.Default.MoreVert,"Options for "+entry.text("title")) }
+    } else Icon(Icons.Default.ChevronRight,null)
+}
+
+@Composable internal fun BrowseScreen(snapshot:BrowseState,owner:String,positions:LruCache<String,Pair<Int,Int>>,send:Send) {
+    val page=snapshot.page
+    val accent=runCatching {Color(android.graphics.Color.parseColor(page.text("accent")))}.getOrDefault(Color.White)
+    val hero=page.optJSONObject("hero")
+    val gutter=if(hero?.optBoolean("artist")==true) 20.dp else MuMu.gutter
+    val focus=LocalFocusManager.current
+    val dispatch:Send={i,value,input->
+        if(!input) focus.clearFocus()
+        send(i,value,input)
+    }
+    var menu by remember(snapshot.revision) { mutableStateOf<JSONObject?>(null) }
+    MuMuTheme(accent) {
+        Column(Modifier.fillMaxSize().background(Color.Black)) {
+            if(page.has("title")) Row(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=10.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                if(page.has("back")) IconButton({page.invokeAction(dispatch,"back")}) { Icon(Icons.Default.ArrowBack,"Back") }
+                Column(Modifier.weight(1f)) {
+                    if(page.has("overline")) Text(page.text("overline"),color=MuMu.muted,fontSize=10.sp)
+                    Text(page.text("title"),style=MuMu.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+                page.objects("buttons").forEach {Pill(it,dispatch)}
+            }
+            page.optJSONObject("query")?.let { QueryBox(it,send) }
+            Buttons(page.objects("tabs"),dispatch,gutter)
+            if(page.optBoolean("loading")) LinearProgressIndicator(Modifier.fillMaxWidth())
+            key(page.text("key")) {
+                val token=owner+page.text("key")
+                val restore=remember {positions.get(token)}
+                val state=rememberLazyListState(restore?.first?:0,restore?.second?:0)
+                DisposableEffect(state) {
+                    onDispose {positions.put(token,state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset)}
+                }
+                LazyColumn(Modifier.fillMaxWidth().weight(1f),state=state,
+                    contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if(hero!=null) item { Hero(hero,dispatch,gutter) }
+                    for(section in page.objects("sections")) {
+                        val entries=section.objects("items")
+                        val title=section.text("title")
+                        val type=section.text("type")
+                        if(title.isNotEmpty() || section.has("action")) item {
+                            Row(Modifier.fillMaxWidth().padding(start=gutter,end=gutter,top=12.dp),
+                                verticalAlignment=Alignment.CenterVertically) {
+                                Text(title,Modifier.weight(1f),fontSize=19.sp,fontWeight=FontWeight.Bold)
+                                section.optJSONObject("action")?.let {Pill(it,dispatch)}
+                            }
+                        }
+                        if(section.has("note")) item {Text(section.text("note"),Modifier.padding(horizontal=gutter,vertical=6.dp),
+                            color=MuMu.muted,fontSize=14.sp)}
+                        if(section.has("buttons")) item {Buttons(section.objects("buttons"),dispatch,gutter)}
+                        if(entries.isEmpty()) continue
+                        when(type) {
+                            "cards" -> item {
+                                LazyRow(contentPadding=PaddingValues(horizontal=gutter),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                    items(entries) { entry ->
+                                        val rec=entry.recording()
+                                        val open={entry.invokeAction(dispatch)}
+                                        if(entry.optBoolean("artist")) ArtistCard(rec.title,rec.artist,rec.art,open)
+                                        else CollectionCard(rec.title,rec.artist,rec.art,open)
+                                    }
+                                }
+                            }
+                            "rail" -> item {
+                                AccentRail(entries.map {it.recording()},{entries[it].invokeAction(dispatch)},
+                                    currentIndex=entries.indexOfFirst {it.text("id")==page.text("current")},
+                                    playing=page.optBoolean("playing"),rows=section.optInt("rows",2),gutter=gutter) {i->
+                                    Trailing(entries[i]){menu=it}
+                                }
+                            }
+                            "history" -> items(entries) {entry->
+                                Row(Modifier.padding(horizontal=gutter).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                    Text(entry.text("title"),Modifier.weight(1f).clickable {entry.invokeAction(dispatch)}.padding(vertical=14.dp))
+                                    entry.objects("commands").forEach { command -> TextButton({command.invokeAction(dispatch)}) {Text(command.text("label"))} }
+                                }
+                            }
+                            else -> items(entries) { entry ->
+                                AccentRow(entry.recording(),{entry.invokeAction(dispatch)},Modifier.padding(horizontal=gutter),
+                                    compact=entry.has("track") || type=="list",current=page.text("current")==entry.text("id"),
+                                    playing=page.optBoolean("playing")) {Trailing(entry){menu=it}}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        menu?.let { Options(it,page,dispatch){menu=null} }
+    }
+}

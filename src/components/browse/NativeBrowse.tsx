@@ -1,0 +1,120 @@
+import {Capacitor,registerPlugin,type PluginListenerHandle} from '@capacitor/core';
+import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {useAccentTheme} from '../../contexts/AccentThemeContext';
+import {usePlayer} from '../../hooks/usePlayer';
+import {useAuth} from '../../hooks/useAuth';
+import {useMyPlaylists,useAddSongToPlaylist,useFavoriteSongIds,useToggleFavorite} from '../../hooks/usePlaylists';
+import {resolveCover} from '../../utils/formatTime';
+import type {Song} from '../../types/music';
+
+type Command = {label:string;run?:()=>void;selected?:boolean};
+export const button=(label:string,run?:()=>void,selected=false):Command=>({label,run,selected});
+export type Entry = {
+  id:string; title:string; subtitle?:string; art?:string|null; artist?:boolean;
+  run:()=>void; commands?:Command[]; track?:Song; busy?:boolean; duration?:string;
+};
+export const track=(song:Song,run:()=>void,commands?:Command[]):Entry=>({
+  id:song.id,title:song.title,subtitle:song.artist?.name,art:resolveCover(song),run,track:song,commands,
+});
+export type Section = {
+  title?:string; note?:string; action?:Command; buttons?:Command[];
+  type?:'rail'|'cards'|'release'|'history'|'list'; rows?:number; items?:Entry[];
+};
+export type Page = {
+  key:string; back?:()=>void; title?:string; overline?:string; buttons?:Command[]; tabs?:Command[];
+  query?:{value:string;hint:string;change:(s:string)=>void;submit?:(s:string)=>void};
+  hero?:{back?:()=>void;artist?:boolean;art?:string|null;title:string;subtitle:string;description?:string;buttons:Command[]};
+  sections:Section[]; loading?:boolean;
+};
+type Event = {owner:string;revision:string;index:number;value:string;input?:boolean};
+const native=registerPlugin<{
+  update(fields:Record<string,unknown>):Promise<void>;
+  addListener(name:'action',listener:(e:Event)=>void):Promise<PluginListenerHandle>;
+}>('BrowseUi');
+const supported=Capacitor.getPlatform()==='android' && Capacitor.isPluginAvailable('BrowseUi');
+
+export function NativeBrowse({page,children,blocked=false}:{page:Page;children:ReactNode;blocked?:boolean}) {
+  const [failed,setFailed]=useState(false);
+  return !supported || failed ? <>{children}</> :
+    <Surface page={page} blocked={blocked} fail={()=>setFailed(true)}/>;
+}
+
+function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) {
+  const {user}=useAuth();
+  const {currentSong,isPlaying,playNext,addToQueue}=usePlayer();
+  const {accentHex}=useAccentTheme();
+  const {data:lists=[]}=useMyPlaylists(user?.id);
+  const {data:stars}=useFavoriteSongIds(user?.id);
+  const add=useAddSongToPlaylist(user?.id);
+  const star=useToggleFavorite(user?.id);
+  const slot=useRef<HTMLDivElement>(null);
+  const [owner]=useState(()=>crypto.randomUUID());
+  const [ready,setReady]=useState(0);
+  const actions:Array<(value:string)=>void>=[];
+  // Never send Song objects, playback URLs, account tokens or executable code.
+  const payload=JSON.stringify({...page,accent:accentHex,current:currentSong?.id,playing:isPlaying,
+    playlists:lists.filter(p=>!p.is_system).map(p=>({id:p.id,title:p.name}))},(key,value)=>{
+    if(key==='track'){
+      const song:Song=value;
+      return {starred:stars?.has(song.id)??false,
+        favorite:()=>star.mutate({songId:song.id},{onError:()=>alert('Could not update favorites')}),
+        next:()=>playNext(song),queue:()=>addToQueue(song),
+        add:(playlistId:string)=>add.mutate({songId:song.id,playlistId},{onError:()=>alert('Could not add song')})};
+    }
+    if(typeof value==='function') return actions.push(value)-1;
+    return value??undefined;
+  });
+  const revision=useMemo(()=>crypto.randomUUID(),[payload]);
+  const state=useRef({actions,revision,blocked,fail,page});
+  useLayoutEffect(()=>{state.current={actions,revision,blocked,fail,page};});
+  useLayoutEffect(()=>{
+    const host=slot.current!;
+    const footer=document.querySelector<HTMLElement>('[data-player-footer]');
+    let alive=true,frame=0,previous='';
+    function error(){if(alive) state.current.fail();}
+    const listener=native.addListener('action',event=>{
+      const latest=state.current;
+      if(!alive || event.owner!==owner || latest.blocked) return;
+      // Fast typing may outrun the previous result set. Only result actions need a matching revision.
+      if(event.input) return latest.page.query?.change(event.value);
+      if(event.revision===latest.revision) latest.actions[event.index]?.(event.value);
+    });
+    function layout(){
+      frame=0;
+      if(!alive || !host.isConnected) return;
+      const {top,left,width,height}=host.getBoundingClientRect();
+      const h=Math.max(0,Math.min(height,(footer?.getBoundingClientRect().top??innerHeight)-top));
+      const visible=h>0 && document.elementFromPoint(left+width/2,top+h/2)===host;
+      const bounds={top,left,width,height:h,viewport:innerWidth,visible};
+      const key=JSON.stringify(bounds);
+      if(key!==previous){previous=key;void native.update({op:'layout',owner,...bounds}).catch(error);}
+    }
+    const schedule=()=>{if(!frame) frame=requestAnimationFrame(layout);};
+    const resize=new ResizeObserver(schedule);
+    const overlays=new MutationObserver(schedule);
+    void listener.then(async()=>{
+      if(!alive) return;
+      await native.update({op:'attach',owner});
+      if(!alive) return;
+      setReady(n=>n+1);
+      resize.observe(host);
+      if(footer) resize.observe(footer);
+      overlays.observe(document.body,{subtree:true,childList:true});
+      window.addEventListener('resize',schedule);
+      window.visualViewport?.addEventListener('resize',schedule);
+      layout();
+    }).catch(error);
+    return ()=>{
+      alive=false;
+      resize.disconnect();overlays.disconnect();cancelAnimationFrame(frame);
+      window.removeEventListener('resize',schedule);
+      window.visualViewport?.removeEventListener('resize',schedule);
+      void listener.then(handle=>handle.remove()).catch(()=>{});
+      void native.update({op:'detach',owner}).catch(()=>{});
+    };
+  },[owner]);
+  useLayoutEffect(()=>{
+    if(ready) void native.update({op:'state',owner,revision,payload,blocked}).catch(()=>state.current.fail());
+  },[owner,ready,revision,payload,blocked]);
+  return <div ref={slot} className="fixed inset-x-0 bottom-0 top-[env(safe-area-inset-top,0px)] bg-black"/>;
+}

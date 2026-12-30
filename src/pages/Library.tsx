@@ -1,3 +1,4 @@
+import { NativeBrowse, button, track, type Section } from '../components/browse/NativeBrowse';
 import { AccentRow } from '../components/songs/AccentList';
 import { useBackDismiss } from '../hooks/useBackDismiss';
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
@@ -303,7 +304,36 @@ export const Library: React.FC = () => {
     return () => observer.disconnect();
   }, [activeListLength]);
 
-  return (
+  const navigate=useNavigate();
+  const sections:Section[]=[];
+  const all=tab==='all';
+  const seeAll=(next:LibraryTab)=>all ? button('See all',()=>setTab(next)) : undefined;
+  const create=()=>setShowCreateModal(true);
+  function playlistSection(title:string,items:Playlist[],next:LibraryTab) {
+    sections.push({title:title+' · '+items.length,action:seeAll(next),
+      note:items.length ? undefined : 'No matching playlists',
+      items:items.slice(0,all?6:undefined).map(pl=>({
+        id:pl.id,title:pl.name,art:pl.cover_image_url,run:()=>navigate('/playlist/'+pl.id),
+        subtitle:(pl.is_public?'Public':'Private')+(pl.song_count!=null?' · '+pl.song_count+' tracks':''),
+      }))});
+  }
+  if(all || tab==='my_playlists') playlistSection('Playlists',filteredMyPlaylists,'my_playlists');
+  if(tab==='public_playlists') playlistSection('Public playlists',filteredPublicPlaylists,'public_playlists');
+  if(all || tab==='favorites') sections.push({
+    title:'Favorites · '+filteredFavorites.length,action:seeAll('favorites'),
+    note:filteredFavorites.length ? undefined : 'No matching favorites',
+    items:filteredFavorites.slice(0,all?8:undefined).map(song=>track(song,()=>
+      currentSong?.id===song.id ? togglePlay() : playSong(song,filteredFavorites))),
+  });
+  if(refreshError) sections.unshift({note:refreshError});
+  return (<>
+    <NativeBrowse blocked={showCreateModal} page={{
+      key:'library:'+tab+':'+filterQuery,title:'Library',
+      buttons:[button('Refresh',handleRefresh),button('+ Playlist',create)],
+      tabs:TABS.map(t=>button(t.label,()=>setTab(t.id),t.id===tab)),
+      query:{hint:'Filter your library',value:filterQuery,change:setFilterQuery},
+      loading:myPlaylistsLoading || favoritesLoading || isRefreshing,sections,
+    }}>
     <div className="min-h-screen bg-black pb-36">
       {/* Lightweight Sticky Header */}
       <div className="sticky top-0 z-20 bg-black/95 pt-safe border-b border-white/5">
@@ -579,6 +609,8 @@ export const Library: React.FC = () => {
         </AnimatePresence>
       </div>
 
+    </div>
+    </NativeBrowse>
       {/* Create Playlist Modal */}
       <AnimatePresence>
         {showCreateModal && (
@@ -716,7 +748,7 @@ export const Library: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </>
   );
 };
 

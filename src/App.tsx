@@ -59,7 +59,7 @@ function SignedInLayout() {
       <Home/>
     </React.Activity>}
     {!home && <div className="pb-[calc(110px+env(safe-area-inset-bottom,0px))]"><Outlet/></div>}
-    <div className="fixed bottom-3 left-0 right-0 z-50 safe-bottom flex flex-col items-center gap-2">
+    <div data-player-footer="" className="fixed bottom-3 left-0 right-0 z-50 safe-bottom flex flex-col items-center gap-2">
       <MusicPlayer />
       <BottomNav />
     </div>
