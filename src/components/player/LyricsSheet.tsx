@@ -1,3 +1,4 @@
+import {lookupLyrics, lyricsEndpoint} from '../../services/lyricsLookup';
 import {useEffect, useRef, useState} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
@@ -26,7 +27,7 @@ function parseLyrics(raw:string):Line[] {
 }
 
 type Props = {open:boolean;onClose:()=>void;title:string;artistName:string;accentRgb:string;
-  currentTime?:number;streamingUrl?:string|null;trackId:string};
+  duration:number;currentTime?:number;streamingUrl?:string|null;trackId:string};
 
 export function LyricsSheet(props:Props) {
   const {user} = useAuth();
@@ -36,11 +37,38 @@ export function LyricsSheet(props:Props) {
   return <LocalLyrics key={storageKey} {...props} storageKey={storageKey}/>;
 }
 
-function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,storageKey}:Props & {storageKey:string}) {
+function LocalLyrics({duration,open,onClose,title,artistName,accentRgb,currentTime=0,storageKey}:Props & {storageKey:string}) {
   const {seek} = usePlayer();
-  const [lines,setLines] = useState<Line[]>(()=>{
+  const [local,setLocal] = useState<Line[]>(()=>{
     try { return parseLyrics(localStorage.getItem(storageKey) || ''); } catch { return []; }
   });
+  const [remote,setRemote] = useState<Line[]>([]);
+  const [status,setStatus] = useState('');
+  const [attempt,retry] = useState(0);
+  const lines = local.length ? local : remote;
+  useEffect(()=>{
+    if (!open || local.length) return;
+    setRemote([]);
+    if (!lyricsEndpoint) return setStatus('Automatic lyrics need a configured lyrics service.');
+    const controller = new AbortController();
+    const timer = window.setTimeout(()=>{
+      controller.abort();
+      setStatus('Lyrics request timed out.');
+    },10000);
+    setStatus('Looking for lyrics…');
+    lookupLyrics(storageKey,title,artistName,duration,controller.signal).then(raw=>{
+      if (controller.signal.aborted) return;
+      const parsed = raw ? parseLyrics(raw) : [];
+      if (parsed.length && parsed.length<=3000) {
+        setRemote(parsed);
+        setStatus('');
+        setFollow(true);
+      } else setStatus('No matching lyrics for this recording.');
+    }).catch(()=>{
+      if (!controller.signal.aborted) setStatus('Could not reach the lyrics service.');
+    }).finally(()=>window.clearTimeout(timer));
+    return ()=>{controller.abort();window.clearTimeout(timer);};
+  },[open,local,storageKey,title,artistName,duration,attempt]);
   const [error,setError] = useState('');
   const [draft,setDraft] = useState<string|null>(null);
   useBackDismiss(open && draft !== null,()=>setDraft(null));
@@ -66,7 +94,8 @@ function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,stor
     }
     try {
       localStorage.setItem(storageKey,raw);
-      setLines(parsed);
+      setLocal(parsed);
+      setRemote([]);
       setDraft(null);
       setFollow(true);
       setError('');
@@ -93,7 +122,7 @@ function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,stor
     pending.current++;
     try {
       localStorage.removeItem(storageKey);
-      setLines([]);
+      setLocal([]);
       setError('');
     } catch {setError('Could not remove lyrics.');}
   }
@@ -125,9 +154,12 @@ function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,stor
             <div className="px-6">
               <h2 className="text-xl font-bold truncate text-white">{title}</h2>
               <p className="text-sm text-zinc-400 truncate">{artistName}</p>
+              {!lines.length && status && <p role="status" className="text-sm text-white/75 mt-4">{status}
+                {lyricsEndpoint && status!=='Looking for lyrics…' && <button className="ml-3 text-white underline" onClick={()=>retry(n=>n+1)}>Retry</button>}
+              </p>}
               <div className="flex flex-wrap items-center gap-3 py-4 text-sm text-white">
-                <label className="rounded-full bg-white text-black font-semibold px-4 py-2">
-                  {lines.length ? 'Replace file' : 'Import lyrics'}
+                <label className="rounded-full bg-white/10 text-white px-4 py-2">
+                  {local.length ? 'Replace file' : 'Import file'}
                   <input className="sr-only" type="file" aria-label="Import LRC or TXT" onChange={e=>{
                     const file=e.target.files?.[0];
                     e.target.value='';
@@ -135,7 +167,7 @@ function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,stor
                   }}/>
                 </label>
                 <button onClick={()=>{pending.current++;setError('');setDraft(draft===null?'':null);}}>{draft===null?'Paste lyrics':'Cancel'}</button>
-                {draft===null && lines.length>0 && <button onClick={remove}>Remove</button>}
+                {draft===null && local.length>0 && <button onClick={remove}>Remove</button>}
                 {timed && !follow && <button onClick={()=>setFollow(true)}>Follow song</button>}
               </div>
               {draft!==null && <div>
@@ -145,7 +177,7 @@ function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,stor
               {error && <p role="alert" className="text-red-300">{error}</p>}
             </div>
             <div ref={viewport} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-32" onTouchMove={()=>setFollow(false)} onWheel={()=>setFollow(false)}>
-              {!lines.length && <p className="text-white/60 text-sm">Choose your own timed .lrc or plain .txt file. Lyrics stay on this device for your MuMu profile.</p>}
+              {!lines.length && draft===null && <p className="text-white/60 text-sm">Optional LRC or TXT imports stay on this device for your MuMu profile.</p>}
               {lines.map((line,i)=>line.at===null
                 ? <p key={i} className="text-lg text-white/80 my-3">{line.text}</p>
                 : <button key={i} ref={i===active?activeLine:null} aria-current={i===active}

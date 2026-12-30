@@ -292,6 +292,7 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
 
           {/* Lyrics Sheet */}
           <LyricsSheet
+            duration={Math.round(currentSong.duration || duration || 0)}
             trackId={currentSong.id}
             open={lyricsOpen}
             onClose={() => setLyricsOpen(false)}
