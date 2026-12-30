@@ -251,16 +251,17 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         item {
                             Column(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=8.dp)) {
                                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                                    Avatar(person.text("photo"),Modifier.size(74.dp).clickable {person.invokeAction(dispatch,"edit")})
+                                    Avatar(person.text("photo"),Modifier.size(56.dp).clickable {person.invokeAction(dispatch,"edit")})
                                     Column(Modifier.weight(1f)) {
-                                        Text(person.text("name"),style=MuMu.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                        Text(person.text("name"),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
                                         Text(person.text("handle"),style=MuMu.typography.labelMedium,color=MuMu.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                        if(person.text("bio").isNotBlank()) Text(person.text("bio"),fontSize=13.sp,color=MuMu.muted)
                                     }
                                     IconButton({person.invokeAction(dispatch,"edit")},Modifier.size(38.dp).background(MuMu.sheet,CircleShape)) {
                                         Icon(Icons.Default.Edit,"Edit profile",Modifier.size(18.dp))
                                     }
                                 }
-                                if(person.text("bio").isNotBlank()) Text(person.text("bio"),Modifier.padding(top=12.dp),fontSize=14.sp,color=MuMu.muted)
+
                             }
                         }
                     }
@@ -271,9 +272,9 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         val title=section.text("title")
                         val type=section.text("type")
                         if(title.isNotEmpty() || section.has("action")) item {
-                            Row(Modifier.fillMaxWidth().padding(start=gutter,end=gutter,top=12.dp),
+                            Row(Modifier.fillMaxWidth().padding(start=gutter,end=gutter,top=if(page.has("identity")) 6.dp else 12.dp),
                                 verticalAlignment=Alignment.CenterVertically) {
-                                Text(title,Modifier.weight(1f),fontSize=18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
+                                Text(title,Modifier.weight(1f),fontSize=if(page.has("identity")) 16.sp else 18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
                                 section.optJSONObject("action")?.let {Pill(it,dispatch)}
                             }
                         }
@@ -281,24 +282,21 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                             color=MuMu.muted,fontSize=14.sp)}
                         if(section.has("buttons")) item {Buttons(section.objects("buttons"),dispatch,gutter)}
                         items(section.objects("preferences"),key={"pref:"+it.text("icon")}) { preference ->
-                            PreferenceRow(preference,dispatch,gutter)
+                            PreferenceRow(preference,dispatch,gutter,page.has("identity"))
                         }
                         if(entries.isEmpty()) continue
                         val rowToken="$token:$type:$title:$number"
                         when(type) {
                             "people" -> item(key=rowToken) {
-                                LazyRow(contentPadding=PaddingValues(horizontal=gutter),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                LazyRow(contentPadding=PaddingValues(horizontal=gutter),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                     items(entries,key={it.text("id")}) { friend ->
-                                        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                                            Column(Modifier.width(if(friend.has("commands")) 158.dp else 76.dp)
-                                                .clickable {friend.invokeAction(dispatch)},horizontalAlignment=Alignment.CenterHorizontally) {
-                                                Avatar(friend.text("art"),Modifier.size(58.dp))
-                                                Text(friend.text("title"),Modifier.padding(top=6.dp),style=MuMu.typography.labelMedium,
-                                                    maxLines=1,overflow=TextOverflow.Ellipsis)
-                                            }
-                                            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                                                friend.objects("commands").forEach { Pill(it,dispatch) }
-                                            }
+                                        Row(Modifier.clip(MuMu.compact).background(MuMu.sheet)
+                                            .clickable {friend.invokeAction(dispatch)}.padding(horizontal=10.dp,vertical=8.dp),
+                                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                            Avatar(friend.text("art"),Modifier.size(32.dp))
+                                            Text(friend.text("title"),Modifier.widthIn(max=124.dp),fontSize=14.sp,
+                                                fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                            friend.objects("commands").forEach { Pill(it,dispatch) }
                                         }
                                     }
                                 }
@@ -385,7 +383,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     }
 }
 
-@Composable private fun PreferenceRow(row:JSONObject,send:Send,gutter:Dp) {
+@Composable private fun PreferenceRow(row:JSONObject,send:Send,gutter:Dp,compact:Boolean) {
     val kind=row.text("icon")
     val title=row.text("title")
     val (icon,tint)=when(kind) {
@@ -407,13 +405,13 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     Row(Modifier.fillMaxWidth().padding(horizontal=gutter).clip(MuMu.compact)
         .background(MuMu.sheet).clickable(enabled=enabled) {
             if(choices.isNotEmpty()) choosing=true else row.invokeAction(send)
-        }.padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,
+        }.padding(horizontal=12.dp,vertical=if(compact) 8.dp else 10.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(38.dp).background(tint.copy(.13f),MuMu.compact),contentAlignment=Alignment.Center) {
+        Box(Modifier.size(if(compact) 32.dp else 38.dp).background(tint.copy(.13f),MuMu.compact),contentAlignment=Alignment.Center) {
             Icon(icon,null,Modifier.size(20.dp),tint=tint)
         }
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-            Text(title,style=MuMu.typography.titleMedium,color=if(kind=="delete") tint else Color.White)
+            Text(title,style=MuMu.typography.titleMedium,color=if(kind=="delete" || kind=="logout") tint else Color.White)
             if(row.has("subtitle")) Text(row.text("subtitle"),style=MuMu.typography.labelMedium,color=MuMu.muted)
             if(row.has("fraction")) {
                 Box(Modifier.fillMaxWidth().padding(top=4.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(.12f))) {
