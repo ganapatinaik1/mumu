@@ -1,12 +1,12 @@
+import { AccentRow } from '../songs/AccentList';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, useMotionValue } from 'framer-motion';
 import {
-  X, Play, Trash2, Music2, Volume2, Shuffle, Repeat, Repeat1,
+  X, Trash2, Shuffle, Repeat, Repeat1,
   GripVertical,
 } from 'lucide-react';
 import { usePlayer } from '../../hooks/usePlayer';
 import { useAccentTheme } from '../../contexts/AccentThemeContext';
-import { resolveCover } from '../../utils/formatTime';
 import type { Song } from '../../types/music';
 import { FavoriteButton } from '../common/FavoriteButton';
 import {
@@ -33,8 +33,6 @@ interface QueueDrawerProps {
   onClose: () => void;
 }
 
-const spring = { type: 'spring' as const, stiffness: 400, damping: 32 };
-
 // ─── Sortable Queue Item (memoized) ───────────────────────────────────────────
 interface SortableQueueItemProps {
   song: Song;
@@ -45,7 +43,7 @@ interface SortableQueueItemProps {
 
 const SortableQueueItem = React.memo(
   ({ song, actualIndex, onPlay, onRemove }: SortableQueueItemProps) => {
-    const cover = resolveCover(song);
+
 
     const {
       attributes,
@@ -69,9 +67,8 @@ const SortableQueueItem = React.memo(
       : {};
 
     return (
-      <div ref={setNodeRef} style={style} className="rounded-xl overflow-hidden">
-        <div className="flex items-center gap-2.5 p-2.5 rounded-xl border border-transparent group">
-          {/* Drag handle — ONLY element that can start a drag */}
+      <div ref={setNodeRef} style={style} className="mb-2">
+        <AccentRow compact song={song} onPlay={()=>onPlay(actualIndex)} leading={
           <motion.div
             ref={setActivatorNodeRef}
             {...attributes}
@@ -79,54 +76,15 @@ const SortableQueueItem = React.memo(
             className="flex-shrink-0 touch-none cursor-grab active:cursor-grabbing p-0.5 -ml-0.5 rounded"
             whileTap={{ scale: 1.1 }}
           >
-            <GripVertical className="h-4 w-4 text-zinc-600 group-hover:text-white/70 transition-colors" />
+            <GripVertical className="h-5 w-5 opacity-70" />
           </motion.div>
 
-          {/* Cover */}
-          <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-neutral-800 flex-shrink-0">
-            {cover ? (
-              <img src={cover} alt="" className="w-full h-full object-cover" loading="lazy" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center">
-                <Music2 className="h-4 w-4 text-zinc-600" />
-              </div>
-            )}
-          </div>
-
-          {/* Info */}
-          <div
-            className="flex-1 min-w-0 cursor-pointer"
-            onClick={(e) => {
-              e.stopPropagation();
-              onPlay(actualIndex);
-            }}
-          >
-            <p className="text-xs font-semibold text-white truncate">
-              {song.title}
-            </p>
-            <p className="text-[10px] text-zinc-500 truncate">
-              {song.artist?.name ?? 'Unknown'}
-            </p>
-          </div>
-
-          {/* Favorite */}
-          <div onClick={(e) => e.stopPropagation()}>
-            <FavoriteButton songId={song.id} size="sm" />
-          </div>
-
-          {/* Remove */}
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              e.preventDefault();
-              onRemove(actualIndex);
-            }}
-            className="p-1 rounded-lg text-zinc-500 hover:text-red-400 active:scale-90 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0"
-            title="Remove from Queue"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
+        }>
+          <FavoriteButton songId={song.id} className="size-9"/>
+          <button onClick={()=>onRemove(actualIndex)} className="p-2" aria-label="Remove from queue">
+            <Trash2 className="size-4"/>
           </button>
-        </div>
+        </AccentRow>
       </div>
     );
   },
@@ -355,46 +313,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
               <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-2">
                 Now Playing
               </p>
-              <motion.div
-                layout
-                transition={spring}
-                className="flex items-center gap-3 p-2.5 rounded-xl border"
-                style={{
-                  backgroundColor: `rgba(${accent}, 0.08)`,
-                  borderColor: `rgba(${accent}, 0.2)`,
-                }}
-              >
-                <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-neutral-800 flex-shrink-0">
-                  {resolveCover(nowPlaying) ? (
-                    <img src={resolveCover(nowPlaying)!} alt="" className="w-full h-full object-cover" loading="lazy" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Music2 className="h-4 w-4 text-white/40" />
-                    </div>
-                  )}
-                  {isPlaying && (
-                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                      <Volume2 className="h-4 w-4 text-white animate-pulse" />
-                      </div>
-                  )}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-bold text-white truncate">{nowPlaying.title}</p>
-                  <p className="text-[10px] text-zinc-400 truncate">{nowPlaying.artist?.name ?? 'Unknown'}</p>
-                </div>
-
-                <button
-                  onClick={togglePlay}
-                  className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
-                  style={{ backgroundColor: `rgba(${accent}, 0.9)` }}
-                >
-                  {isPlaying
-                    ? <span className="font-bold text-xs text-black">||</span>
-                    : <Play className="h-3.5 w-3.5 text-black fill-current translate-x-0.5" />
-                  }
-                </button>
-              </motion.div>
+              <AccentRow compact song={nowPlaying} current playing={isPlaying} onPlay={togglePlay}/>
             </div>
           )}
 

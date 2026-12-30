@@ -1,3 +1,4 @@
+import { AccentRow } from './songs/AccentList';
 import React from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Play, Shuffle, Loader2, Music } from 'lucide-react';
@@ -7,7 +8,7 @@ import { continuePage, ytArtistPage, ytAlbumPage, ytPlaylistPage, type BrowsePag
 import { DiscoveryShelf } from './DiscoveryShelf';
 import { feedSong, type BrowseItem } from '../services/ytBrowse';
 import { usePlayer } from '../hooks/usePlayer';
-import { enhanceCoverUrl } from '../utils/formatTime';
+import { enhanceCoverUrl, formatDuration } from '../utils/formatTime';
 import { CollectionHeader } from './common/cards';
 
 interface YtDetailsPageProps {
@@ -43,10 +44,11 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   const seconds = songs.reduce((sum,it) => sum + Number(it.duration || 0),0);
   const subtitle = [data?.subtitle || kind, data?.album?.year, data?.playlist?.author,
     songs.length && songs.length + ' tracks', seconds && Math.round(seconds/60) + ' min'].filter(Boolean).join(' · ');
-  function start(index = 0, shuffle = false) {
-    const tracks = songs.map(it => feedSong({...it, thumbnail: it.thumbnail || coverUrl || null,
+  const ordered = songs.map(it => feedSong({...it, thumbnail: it.thumbnail || coverUrl || null,
       artists: it.artists?.length ? it.artists : data?.album?.artists,
       album: it.album ?? (kind === 'album' ? {id:id!,name:title} : null)}));
+  function start(index = 0, shuffle = false) {
+    const tracks = [...ordered];
     if (shuffle) for (let i=tracks.length-1; i>0; i--) {
       const j = Math.floor(Math.random()*(i+1));
       [tracks[i],tracks[j]] = [tracks[j],tracks[i]];
@@ -119,21 +121,16 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
           className="mr-2 mb-4 bg-zinc-800 rounded-full px-3 py-2 text-sm">{a.name}</button>)}
         {data.description && <details className="text-sm text-zinc-400 mb-4 whitespace-pre-line"><summary>About {title}</summary>{data.description}</details>}
         {songs.length === 0 && <button className="py-4 text-zinc-400" onClick={()=>pages.refetch()}>No tracks loaded · Retry</button>}
-        {songs.map((it,i) => {
-          const time = Number(it.duration);
-          return <div key={it.id+i} className="flex items-center gap-3 py-2">
-            <button onClick={()=>currentSong?.id === it.id ? togglePlay() : start(i)} className="flex flex-1 min-w-0 items-center gap-3 text-left">
-              {it.thumbnail || coverUrl ? <img loading="lazy" className="size-12 rounded-lg object-cover" src={it.thumbnail || coverUrl!} alt=""/> : <Music/>}
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{currentSong?.id === it.id && isPlaying ? 'Ⅱ ' : ''}{it.title}</p>
-                <p className="truncate text-xs text-zinc-400">{it.explicit && 'E · '}{it.artists?.map(a=>a.name).join(', ') || title}</p>
-              </div>
-            </button>
-            {time>0 && <span className="text-xs text-zinc-400">{Math.floor(time/60)}:{String(time%60).padStart(2,'0')}</span>}
-            {it.artists?.[0]?.id && kind !== 'artist' && <button className="text-xs text-zinc-300 py-3" onClick={()=>navigate('/artist/'+it.artists![0].id)}>Artist ↗</button>}
-            {it.album?.id && kind !== 'album' && <button className="text-xs text-zinc-300 py-3" onClick={()=>navigate('/album/'+it.album!.id)}>Album ↗</button>}
-          </div>;
-        })}
+        <div className="space-y-2">
+          {songs.map((it,i) => <AccentRow key={it.id} compact song={ordered[i]}
+            current={currentSong?.id===it.id} playing={isPlaying}
+            subtitle={(it.explicit?'E · ':'')+(it.artists?.map(a=>a.name).join(', ') || ordered[i].artist?.name || title)}
+            onPlay={()=>currentSong?.id===it.id ? togglePlay() : start(i)}>
+            {ordered[i].duration && <span className="text-xs opacity-75">{formatDuration(ordered[i].duration)}</span>}
+            {it.artists?.[0]?.id && kind !== 'artist' && <button className="text-xs px-1 py-3" onClick={()=>navigate('/artist/'+it.artists![0].id)}>Artist ↗</button>}
+            {it.album?.id && kind !== 'album' && <button className="text-xs px-1 py-3" onClick={()=>navigate('/album/'+it.album!.id)}>Album ↗</button>}
+          </AccentRow>)}
+        </div>
       </div>
       {pages.hasNextPage && <button className="m-4 py-3 rounded-full bg-zinc-800" disabled={pages.isFetching}
         onClick={()=>pages.fetchNextPage()}>{pages.isFetchingNextPage ? 'Loading…' : pages.isFetchNextPageError ? 'Retry loading tracks' : 'Load more tracks'}</button>}

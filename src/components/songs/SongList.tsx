@@ -13,11 +13,7 @@ interface SongListProps {
 
 // ─── Skeleton ──────────────────────────────────────────────
 const SongCardSkeleton: React.FC = () => (
-  <div className="animate-pulse flex-shrink-0 w-40">
-    <div className="aspect-square rounded-xl bg-neutral-800 mb-2.5" />
-    <div className="h-3 bg-neutral-800 rounded w-3/4 mb-1.5" />
-    <div className="h-2.5 bg-neutral-800 rounded w-1/2" />
-  </div>
+  <div className="animate-pulse rounded-2xl h-14 bg-neutral-800"/>
 );
 
 // ─── Component ─────────────────────────────────────────────
@@ -38,7 +34,7 @@ export const SongList: React.FC<SongListProps> = ({
 
       {/* Loading */}
       {isLoading && (
-        <div className="flex gap-3 overflow-x-auto pb-3 scrollbar-none -mx-4 px-4">
+        <div className="space-y-2">
           {Array.from({ length: 8 }).map((_, i) => (
             <SongCardSkeleton key={i} />
           ))}
@@ -76,9 +72,9 @@ export const SongList: React.FC<SongListProps> = ({
         </div>
       )}
 
-      {/* Songs – horizontal scroll row */}
+      {/* Songs */}
       {!isLoading && !error && songs.length > 0 && (
-        <div className="flex gap-3 overflow-x-auto pb-3 scrollbar-none -mx-4 px-4">
+        <div className="space-y-2">
           {songs.map((song) => (
             <SongCard key={song.id} song={song} queue={songs} />
           ))}

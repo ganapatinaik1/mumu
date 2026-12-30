@@ -1,3 +1,4 @@
+import { AccentRow } from '../components/songs/AccentList';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Music, Trash2, Edit3, X, Check, Loader2, Upload } from 'lucide-react';
@@ -281,19 +282,10 @@ export const Admin: React.FC = () => {
             <p className="text-sm">No songs found. Select and upload MP3 files to get started.</p>
           </div>
         ) : (
-          <div className="flex flex-col divide-y divide-white/5">
-            {songs.map((song) => (
-              <div key={song.id} className="flex items-center gap-3 py-3">
-                <div className="w-12 h-12 rounded-lg bg-neutral-800 flex-shrink-0 overflow-hidden flex items-center justify-center border border-white/10">
-                  {(song.cover_image_url || song.album?.cover_image_url)
-                    ? <img src={song.cover_image_url || song.album?.cover_image_url || ''} alt="" className="w-full h-full object-cover" />
-                    : <Music className="h-5 w-5 text-zinc-300/50" />
-                  }
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-base font-semibold text-white truncate">{song.title}</p>
-                  <p className="text-xs text-zinc-400 truncate">{song.artist?.name ?? 'Unknown Artist'} {song.album && `· ${song.album.title}`}</p>
-                </div>
+          <div className="space-y-2">
+            {songs.map(song => (
+              <AccentRow key={song.id} song={song} compact
+                subtitle={[song.artist?.name || 'Unknown Artist',song.album?.title].filter(Boolean).join(' · ')}>
                 <div className="flex items-center gap-1 flex-shrink-0">
                   <button onClick={() => openEdit(song)} className="p-2.5 text-zinc-400 active:text-white transition-colors bg-neutral-900 rounded-full">
                     <Edit3 className="h-4 w-4" />
@@ -304,12 +296,12 @@ export const Admin: React.FC = () => {
                       <button onClick={delConf.cancel} className="p-2 text-zinc-500"><X className="h-4 w-4" /></button>
                     </div>
                   ) : (
-                    <button onClick={() => delConf.ask(song.id)} className="p-2.5 text-zinc-600 active:text-red-400 transition-colors bg-transparent border border-white/10 rounded-full ml-1">
+                    <button onClick={() => delConf.ask(song.id)} className="p-2.5 opacity-80 active:text-red-400 transition-colors bg-transparent border border-white/10 rounded-full ml-1">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   )}
                 </div>
-              </div>
+              </AccentRow>
             ))}
           </div>
         )}

@@ -1,8 +1,9 @@
+import { AccentRow } from '../components/songs/AccentList';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search as SearchIcon, Music, User, X, Loader2, Play } from 'lucide-react';
+import { Search as SearchIcon, User, X, Loader2 } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
 import { SONGS_QUERY_KEY } from '../hooks/useSongs';
@@ -12,8 +13,7 @@ import {
   type YTMusicResult,
 } from '../services/songs';
 import { extractYTVideoId, searchYTMusicClient } from '../services/ytmusicClient';
-import { resolveCover, formatDuration } from '../utils/formatTime';
-import { enhanceCoverUrl } from '../utils/formatTime';
+import { formatDuration } from '../utils/formatTime';
 import { GridCard } from '../components/common/cards';
 import { continuePage, songCredits, ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
 import { FavoriteButton } from '../components/common/FavoriteButton';
@@ -41,38 +41,6 @@ const CATEGORIES: { id: SearchCategory; label: string }[] = [
 ];
 
 // ─── Result row components ────────────────────────────────────
-const CoverThumb: React.FC<{ url: string | null; fallback: React.ReactNode }> = ({ url, fallback }) => {
-  const enhanced = enhanceCoverUrl(url);
-  return (
-    <div className="w-12 h-12 rounded-lg overflow-hidden bg-neutral-800 flex-shrink-0 flex items-center justify-center">
-      {enhanced ? <img src={enhanced} alt="" loading="lazy" className="w-full h-full object-cover" /> : fallback}
-    </div>
-  );
-};
-
-const SongRow: React.FC<{ song: Song; queue: Song[] }> = ({ song, queue }) => {
-  const { playSong, currentSong, isPlaying, togglePlay } = usePlayer();
-  const isCurrent = currentSong?.id === song.id;
-  const cover = resolveCover(song);
-  return (
-    <button
-      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
-      onClick={() => isCurrent ? togglePlay() : playSong(song, queue)}
-    >
-      <CoverThumb url={cover} fallback={<Music className="h-5 w-5 text-zinc-300/60" />} />
-      <div className="flex-1 min-w-0">
-        <p className={`text-sm font-semibold truncate ${isCurrent ? 'text-zinc-300' : 'text-white'}`}>{song.title}</p>
-        <p className="text-xs text-zinc-400 truncate">{song.artist?.name ?? 'Unknown Artist'}</p>
-      </div>
-      <div onClick={(e) => e.stopPropagation()}>
-        <FavoriteButton songId={song.id} size="sm" />
-      </div>
-      <span className="text-xs text-zinc-500 flex-shrink-0">{formatDuration(song.duration)}</span>
-      {isCurrent && isPlaying && <div className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-pulse flex-shrink-0" />}
-    </button>
-  );
-};
-
 const UserRow: React.FC<{ profile: Profile }> = ({ profile }) => {
   const nav = useNavigate();
   return (
@@ -98,33 +66,6 @@ const SectionHeader: React.FC<{ label: string }> = ({ label }) => (
   <p className="px-4 py-1.5 text-[11px] font-bold uppercase tracking-widest text-zinc-500">{label}</p>
 );
 
-const SoundCloudRow: React.FC<{
-  item: YTMusicResult;
-  downloadingId: string | null;
-  onSelect: (item: YTMusicResult) => void;
-}> = ({ item, downloadingId, onSelect }) => {
-  const isDownloading = downloadingId === item.id;
-  return (
-    <button
-      disabled={Boolean(downloadingId)}
-      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left disabled:opacity-60"
-      onClick={() => onSelect(item)}
-    >
-      <CoverThumb url={item.thumbnail} fallback={<Music className="h-5 w-5 text-zinc-400" />} />
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold truncate text-white">{item.title}</p>
-        <p className="text-xs text-zinc-400 truncate">{item.artist}</p>
-      </div>
-      <span className="text-xs text-zinc-500 flex-shrink-0">{formatDuration(item.duration)}</span>
-      {isDownloading ? (
-        <Loader2 className="h-4 w-4 text-zinc-200 animate-spin flex-shrink-0" />
-      ) : (
-        <Play className="h-4 w-4 text-zinc-400 flex-shrink-0" />
-      )}
-    </button>
-  );
-};
-
 function missingCredit(name?:string) {
   return !name?.trim() || /^(unknown( artist)?|\[object Object\])$/i.test(name.trim());
 }
@@ -142,7 +83,7 @@ export const Search: React.FC = () => {
   const query = useDebounce(input, 300);
   const scQuery = query;
   const queryClient = useQueryClient();
-  const { playSong } = usePlayer();
+  const { playSong, currentSong, togglePlay, isPlaying } = usePlayer();
 
   const { data, isLoading, isError, error } = useSearch(query);
 
@@ -356,7 +297,14 @@ export const Search: React.FC = () => {
             {show('songs') && data && data.songs.length > 0 && (
               <section>
                 <SectionHeader label="Songs" />
-                {searchSongs.map((s) => <SongRow key={s.id} song={s} queue={searchSongs} />)}
+                <div className="px-4 space-y-2 mt-2">
+                  {searchSongs.map(song=><AccentRow key={song.id} song={song} compact
+                    current={currentSong?.id===song.id} playing={isPlaying}
+                    onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,searchSongs)}>
+                    <span className="text-xs opacity-75">{formatDuration(song.duration)}</span>
+                    <FavoriteButton songId={song.id} className="size-9"/>
+                  </AccentRow>)}
+                </div>
               </section>
             )}
             {show('songs') && (ytResults.length > 0 || ytLoading) && (
@@ -367,14 +315,16 @@ export const Search: React.FC = () => {
                     <Loader2 className="h-3.5 w-3.5 text-zinc-400 animate-spin" />
                   )}
                 </div>
-                {ytResults.map((item) => (
-                  <SoundCloudRow
-                    key={`yt-${item.id}`}
-                    item={item}
-                    downloadingId={downloadingId}
-                    onSelect={handleSelectYTMusic}
-                  />
-                ))}
+                <div className="px-4 space-y-2 mt-2">
+                  {ytResults.map(item=>{
+                    const current = extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id;
+                    return <AccentRow key={item.id} compact song={item} current={current} playing={isPlaying}
+                      disabled={Boolean(downloadingId)} onPlay={()=>current ? togglePlay() : handleSelectYTMusic(item)}>
+                      {downloadingId===item.id ? <Loader2 className="size-4 animate-spin"/> :
+                        <span className="text-xs opacity-75 px-2">{formatDuration(item.duration)}</span>}
+                    </AccentRow>;
+                  })}
+                </div>
               </section>
             )}
              {show('artists') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
