@@ -206,7 +206,7 @@ export const PlaylistDetails: React.FC = () => {
               leading={<span className="w-5 text-center text-xs opacity-70">{index+1}</span>}
               onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,playlist.songs)}>
               <span className="text-xs tabular-nums opacity-75">{formatDuration(song.duration)}</span>
-              <FavoriteButton songId={song.id} className="size-8"/>
+              <FavoriteButton song={song} className="size-8"/>
               {isOwner && !isSystemPlaylist && (
                 <button onClick={()=>removeSong.mutate({playlistId:id!,songId:song.id})}
                   className="p-2" aria-label="Remove from playlist"><Trash2 className="size-4"/></button>

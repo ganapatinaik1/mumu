@@ -88,7 +88,7 @@ export function ComposePlayer({onFailure}:{onFailure:()=>void}) {
       case 'shuffle': return player.toggleShuffle();
       case 'leave': void leaveSession().catch(()=>update('message',{text:'Could not leave session'})); return;
       case 'favorite':
-        if (!toggleFavorite.isPending) toggleFavorite.mutate({songId:track},{
+        if (!toggleFavorite.isPending) toggleFavorite.mutate({song},{
           onError:()=>update('message',{text:'Could not update favorites'})
         });
         return;
@@ -98,7 +98,7 @@ export function ComposePlayer({onFailure}:{onFailure:()=>void}) {
         if (!value || add.isPending || create.isPending) return;
         void (async()=>{
           const playlistId=action==='create' ? (await create.mutateAsync({name:value,isPublic:false})).id : value;
-          await add.mutateAsync({playlistId,songId:track});
+          await add.mutateAsync({playlistId,song});
           update('message',{text:'Added to playlist'});
         })().catch(()=>update('message',{text:'Could not add this track to the playlist'}));
         return;

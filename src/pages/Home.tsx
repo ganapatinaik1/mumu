@@ -254,9 +254,9 @@ export const Home: React.FC = () => {
       id:pl.id,title:pl.name,art:pl.cover_image_url,run:()=>nav('/playlist/'+pl.id),subtitle:pl.is_public?'Public':'Private'}))});
   if((personal || tab==='Discover') && !link && recommended.length) sections.push({
     title:'Recommended',type:'rail',note:playFailed?'Unable to start playback. Tap a track to retry.':undefined,
-    items:recommended.slice(0,14).map(item=>({id:item.id,videoId:item.id,title:item.title,subtitle:item.artist,art:item.thumbnail,
-      busy:loadingRecId===item.id,run:()=>extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id
-        ? togglePlay():handlePlayRecommended(item)}))});
+    items:recommended.slice(0,14).map((item,i)=>({...track(fallback[i],()=>
+      extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id
+        ? togglePlay():handlePlayRecommended(item)),busy:loadingRecId===item.id}))});
   if(personal && recentSongs.length) sections.push({title:'Recently played',type:'rail',action:button('See all',()=>setTab('Recent')),
     items:recentSongs.slice(0,12).map(song=>track(song,()=>play(song,recentSongs)))});
   if(personal && !recentLoading && !recLoading && !picks.length && !recommended.length)

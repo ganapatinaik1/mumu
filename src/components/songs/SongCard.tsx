@@ -17,6 +17,6 @@ export const SongCard: React.FC<SongCardProps> = ({ song, queue }) => {
   return <AccentRow song={song} compact current={current} playing={isPlaying}
     onPlay={()=>current ? togglePlay() : playSong(song,queue)}>
     <span className="text-xs opacity-75">{formatDuration(song.duration)}</span>
-    <FavoriteButton songId={song.id} className="size-9"/>
+    <FavoriteButton song={song} className="size-9"/>
   </AccentRow>;
 };

@@ -19,7 +19,7 @@ import {
 import { extractYTVideoId, searchYTMusicClient } from '../services/ytmusicClient';
 import { formatDuration } from '../utils/formatTime';
 import { GridCard } from '../components/common/cards';
-import { continuePage, songCredits, ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
+import { feedSong, continuePage, songCredits, ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
 import type { Song } from '../types/music';
@@ -243,7 +243,8 @@ function AccountSearch({userId}:{userId:string}) {
       items:results.map(item=>{
         const run=()=>selectTrack(item);
         const row='audio_url' in item ? track(item,run) : {
-          id:item.id,videoId:item.id,title:item.title,art:item.thumbnail,subtitle:item.artist,busy:downloadingId===item.id,run};
+          ...track(feedSong({...item,type:'song',artists:[{id:null,name:item.artist}],duration:String(item.duration||0)}),run),
+          busy:downloadingId===item.id};
         return {...row,id:selected(item)?currentSong!.id:item.id,duration:formatDuration(item.duration)};
       })});
     if(show('albums') && nativeRes.album.length) sections.push({title:'Albums',type:'cards',
@@ -364,7 +365,7 @@ function AccountSearch({userId}:{userId:string}) {
                     onPlay={()=>selectTrack(item)}>
                     {downloadingId===item.id ? <Loader2 className="size-4 animate-spin"/> :
                       <span className="text-xs opacity-75 px-2">{formatDuration(item.duration)}</span>}
-                    {'audio_url' in item && <FavoriteButton songId={item.id} className="size-9"/>}
+                    {'audio_url' in item && <FavoriteButton song={item} className="size-9"/>}
                   </AccentRow>)}
                 </div>
               </section>

@@ -63,9 +63,9 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
     if(key==='track'){
       const song:Song=value;
       return {starred:stars?.has(song.id)??false,
-        favorite:()=>star.mutate({songId:song.id},{onError:()=>alert('Could not update favorites')}),
+        favorite:()=>star.mutate({song},{onError:()=>alert('Could not update favorites')}),
         next:()=>playNext(song),queue:()=>addToQueue(song),
-        add:(playlistId:string)=>add.mutate({songId:song.id,playlistId},{onError:()=>alert('Could not add song')})};
+        add:(playlistId:string)=>add.mutate({song,playlistId},{onError:()=>alert('Could not add song')})};
     }
     if(typeof value==='function') return actions.push(value)-1;
     return value??undefined;

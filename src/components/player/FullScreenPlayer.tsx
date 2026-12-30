@@ -230,7 +230,7 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
                     <p className="text-sm text-white/55 truncate">{artistName}</p>
                   </div>
                   <div className="flex items-center gap-1 flex-shrink-0">
-                    <FavoriteButton songId={currentSong.id} size="md" />
+                    <FavoriteButton song={currentSong} size="md" />
                     <OverflowMenu song={currentSong} />
                   </div>
                 </div>

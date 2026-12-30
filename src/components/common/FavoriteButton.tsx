@@ -1,3 +1,4 @@
+import type {Song} from '../../types/music';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Star } from 'lucide-react';
@@ -6,7 +7,7 @@ import { useFavoriteSongIds, useToggleFavorite } from '../../hooks/usePlaylists'
 import { useAccentTheme } from '../../contexts/AccentThemeContext';
 
 interface FavoriteButtonProps {
-  songId: string;
+  song: Song;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }
@@ -20,13 +21,13 @@ interface FavoriteButtonProps {
  * The star is filled when the song is in the user's Favorites collection,
  * outlined otherwise. Smooth scale + opacity animation on state change.
  */
-export const FavoriteButton: React.FC<FavoriteButtonProps> = ({ songId, size = 'md', className = '' }) => {
+export const FavoriteButton: React.FC<FavoriteButtonProps> = ({ song, size = 'md', className = '' }) => {
   const { user } = useAuth();
   const { data: favoriteIds } = useFavoriteSongIds(user?.id);
   const toggleMutation = useToggleFavorite(user?.id);
   const { accentHex } = useAccentTheme();
 
-  const isFavorited = favoriteIds?.has(songId) ?? false;
+  const isFavorited = favoriteIds?.has(song.id) ?? false;
 
   const sizeMap = {
     sm: 'h-3 w-3',
@@ -37,7 +38,7 @@ export const FavoriteButton: React.FC<FavoriteButtonProps> = ({ songId, size = '
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!user) return;
-    toggleMutation.mutate({ songId });
+    toggleMutation.mutate({ song });
   };
 
   return (

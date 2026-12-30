@@ -193,7 +193,6 @@ export const Library: React.FC = () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['my_playlists', user?.id] }),
         queryClient.invalidateQueries({ queryKey: ['public_playlists'] }),
-        queryClient.invalidateQueries({ queryKey: ['favorite_song_ids', user?.id] }),
         queryClient.invalidateQueries({ queryKey: ['favorite_songs', user?.id] }),
       ]);
     } catch (err: any) {
@@ -481,7 +480,7 @@ export const Library: React.FC = () => {
                     {filteredFavorites.slice(0, 8).map((song) => (
                       <AccentRow key={song.id} song={song} current={currentSong?.id===song.id} playing={isPlaying}
                         onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,filteredFavorites)}>
-                        <FavoriteButton songId={song.id} className="size-9"/>
+                        <FavoriteButton song={song} className="size-9"/>
                         <SongActionMenu song={song} playlists={myPlaylists} onPlayNext={playNext} onAddToQueue={addToQueue}>
                           <button aria-label="Song options" className="p-2"><MoreVertical className="size-5"/></button>
                         </SongActionMenu>
@@ -592,7 +591,7 @@ export const Library: React.FC = () => {
                   {filteredFavorites.slice(0, visibleCount).map((song) => (
                     <AccentRow key={song.id} song={song} current={currentSong?.id===song.id} playing={isPlaying}
                         onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,filteredFavorites)}>
-                        <FavoriteButton songId={song.id} className="size-9"/>
+                        <FavoriteButton song={song} className="size-9"/>
                         <SongActionMenu song={song} playlists={myPlaylists} onPlayNext={playNext} onAddToQueue={addToQueue}>
                           <button aria-label="Song options" className="p-2"><MoreVertical className="size-5"/></button>
                         </SongActionMenu>
