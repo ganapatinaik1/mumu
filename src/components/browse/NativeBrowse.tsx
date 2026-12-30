@@ -8,8 +8,10 @@ import {useMyPlaylists,useAddSongToPlaylist,useFavoriteSongIds,useToggleFavorite
 import {resolveCover} from '../../utils/formatTime';
 import type {Song} from '../../types/music';
 
-type Command = {label:string;run?:()=>void;selected?:boolean};
+type IconName='sync'|'alerts'|'edit'|'remove'|'new'|'refresh'|'fill';
+type Command = {label:string;icon?:IconName;badge?:boolean;run?:()=>void;selected?:boolean};
 export const button=(label:string,run?:()=>void,selected=false):Command=>({label,run,selected});
+export const iconButton=(icon:IconName,label:string,run:()=>void,badge=false):Command=>({icon,label,run,badge});
 export type Entry = {
   id:string; title:string; subtitle?:string; art?:string|null; artist?:boolean; videoId?:string|null;
   run:()=>void; commands?:Command[]; track?:Song; busy?:boolean; duration?:string;
@@ -25,7 +27,7 @@ export type Page = {
   key:string; back?:()=>void; title?:string; overline?:string; buttons?:Command[]; tabs?:Command[];
   query?:{value:string;hint:string;change:(s:string)=>void;submit?:(s:string)=>void};
   hero?:{alternate?:string|null;back?:()=>void;artist?:boolean;art?:string|null;title:string;subtitle:string;description?:string;buttons:Command[]};
-  sections:Section[]; loading?:boolean;
+  sections:Section[]; loading?:boolean; refresh?:()=>void; refreshing?:boolean;
 };
 type Event = {owner:string;revision:string;index:number;value:string;input?:boolean};
 const native=registerPlugin<{
@@ -53,7 +55,7 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
   const [ready,setReady]=useState(0);
   const actions:Array<(value:string)=>void>=[];
   // Never send Song objects, playback URLs, account tokens or executable code.
-  const payload=JSON.stringify({...page,accent:accentHex,current:currentSong?.id,playing:isPlaying,
+  const payload=JSON.stringify({...page,accent:accentHex,
     playlists:lists.filter(p=>!p.is_system).map(p=>({id:p.id,title:p.name}))},(key,value)=>{
     if(key==='track'){
       const song:Song=value;
@@ -117,5 +119,8 @@ function Surface({page,blocked,fail}:{page:Page;blocked:boolean;fail:()=>void}) 
   useLayoutEffect(()=>{
     if(ready) void native.update({op:'state',owner,revision,payload,blocked}).catch(()=>state.current.fail());
   },[owner,ready,revision,payload,blocked]);
+  useLayoutEffect(()=>{
+    if(ready) void native.update({op:'playback',owner,current:currentSong?.id??'',playing:isPlaying}).catch(()=>state.current.fail());
+  },[owner,ready,currentSong?.id,isPlaying]);
   return <div ref={slot} className="fixed inset-x-0 bottom-0 top-[env(safe-area-inset-top,0px)] bg-black"/>;
 }

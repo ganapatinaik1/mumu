@@ -1,4 +1,4 @@
-import {NativeBrowse,button,track} from '../components/browse/NativeBrowse';
+import {NativeBrowse,button,iconButton,track} from '../components/browse/NativeBrowse';
 import { AccentRow } from '../components/songs/AccentList';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -116,7 +116,7 @@ export const PlaylistDetails: React.FC = () => {
   return (<>
     <NativeBrowse blocked={isEditing} page={{
       key:'playlist:'+id,title:'Playlist',back:()=>navigate(-1),
-      buttons:editable?[button('Edit',handleOpenEdit)]:[],
+      buttons:editable?[iconButton('edit','Edit playlist',handleOpenEdit)]:[],
       hero:{title:playlist.name,alternate:songs.length?resolveCover(songs[0]):null,art:playlist.cover_image_url || (songs.length ? resolveCover(songs[0]) : null),
         subtitle:(playlist.is_public?'Public':'Private')+' · '+songs.length+' tracks',
         description:playlist.description || undefined,

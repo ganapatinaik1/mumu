@@ -11,6 +11,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
@@ -43,18 +46,38 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
 
 @Composable private fun Pill(command:JSONObject,send:Send) {
     val selected=command.optBoolean("selected")
-    Box(Modifier.clip(CircleShape).background(if(selected) Color.White else Color(0xe6222226))
+    val icon=when(command.text("icon")) {
+        "sync" -> Icons.Default.Group
+        "alerts" -> Icons.Default.NotificationsNone
+        "refresh" -> Icons.Default.Refresh
+        "new" -> Icons.Default.Add
+        "edit" -> Icons.Default.Edit
+        "fill" -> Icons.Default.NorthWest
+        "remove" -> Icons.Default.Close
+        else -> null
+    }
+    if(icon!=null) {
+        IconButton({command.invokeAction(send)},Modifier.size(40.dp)) {
+            Box(Modifier.size(34.dp).background(MuMu.sheet,CircleShape),contentAlignment=Alignment.Center) {
+                Icon(icon,command.text("label"),Modifier.size(18.dp))
+                if(command.optBoolean("badge")) Box(Modifier.align(Alignment.TopEnd).padding(3.dp)
+                    .size(7.dp).background(MaterialTheme.colorScheme.primary,CircleShape))
+            }
+        }
+        return
+    }
+    Box(Modifier.clip(CircleShape).background(if(selected) Color(0xff36363b) else MuMu.sheet)
         .clickable(enabled=command.has("run")){command.invokeAction(send)}
-        .padding(horizontal=15.dp,vertical=11.dp)) {
-        Text(command.text("label"),color=if(selected) Color.Black else Color.White,
-            fontSize=13.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+        .padding(horizontal=13.dp,vertical=7.dp)) {
+        Text(command.text("label"),color=if(selected) Color.White else Color(0xffc6c6ca),
+            fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
     }
 }
 
 @Composable private fun Buttons(items:List<JSONObject>,send:Send,gutter:Dp) {
     if(items.isEmpty()) return
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=gutter,vertical=4.dp),
-        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         items.forEach { Pill(it,send) }
     }
 }
@@ -72,8 +95,8 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     TextField(value=value,onValueChange=::change,singleLine=true,shape=MuMu.compact,
         modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp).onFocusChanged {editing=it.isFocused},
         placeholder={Text(query.text("hint"),maxLines=1,overflow=TextOverflow.Ellipsis)},
-        leadingIcon={Icon(Icons.Default.Search,null)},
-        trailingIcon={if(value.isNotEmpty()) IconButton(onClick={change("")}){ Icon(Icons.Default.Close,"Clear") }},
+        leadingIcon={Icon(Icons.Default.Search,null,Modifier.size(18.dp))},
+        trailingIcon={if(value.isNotEmpty()) IconButton(onClick={change("")}){ Icon(Icons.Default.Close,"Clear",Modifier.size(18.dp)) }},
         colors=TextFieldDefaults.colors(focusedContainerColor=MuMu.sheet,unfocusedContainerColor=MuMu.sheet,
             focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent),
         keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
@@ -153,7 +176,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     if(entry.optBoolean("busy")) CircularProgressIndicator(Modifier.size(20.dp))
     else if(entry.has("duration")) Text(entry.text("duration"),fontSize=11.sp)
     if(entry.has("track") || entry.objects("commands").isNotEmpty()) {
-        IconButton({open(entry)}) { Icon(Icons.Default.MoreVert,"Options for "+entry.text("title")) }
+        IconButton({open(entry)},Modifier.size(40.dp)) { Icon(Icons.Default.MoreVert,"Options for "+entry.text("title"),Modifier.size(18.dp)) }
     } else Icon(Icons.Default.ChevronRight,null)
 }
 
@@ -166,7 +189,8 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     return state
 }
 
-@Composable internal fun BrowseScreen(snapshot:BrowseState,owner:String,positions:LruCache<String,Pair<Int,Int>>,send:Send) {
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun BrowseScreen(snapshot:BrowseState,playback:State<BrowsePlayback>,owner:String,positions:LruCache<String,Pair<Int,Int>>,send:Send) {
     val page=snapshot.page
     val accent=runCatching {Color(android.graphics.Color.parseColor(page.text("accent")))}.getOrDefault(Color.White)
     val hero=page.optJSONObject("hero")
@@ -179,7 +203,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     var menu by remember(snapshot.revision) { mutableStateOf<JSONObject?>(null) }
     MuMuTheme(accent) {
         Column(Modifier.fillMaxSize().background(Color.Black)) {
-            if(page.has("title")) Row(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=10.dp),
+            if(page.has("title")) Row(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=8.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 if(page.has("back")) IconButton({page.invokeAction(dispatch,"back")}) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back") }
                 Column(Modifier.weight(1f)) {
@@ -194,7 +218,13 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
             key(page.text("key")) {
                 val token=owner+page.text("key")
                 val state=savedPosition(token,positions)
-                LazyColumn(Modifier.fillMaxWidth().weight(1f),state=state,
+                val pull=rememberPullToRefreshState()
+                val refreshing=page.optBoolean("refreshing")
+                val refreshModifier=if(page.has("refresh")) Modifier.pullToRefresh(
+                    isRefreshing=refreshing,state=pull,onRefresh={page.invokeAction(dispatch,"refresh")}
+                ) else Modifier
+                Box(Modifier.fillMaxWidth().weight(1f).then(refreshModifier)) {
+                LazyColumn(Modifier.fillMaxSize(),state=state,
                     contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(hero!=null) item { Hero(hero,dispatch,gutter) }
                     for((number,section) in page.objects("sections").withIndex()) {
@@ -204,7 +234,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         if(title.isNotEmpty() || section.has("action")) item {
                             Row(Modifier.fillMaxWidth().padding(start=gutter,end=gutter,top=12.dp),
                                 verticalAlignment=Alignment.CenterVertically) {
-                                Text(title,Modifier.weight(1f),fontSize=19.sp,fontWeight=FontWeight.Bold)
+                                Text(title,Modifier.weight(1f),fontSize=18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
                                 section.optJSONObject("action")?.let {Pill(it,dispatch)}
                             }
                         }
@@ -225,9 +255,9 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                                 }
                             }
                             "rail" -> item(key=rowToken) {
-                                AccentRail(entries.map {it.recording()},{entries[it].invokeAction(dispatch)},
-                                    currentIndex=entries.indexOfFirst {it.text("id")==page.text("current")},
-                                    state=savedPosition(rowToken,positions),playing=page.optBoolean("playing"),rows=section.optInt("rows",2),gutter=gutter) {i->
+                                AccentRail(remember(section){entries.map {it.recording()}},{entries[it].invokeAction(dispatch)},
+                                    currentIndex=entries.indexOfFirst {it.text("id")==playback.value.id},
+                                    state=savedPosition(rowToken,positions),playing=playback.value.playing,rows=section.optInt("rows",2),gutter=gutter) {i->
                                     Trailing(entries[i]){menu=it}
                                 }
                             }
@@ -243,17 +273,23 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                             }
                             "history" -> items(entries) {entry->
                                 Row(Modifier.padding(horizontal=gutter).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                                    Text(entry.text("title"),Modifier.weight(1f).clickable {entry.invokeAction(dispatch)}.padding(vertical=14.dp))
-                                    entry.objects("commands").forEach { command -> TextButton({command.invokeAction(dispatch)}) {Text(command.text("label"))} }
+                                    Icon(Icons.Default.History,null,Modifier.size(17.dp),tint=MuMu.muted)
+                                    Text(entry.text("title"),Modifier.weight(1f).clickable {entry.invokeAction(dispatch)}.padding(horizontal=10.dp,vertical=12.dp),
+                                        fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    entry.objects("commands").forEach { command -> Pill(command,dispatch) }
                                 }
                             }
                             else -> items(entries) { entry ->
                                 AccentRow(entry.recording(),{entry.invokeAction(dispatch)},Modifier.padding(horizontal=gutter),
-                                    compact=entry.has("track") || type=="list",current=page.text("current")==entry.text("id"),
-                                    playing=page.optBoolean("playing")) {Trailing(entry){menu=it}}
+                                    compact=entry.has("track") || type=="list",current=playback.value.id==entry.text("id"),
+                                    playing=playback.value.playing) {Trailing(entry){menu=it}}
                             }
                         }
                     }
+                }
+                if(page.has("refresh")) PullToRefreshDefaults.Indicator(
+                    state=pull,isRefreshing=refreshing,modifier=Modifier.align(Alignment.TopCenter),
+                    containerColor=MuMu.sheet,color=Color.White)
                 }
             }
         }

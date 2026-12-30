@@ -1,4 +1,4 @@
-import { NativeBrowse,button,track,type Section } from '../components/browse/NativeBrowse';
+import { NativeBrowse,button,iconButton,track,type Section } from '../components/browse/NativeBrowse';
 import { collectionEntry } from '../components/browse/shelves';
 import { useSearchHistory } from '../hooks/useSearchHistory';
 import { AccentRow } from '../components/songs/AccentList';
@@ -215,7 +215,7 @@ function AccountSearch({userId}:{userId:string}) {
   if(!trimmed) {
     if(history.recent.length) sections.push({title:'Recent searches',type:'history',action:button('Clear all',history.clear),
       items:history.recent.map(value=>({id:value,title:value,run:()=>{change(value);setCategory('all');commit(value);},
-        commands:[button('Edit',()=>change(value)),button('Remove',()=>history.remove(value))]}))});
+        commands:[iconButton('fill','Edit '+value,()=>change(value)),iconButton('remove','Remove '+value,()=>history.remove(value))]}))});
     else sections.push({note:'Search for songs, artists, albums, playlists or people.'});
   }
   if(term && offline) sections.push({note:'Waiting for a connection…'});

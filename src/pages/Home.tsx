@@ -1,4 +1,4 @@
-import { NativeBrowse,button,track,type Section } from '../components/browse/NativeBrowse';
+import { NativeBrowse,button,iconButton,track,type Section } from '../components/browse/NativeBrowse';
 import { shelves } from '../components/browse/shelves';
 import { AccentRow, AccentRail } from '../components/songs/AccentList';
 import { apiFetch } from '../services/api';
@@ -187,6 +187,32 @@ export const Home: React.FC = () => {
 
 
 
+  const [refreshing,setRefreshing]=useState(false);
+  const refreshingNow=React.useRef(false);
+  const pull=React.useRef<{x:number;y:number}|null>(null);
+  async function refreshHome() {
+    if(refreshingNow.current) return;
+    refreshingNow.current=true;
+    setRefreshing(true);
+    const refresh=(name:string,...parts:unknown[])=>queryClient.refetchQueries({
+      queryKey:[name,user.id,...parts],type:'active',exact:true,
+    },{cancelRefetch:false});
+    try {
+      if(tab==='Library') await refresh('my_playlists');
+      else if(tab==='Recent') await Promise.all([refresh('recently_played'),refresh('listens')]);
+      else {
+        const requests=[refresh('discovery',link?.id,link?.params)];
+        if(!link) {
+          requests.push(refresh('home'),refresh('ytmusic_recommended'),refresh('community',seed),refresh('similar-artists',seed));
+          if(tab==='For you') requests.push(...seeds.slice(0,2).map(id=>refresh('radio',id)));
+        }
+        await Promise.all(requests);
+      }
+    } finally {refreshingNow.current=false;setRefreshing(false);}
+  }
+  const chips=(feedQuery.data?.pages[0]?.chips??[]).filter(chip=>!/^podcasts?$/i.test(chip.title.trim()))
+    .map(chip=>button(chip.title,()=>setLink(chip)));
+  if(link) chips.unshift(button('× '+link.title,()=>setLink(undefined),true));
   const sections:Section[]=[];
   const play=(song:Song,list:Song[])=>currentSong?.id===song.id ? togglePlay() : playSong(song,list);
   const open=(item:BrowseItem)=>{
@@ -203,10 +229,7 @@ export const Home: React.FC = () => {
   }
   const personal=tab==='For you' && !link;
   if(tab==='For you' || tab==='Discover') {
-    const chips=(feedQuery.data?.pages[0]?.chips??[]).map(chip=>button(chip.title,()=>setLink(chip)));
-    if(link) chips.unshift(button('× '+link.title,()=>setLink(undefined),true));
-    chips.push(button(feedQuery.isFetching?'Updating…':'Refresh',feedQuery.isFetching?undefined:()=>feedQuery.refetch()));
-    sections.push({buttons:chips});
+    if(chips.length) sections.push({buttons:chips});
     if(feedQuery.isError) sections.push({title:'Feed unavailable',action:button('Retry',()=>feedQuery.refetch())});
     if(personal) {
       songsSection('Quick picks',picks,true);
@@ -240,11 +263,23 @@ export const Home: React.FC = () => {
     sections.push({action:button('Find music in Search',()=>nav('/search'))});
   return (
     <NativeBrowse page={{key:'home:'+tab+':'+(link?.id??'')+':'+(link?.params??''),title:displayName,overline:greeting.toUpperCase(),
-      buttons:[button('Sync'+(pendingRequests.length?' · '+pendingRequests.length:''),()=>nav('/sync')),
-        button('Alerts'+(unread?' · '+unread:''),()=>nav('/notifications'))],
+      refresh:refreshHome,refreshing,
+      buttons:[iconButton('sync','Sync',()=>nav('/sync'),pendingRequests.length>0),
+        iconButton('alerts','Notifications',()=>nav('/notifications'),unread>0)],
       tabs:['For you','Recent','Discover','Library'].map(t=>button(t,()=>{setLink(undefined);setTab(t);},t===tab)),
       loading:tab==='Recent'?recentLoading:tab!=='Library' && feedQuery.isPending,sections}}>{()=>(
-    <div ref={scroller} className="h-dvh overflow-y-auto bg-black pb-[calc(180px+env(safe-area-inset-bottom,0px))]">
+    <div ref={scroller}
+      onTouchStart={e=>{
+        const t=e.touches[0];
+        pull.current=e.currentTarget.scrollTop===0 && e.touches.length===1?{x:t.clientX,y:t.clientY}:null;
+      }}
+      onTouchCancel={()=>{pull.current=null;}}
+      onTouchEnd={e=>{
+        const start=pull.current,t=e.changedTouches[0];
+        pull.current=null;
+        if(start && e.currentTarget.scrollTop===0 && t.clientY-start.y>80 && Math.abs(t.clientX-start.x)<40) void refreshHome();
+      }}
+      className="h-dvh overflow-y-auto bg-black pb-[calc(180px+env(safe-area-inset-bottom,0px))]">
       {/* Lightweight Sticky Header (no heavy backdrop-blur for 60fps Android scroll) */}
       <div className="sticky top-0 z-20 bg-black/95 pt-safe border-b border-white/5">
         <div className="px-4 pt-4 pb-2.5 flex items-center justify-between">
@@ -296,14 +331,13 @@ export const Home: React.FC = () => {
             </button>)}
         </div>
       </div>
+      {refreshing && <Loader2 className="mx-auto size-5 animate-spin"/>}
       {tab === 'Recent' && (section('Recently played', recentSongs) ||
         <p className="p-6 text-zinc-400">{recentLoading ? 'Loading…' : 'Songs you play will appear here.'}</p>)}
       {(tab === 'For you' || tab === 'Discover') && <>
-        <div className="flex gap-2 overflow-x-auto scrollbar-none px-4 pt-3">
-          {link && <button className="rounded-full bg-white text-black text-sm px-4 py-2 whitespace-nowrap" onClick={()=>setLink(undefined)}>× {link.title}</button>}
-          {feedQuery.data?.pages[0]?.chips.map((chip,i)=><button key={i} onClick={()=>setLink(chip)} className="bg-zinc-800 rounded-full px-4 py-2 whitespace-nowrap text-sm text-white">{chip.title}</button>)}
-          <button onClick={()=>feedQuery.refetch()} className="text-zinc-400 px-2 text-sm">Refresh</button>
-        </div>
+        {!!chips.length && <div className="flex gap-2 overflow-x-auto scrollbar-none px-4 pt-3">
+          {chips.map((chip,i)=><button key={i} onClick={chip.run} className="bg-zinc-800 rounded-full px-4 py-2 whitespace-nowrap text-sm text-white">{chip.label}</button>)}
+        </div>}
         {feedQuery.isPending && <p className="px-4 pt-3 text-sm text-zinc-400">Updating recommendations…</p>}
         {feedQuery.isError && <button className="p-4 text-zinc-300" onClick={()=>feedQuery.refetch()}>Couldn’t load this feed · Retry</button>}
         {!link && tab==='For you' && section('Quick picks', picks, true)}

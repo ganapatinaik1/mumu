@@ -10,6 +10,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
+internal data class BrowsePlayback(val id:String="",val playing:Boolean=false)
 internal class BrowseState(val page:JSONObject,val revision:String)
 
 @CapacitorPlugin(name="BrowseUi")
@@ -17,6 +18,7 @@ class BrowseUiPlugin : Plugin() {
     private var owner=""
     private var view:ComposeView?=null
     private var state by mutableStateOf<BrowseState?>(null)
+    private val playback=mutableStateOf(BrowsePlayback())
     private var visible=false
     private var blocked=false
     // Only positions, never profile data. React Activity reuses the same owner on Home.
@@ -30,6 +32,7 @@ class BrowseUiPlugin : Plugin() {
         view=null
         owner=""
         state=null
+        playback.value=BrowsePlayback()
         visible=false
         blocked=false
     }
@@ -44,7 +47,7 @@ class BrowseUiPlugin : Plugin() {
         root.addView(host,FrameLayout.LayoutParams(1,1))
         host.setContent {
             state?.let { snapshot ->
-                BrowseScreen(snapshot,id,positions) { index,value,input ->
+                BrowseScreen(snapshot,playback,id,positions) { index,value,input ->
                     if(owner==id && visible && !blocked) notifyListeners("action",JSObject()
                         .put("owner",id).put("revision",snapshot.revision)
                         .put("index",index).put("value",value).put("input",input))
@@ -80,6 +83,7 @@ class BrowseUiPlugin : Plugin() {
                     else if(owner==id) when(op) {
                         "detach" -> detach()
                         "layout" -> layout(call.data)
+                        "playback" -> playback.value=BrowsePlayback(call.data.optString("current"),call.data.optBoolean("playing"))
                         "state" -> { state=next; blocked=call.getBoolean("blocked",false)==true }
                     }
                     view?.visibility=if(visible && !blocked && state!=null) View.VISIBLE else View.INVISIBLE

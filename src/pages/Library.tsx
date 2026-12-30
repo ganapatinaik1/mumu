@@ -1,4 +1,4 @@
-import { NativeBrowse, button, track, type Section } from '../components/browse/NativeBrowse';
+import { NativeBrowse, button, iconButton, track, type Section } from '../components/browse/NativeBrowse';
 import { AccentRow } from '../components/songs/AccentList';
 import { useBackDismiss } from '../hooks/useBackDismiss';
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
@@ -330,7 +330,7 @@ export const Library: React.FC = () => {
   return (<>
     <NativeBrowse blocked={showCreateModal} page={{
       key:'library:'+tab+':'+filterQuery,title:'Library',
-      buttons:[button('Refresh',handleRefresh),button('+ Playlist',create)],
+      buttons:[iconButton('refresh','Refresh library',handleRefresh),iconButton('new','New playlist',create)],
       tabs:TABS.map(t=>button(t.label,()=>setTab(t.id),t.id===tab)),
       query:{hint:'Filter your library',value:filterQuery,change:setFilterQuery},
       loading:isRefreshing || (tab==='public_playlists'?publicLoading:myPlaylistsLoading || favoritesLoading),sections,
