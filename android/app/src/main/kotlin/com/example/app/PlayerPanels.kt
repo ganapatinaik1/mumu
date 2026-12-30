@@ -26,7 +26,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
-@Composable internal fun QueuePanel(p:PlayerModel,accent:Color,send:Dispatch) {
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun QueueDrawer(p:PlayerModel,accent:Color,send:Dispatch,dismiss:()->Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded=true)
+    ModalBottomSheet(onDismissRequest=dismiss,sheetState=sheet,containerColor=Color(0xff17171c),
+        contentColor=Color.White,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp)) {
+        Column(Modifier.fillMaxHeight(.82f).padding(horizontal=16.dp)) {
+            Text("Play queue",fontWeight=FontWeight.Bold,fontSize=22.sp)
+            QueuePanel(p,accent,send)
+        }
+    }
+}
+
+@Composable private fun QueuePanel(p:PlayerModel,accent:Color,send:Dispatch) {
     val list = rememberLazyListState(p.index)
     val action by rememberUpdatedState(send)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {

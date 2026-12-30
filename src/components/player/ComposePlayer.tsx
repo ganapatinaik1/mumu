@@ -1,5 +1,6 @@
 import {Capacitor, registerPlugin, type PluginListenerHandle} from '@capacitor/core';
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
+import {audio, subscribeEngine} from '../../playback/transport';
 import {usePlayer} from '../../hooks/usePlayer';
 import {usePlayerTime} from '../../contexts/PlayerContext';
 import {useAuth} from '../../hooks/useAuth';
@@ -20,8 +21,14 @@ const ui = registerPlugin<{
 }>('PlayerUi');
 export const hasCompose = Capacitor.getPlatform()==='android' && Capacitor.isPluginAvailable('PlayerUi');
 
-// Progress crosses the bridge independently of artwork, queue and lyrics.
+// Media3 ticks stay native. Only browser fallback sends individual progress updates.
 function Clock({id,update}:{id:string;update:Update}) {
+  const load = useSyncExternalStore(subscribeEngine,()=>audio.loadToken);
+  useEffect(()=>{ if (load) update('clock',{id,load}); },[id,load,update]);
+  return load ? null : <WebClock id={id} update={update}/>;
+}
+
+function WebClock({id,update}:{id:string;update:Update}) {
   const {currentTime,duration} = usePlayerTime();
   useEffect(()=>update('clock',{id,time:currentTime,duration}),[id,currentTime,duration,update]);
   return null;

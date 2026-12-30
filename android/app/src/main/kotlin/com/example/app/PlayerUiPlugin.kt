@@ -13,6 +13,8 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 internal data class ClockState(val elapsed: Float=0f, val duration: Float=0f)
+// Playback and UI share the native clock. The load token fences late ticks from prior tracks.
+internal val playbackClock = MutableStateFlow("" to ClockState())
 internal data class Recording(val id:String, val title:String, val artist:String, val art:String)
 internal data class Verse(val at:Float?, val text:String)
 internal typealias Dispatch = (String,String)->Unit
@@ -53,6 +55,7 @@ class PlayerUiPlugin : Plugin() {
     private var view: ComposeView? = null
     private val model = MutableStateFlow<PlayerModel?>(null)
     private val clock = MutableStateFlow(ClockState())
+    private var activeLoad by mutableStateOf("")
     private val lyrics = MutableStateFlow(LyricsModel())
 
     private fun detach() {
@@ -62,6 +65,7 @@ class PlayerUiPlugin : Plugin() {
         }
         view = null
         owner = ""
+        activeLoad = ""
         model.value = null
         clock.value = ClockState()
         lyrics.value = LyricsModel()
@@ -76,6 +80,12 @@ class PlayerUiPlugin : Plugin() {
         host.visibility = View.INVISIBLE
         root.addView(host,FrameLayout.LayoutParams(1,1))
         host.setContent {
+            val load = activeLoad
+            LaunchedEffect(load) {
+                if (load.isNotEmpty()) playbackClock.collect { (key,time) ->
+                    if (key==load && activeLoad==key) clock.value=time
+                }
+            }
             val state by model.collectAsState()
             val text by lyrics.collectAsState()
             state?.let { player ->
@@ -120,11 +130,18 @@ class PlayerUiPlugin : Plugin() {
                         "message" -> android.widget.Toast.makeText(activity,json.optString("text"),android.widget.Toast.LENGTH_SHORT).show()
                         "layout" -> layout(json)
                         "state" -> {
-                            if (model.value?.track?.id != next?.track?.id) clock.value = ClockState()
+                            if (model.value?.track?.id != next?.track?.id) {
+                                activeLoad=""
+                                clock.value=ClockState()
+                                lyrics.value=LyricsModel()
+                            }
                             model.value = next
                         }
-                        "clock" -> if (json.optString("id")==model.value?.track?.id)
-                            clock.value = ClockState(json.optDouble("time",0.0).toFloat(),json.optDouble("duration",0.0).toFloat())
+                        "clock" -> if (json.optString("id")==model.value?.track?.id) {
+                            activeLoad=json.optString("load")
+                            if (activeLoad.isEmpty()) clock.value = ClockState(
+                                json.optDouble("time",0.0).toFloat(),json.optDouble("duration",0.0).toFloat())
+                        }
                         "lyrics" -> if (lines!=null && lines.id==model.value?.track?.id) lyrics.value = lines
                     }
                     call.resolve()

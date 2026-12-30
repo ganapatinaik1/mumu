@@ -55,6 +55,7 @@ class Transport extends EventTarget {
   }
 
   private fire(name:string) { this.dispatchEvent(new Event(name)); }
+  get loadToken() { return this.token; }
   get native() { return !!this.token; }
   get src() { return this.url; }
   get currentTime() { return this.native ? this.position : this.web.currentTime; }

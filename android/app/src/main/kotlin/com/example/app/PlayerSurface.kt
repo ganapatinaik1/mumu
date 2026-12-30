@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -128,7 +129,7 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
                             if (p.playing) "Pause" else "Play",size=32) { send("toggle","") }
                         Action(Icons.Default.SkipNext,"Next") { send("next","") }
                     }
-                    MiniProgress(clock,accent,Modifier.align(Alignment.BottomCenter))
+                    MiniProgress(clock,accent,Modifier.align(Alignment.BottomCenter),send)
                 }
             }
             if (expanded) Dialog(onDismissRequest={back()},properties=DialogProperties(
@@ -142,7 +143,7 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
                         Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
                             Text(when(panel) {
                                 Panel.Player -> if (p.friend.isBlank()) "Now playing" else "With "+p.friend
-                                Panel.Queue -> "Play queue"
+                                Panel.Queue -> "Now playing"
                                 Panel.Lyrics -> "Lyrics"
                                 Panel.Menu -> "Track options"
                                 Panel.Playlists -> "Add to playlist"
@@ -150,8 +151,9 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
                         }
                         Action(Icons.Default.MoreHoriz,"Track options") { open(Panel.Menu) }
                     }
+                    if (panel==Panel.Queue) QueueDrawer(p,accent,send) { back() }
                     when(panel) {
-                        Panel.Player -> {
+                        Panel.Player, Panel.Queue -> {
                             val art: @Composable (Modifier)->Unit = { modifier ->
                                 Box(modifier.swipes {
                                     when(it) {
@@ -173,7 +175,6 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
                                 }
                             }
                         }
-                        Panel.Queue -> QueuePanel(p,accent,send)
                         Panel.Lyrics -> LyricsPanel(p,lyrics,clock,send)
                         else -> OptionsPanel(p,panel,send,::open)
                     }
@@ -183,10 +184,17 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
     }
 }
 
-@Composable private fun MiniProgress(clock:StateFlow<ClockState>,accent:Color,modifier:Modifier) {
+@Composable private fun MiniProgress(clock:StateFlow<ClockState>,accent:Color,modifier:Modifier,send:Dispatch) {
     val time by clock.collectAsState()
-    LinearProgressIndicator(progress={ (time.elapsed/time.duration.coerceAtLeast(1f)).coerceIn(0f,1f) },
-        modifier=modifier.fillMaxWidth().height(2.dp),color=accent,trackColor=Color.White.copy(.12f))
+    val seek by rememberUpdatedState(send)
+    Box(modifier.fillMaxWidth().height(9.dp).pointerInput(time.duration) {
+        detectTapGestures { point ->
+            if (time.duration>0) seek("seek",(time.duration*point.x/size.width).toString())
+        }
+    },contentAlignment=Alignment.BottomCenter) {
+        LinearProgressIndicator(progress={ (time.elapsed/time.duration.coerceAtLeast(1f)).coerceIn(0f,1f) },
+            modifier=Modifier.fillMaxWidth().height(2.dp),color=accent,trackColor=Color.White.copy(.12f))
+    }
 }
 
 internal fun stamp(value:Float):String {

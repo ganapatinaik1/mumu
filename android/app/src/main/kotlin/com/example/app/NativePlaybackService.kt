@@ -85,6 +85,8 @@ class NativePlaybackService : MediaSessionService() {
         val key = token ?: return
         meter?.sample(player)
         checkpoint()
+        playbackClock.value = key to ClockState(player.currentPosition.coerceAtLeast(0)/1000f,
+            player.duration.coerceAtLeast(0)/1000f)
         val state = JSObject()
         state.put("token", key)
         state.put("position", player.currentPosition.coerceAtLeast(0) / 1000.0)
