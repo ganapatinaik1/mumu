@@ -401,7 +401,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     lastPlayedSongIdRef.current = null;
     if (preloadTimerRef.current) clearTimeout(preloadTimerRef.current);
     pendingCacheRef.current = null;
-    audio.reset();
+    audio.reset(!!song?.audio_url);
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
@@ -455,6 +455,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!cancelled) pendingPlay.current = false;
     }).catch(error=>{
       if (cancelled) return;
+      if (!audio.src && audio.native) audio.reset();
       resolving.current=null;
       setIsLoadingTrack(false);
       if (error?.name==='AbortError') return;

@@ -20,7 +20,7 @@ interface NativeState {
 
 interface PlaybackPlugin {
   open(options: {info?:TrackInfo; token:string; url:string; title:string; artist?:string; album?:string; artwork?:string; volume:number}): Promise<void>;
-  command(options: {token:string; action:'play'|'pause'|'seek'|'volume'|'close'; value?:number}): Promise<void>;
+  command(options: {token:string; action:'play'|'pause'|'seek'|'volume'|'close'|'handoff'; value?:number}): Promise<void>;
   addListener(event:'state', callback:(data:NativeState)=>void): Promise<PluginListenerHandle>;
   addListener(event:'disconnected', callback:(data:{token:string})=>void): Promise<PluginListenerHandle>;
 }
@@ -36,6 +36,7 @@ class Transport extends EventTarget {
   private web = new Audio();
   private token = '';
   private url = '';
+  private handoffToken = '';
   private last?: NativeState;
   private wanted = false;
   private position = 0;
@@ -57,7 +58,7 @@ class Transport extends EventTarget {
 
   private fire(name:string) { this.dispatchEvent(new Event(name)); }
   get loadToken() { return this.token; }
-  get native() { return !!this.token; }
+  get native() { return !!(this.token || this.handoffToken); }
   get src() { return this.url; }
   get currentTime() { return this.native ? this.position : this.web.currentTime; }
   set currentTime(time:number) {
@@ -83,7 +84,7 @@ class Transport extends EventTarget {
   }
 
   private receive(state:NativeState) {
-    if (state.token!==this.token || this.switching) return;
+    if (!this.token || state.token!==this.token || this.switching) return;
     if (state.failed) { void this.fallback(state.token); return; }
     const old = this.last;
     this.last = state;
@@ -115,7 +116,7 @@ class Transport extends EventTarget {
     const revision = this.transportRevision;
     try {
       await this.opening;
-      if (token!==this.token || this.switching) return;
+      if (!token || token!==this.token || this.switching) return;
       // Play/pause may have changed several times while binding the service.
       if ((action==='play' || action==='pause') && revision!==this.transportRevision) return;
       if (action==='seek' && this.seekTarget!==value) return;
@@ -141,10 +142,14 @@ class Transport extends EventTarget {
   }
   load() { if (!this.native) this.web.load(); }
 
-  reset() {
+  // Invalidate callbacks immediately but retain the bound session while resolving
+  // a replacement. Only a real stop, failed resolution or web source closes it.
+  reset(replacing=false) {
     this.generation++;
     this.switching=false;
-    const token = this.token;
+    const token = this.token || this.handoffToken;
+    const alreadyWaiting = !!this.handoffToken;
+    this.handoffToken = replacing ? token : '';
     this.url='';
     this.token='';
     this.wanted=false;
@@ -152,7 +157,12 @@ class Transport extends EventTarget {
     this.prepared=false;
     this.last=undefined;
     this.seekTarget=undefined;
-    if (token) {
+    if (this.handoffToken) {
+      if (!alreadyWaiting) void engine.command({token,action:'handoff'}).catch(()=>{
+        if (this.handoffToken===token) this.reset();
+      });
+      this.fire('enginechange');
+    } else if (token) {
       void engine.command({token,action:'close'}).catch(()=>{});
       this.fire('enginechange');
     } else if (this.web.hasAttribute('src')) {
@@ -194,13 +204,14 @@ class Transport extends EventTarget {
   }
 
   select(url:string,song:Song,info?:TrackInfo) {
-    if (this.url) this.reset();
+    const useNative=nativeAvailable && (url.startsWith('https://') || url.startsWith('mumu-cache://'));
+    if (this.url || (!useNative && this.handoffToken)) this.reset(useNative);
     this.url=url;
-    // Blob cache entries and loopback proxy URLs remain owned by the WebView.
-    if (!nativeAvailable || !(url.startsWith('https://') || url.startsWith('mumu-cache://'))) {
+    if (!useNative) {
       this.startWeb();
       return;
     }
+    this.handoffToken='';
     const token=this.token=crypto.randomUUID();
     this.fire('enginechange');
     this.listeners ??= Promise.all([
