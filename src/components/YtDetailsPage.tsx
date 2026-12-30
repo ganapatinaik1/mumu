@@ -1,3 +1,4 @@
+import { ArtistPage } from './ArtistPage';
 import { collection } from '../services/nativeData';
 import { AccentRow } from './songs/AccentList';
 import React from 'react';
@@ -58,7 +59,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   const subtitle = [data?.subtitle || kind, data?.album?.year, data?.playlist?.author,
     songs.length && songs.length + ' tracks', seconds && Math.round(seconds/60) + ' min'].filter(Boolean).join(' · ');
   const ordered = songs.map(it => feedSong({...it, thumbnail: (kind==='album' && coverUrl) || it.thumbnail || coverUrl || null,
-      artists: it.artists?.length ? it.artists : data?.album?.artists,
+      artists: it.artists?.length ? it.artists : kind==='artist' ? [{id:id!,name:title}] : data?.album?.artists,
       album: it.album ?? (kind === 'album' ? {id:id!,name:title} : null)}));
   function start(index = 0, shuffle = false) {
     const tracks = [...ordered];
@@ -91,6 +92,9 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     );
   }
 
+  if (kind==='artist') return <ArtistPage key={id} title={title} cover={coverUrl} data={data}
+    tracks={ordered} items={songs} onStart={start} onRetry={()=>void pages.refetch()}/>;
+
   return (
     <div className="relative flex flex-col min-h-screen bg-black/90 pb-32">
       {coverUrl && (
@@ -109,9 +113,8 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
         artworkUrl={coverUrl}
         title={title}
         subtitle={subtitle}
-        circular={kind === 'artist'}
         artSize={160}
-        overline={kind === 'artist' ? 'Artist' : kind === 'album' ? 'Album' : 'Playlist'}
+        overline={kind === 'album' ? 'Album' : 'Playlist'}
       >
         {songs.length > 0 && <div className="flex items-center gap-3">
           <button
@@ -140,7 +143,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
             subtitle={(it.explicit?'E · ':'')+(it.artists?.map(a=>a.name).join(', ') || ordered[i].artist?.name || title)}
             onPlay={()=>currentSong?.id===it.id ? togglePlay() : start(i)}>
             {ordered[i].duration && <span className="text-xs opacity-75">{formatDuration(ordered[i].duration)}</span>}
-            {it.artists?.[0]?.id && kind !== 'artist' && <button className="text-xs px-1 py-3" onClick={()=>navigate('/artist/'+it.artists![0].id)}>Artist ↗</button>}
+            {it.artists?.[0]?.id && <button className="text-xs px-1 py-3" onClick={()=>navigate('/artist/'+it.artists![0].id)}>Artist ↗</button>}
             {it.album?.id && kind !== 'album' && <button className="text-xs px-1 py-3" onClick={()=>navigate('/album/'+it.album!.id)}>Album ↗</button>}
           </AccentRow>)}
         </div>

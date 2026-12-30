@@ -64,8 +64,8 @@ export function AccentRow({song, sharedPalette, compact, current, playing, disab
 }
 
 // Fill down each column before moving right so swipe order follows the queue.
-export function AccentRail({children}:{children:ReactNode}) {
-  return <div className="grid grid-flow-col grid-rows-2 auto-cols-[min(88%,360px)] gap-2 overflow-x-auto snap-x snap-mandatory scrollbar-none -mx-4 px-4 scroll-px-4 pb-2 [&>*]:snap-start">
+export function AccentRail({children,rows=2}:{children:ReactNode;rows?:1|2|3}) {
+  return <div style={{gridTemplateRows:'repeat('+rows+', auto)'}} className="grid grid-flow-col auto-cols-[min(88%,360px)] gap-2 overflow-x-auto snap-x snap-mandatory scrollbar-none -mx-4 px-4 scroll-px-4 pb-2 [&>*]:snap-start">
     {children}
   </div>;
 }
