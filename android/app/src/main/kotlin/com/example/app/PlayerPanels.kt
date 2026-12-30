@@ -1,9 +1,7 @@
 package com.example.app
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,12 +18,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.zIndex
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,64 +86,7 @@ import kotlin.math.roundToInt
     }
 }
 
-@Composable internal fun LyricsPanel(p:PlayerModel,lyrics:LyricsModel,clock:StateFlow<ClockState>,send:Dispatch) {
-    Names(p.track,Modifier.fillMaxWidth().padding(vertical=12.dp))
-    val uri = LocalUriHandler.current
-    if (lyrics.id!=p.track.id) {
-        CircularProgressIndicator()
-        return
-    }
-    if (!lyrics.enabled) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("When you open Lyrics, MuMu sends the track title and artist to the service you choose. Lyrics may be copyrighted.",color=muted)
-            TextButton(onClick={uri.openUri("https://lrclib.net/terms")}) { Text("LRCLIB terms") }
-            Button(onClick={send("provider","lrclib")}) { Text("Enable LRCLIB") }
-            if (lyrics.custom) TextButton(onClick={send("provider","custom")}) { Text("Use custom service") }
-        }
-        return
-    }
-    if (lyrics.lines.isEmpty()) {
-        Text(lyrics.status.ifEmpty { "Looking for lyrics…" },color=muted)
-        if (lyrics.status.isNotEmpty() && !lyrics.status.startsWith("Looking"))
-            TextButton(onClick={send("retry","")}) { Text("Retry") }
-        return
-    }
-    key(p.track.id) {
-        val list = rememberLazyListState()
-        val dragging by list.interactionSource.collectIsDraggedAsState()
-        var following by remember { mutableStateOf(true) }
-        val time by clock.collectAsState()
-        val active by remember(lyrics) { derivedStateOf {
-            lyrics.lines.indexOfLast { it.at!=null && it.at<=time.elapsed }
-        } }
-        LaunchedEffect(dragging) {
-            if (dragging) following=false
-            else if (!following) { delay(4000); following=true }
-        }
-        LaunchedEffect(active,following) {
-            if (following && active>=0) list.animateScrollToItem(active)
-        }
-        Column(Modifier.fillMaxSize()) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val timed=lyrics.lines.first().at!=null
-                val padding=if(timed) maxHeight*.36f else 8.dp
-                LazyColumn(state=list,contentPadding=PaddingValues(top=padding,bottom=maxHeight*.55f)) {
-                    itemsIndexed(lyrics.lines) { i,line ->
-                        val tint by animateColorAsState(if (i==active || !timed) Color.White else Color.White.copy(.48f),label="line")
-                        Text(line.text,Modifier.fillMaxWidth().clickable(enabled=line.at!=null) {
-                            following=true
-                            send("seek",line.at.toString())
-                        }.padding(vertical=12.dp),color=tint,fontWeight=FontWeight.Bold,
-                            fontSize=if(timed) 25.sp else 19.sp,lineHeight=32.sp)
-                    }
-                }
-            }
-            Scrubber(p.track.id,clock,send)
-        }
-    }
-}
-
-@Composable internal fun OptionsPanel(p:PlayerModel,panel:Panel,send:Dispatch,open:(Panel)->Unit) {
+@Composable internal fun OptionsPanel(p:PlayerModel,panel:Panel,showingLyrics:Boolean,send:Dispatch,open:(Panel)->Unit) {
     var name by remember(p.track.id) { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxWidth(),contentPadding=PaddingValues(bottom=24.dp)) {
         item {
@@ -173,7 +111,7 @@ import kotlin.math.roundToInt
         } else item {
             MenuRow(Icons.Default.Star,if(p.favorite) "Remove from favorites" else "Add to favorites") { send("favorite","") }
             MenuRow(Icons.AutoMirrored.Filled.PlaylistAdd,"Add to playlist") { open(Panel.Playlists) }
-            MenuRow(Icons.Default.Lyrics,"Lyrics") { open(Panel.Lyrics) }
+            MenuRow(Icons.Default.Lyrics,if(showingLyrics) "Show artwork" else "Lyrics") { open(Panel.Lyrics) }
             MenuRow(Icons.AutoMirrored.Filled.QueueMusic,"View queue") { open(Panel.Queue) }
             if (p.friend.isNotBlank()) MenuRow(Icons.Default.People,"Leave listening session") { send("leave",""); open(Panel.Player) }
         }

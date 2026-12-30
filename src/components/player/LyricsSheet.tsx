@@ -2,12 +2,11 @@ import {useTrackLyrics} from '../../hooks/useTrackLyrics';
 import {customEndpoint} from '../../services/lyricsLookup';
 import {useEffect, useRef, useState} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { usePlayer } from '../../hooks/usePlayer';
 import { extractYTVideoId } from '../../services/ytmusicClient';
 
-type Props = {open:boolean;onClose:()=>void;title:string;artistName:string;accentRgb:string;
+type Props = {open:boolean;title:string;artistName:string;
   duration:number;currentTime?:number;streamingUrl?:string|null;trackId:string};
 
 export function LyricsSheet(props:Props) {
@@ -18,7 +17,7 @@ export function LyricsSheet(props:Props) {
   return <AutomaticLyrics userId={user.id} key={storageKey} {...props} storageKey={storageKey}/>;
 }
 
-function AutomaticLyrics({userId,duration,open,onClose,title,artistName,accentRgb,currentTime=0,storageKey}:Props & {storageKey:string;userId:string}) {
+function AutomaticLyrics({userId,duration,open,title,artistName,currentTime=0,storageKey}:Props & {storageKey:string;userId:string}) {
   const {seek} = usePlayer();
   const {provider,selectProvider,lyricsEndpoint,lines,status,retry} =
     useTrackLyrics(userId,storageKey,open,title,artistName,duration);
@@ -36,41 +35,25 @@ function AutomaticLyrics({userId,duration,open,onClose,title,artistName,accentRg
   const activeLine = useRef<HTMLButtonElement>(null);
   const timed = lines[0]?.at != null;
   const active = timed ? lines.reduce((index,line,i)=>line.at!<=currentTime?i:index,-1) : -1;
+  const lastActive=useRef(-1);
   useEffect(()=>{
     const pane = viewport.current;
     const line = activeLine.current;
     if (!open || !follow || !pane || !line) return;
-    pane.scrollTo({top:line.offsetTop - (pane.clientHeight-line.clientHeight)/2,behavior:'smooth'});
+    const jump=lastActive.current<0 || Math.abs(active-lastActive.current)>5;
+    pane.scrollTo({top:line.offsetTop - (pane.clientHeight-line.clientHeight)/2,behavior:jump?'instant':'smooth'});
+    lastActive.current=active;
   },[open,follow,active,lines]);
 
   return <AnimatePresence>
     {open && (
         <motion.div
-          className="fixed inset-0 z-[121] flex flex-col"
-          initial={{ y: '100%' }}
-          animate={{ y: 0 }}
-          exit={{ y: '100%' }}
-          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          style={{
-            background: `linear-gradient(180deg, rgba(${accentRgb}, 0.35) 0%, rgba(10,10,12,0.97) 40%, #0a0a0c 100%)`,
-          }}
+          className="absolute inset-y-0 -inset-x-[6%] flex flex-col overflow-y-auto overscroll-contain"
+          onPointerDown={event=>event.stopPropagation()}
+          initial={{opacity:0,y:18}} animate={{opacity:1,y:0}} exit={{opacity:0,y:12}}
+          transition={{duration:0.24}}
         >
-          <div className="absolute inset-0 backdrop-blur-2xl bg-black/30" />
-
-          <div className="relative flex flex-col h-full pt-safe">
-            <div className="flex items-center justify-between px-5 py-3 flex-shrink-0">
-              <button aria-label="Close lyrics" onClick={onClose} className="p-2 -ml-2 active:scale-90 transition-transform">
-                <ChevronDown className="h-6 w-6 text-white" />
-              </button>
-              <div className="text-center">
-                <p className="text-[11px] font-semibold text-white/60 uppercase tracking-widest">Lyrics</p>
-              </div>
-              <div className="w-10" />
-            </div>
-
-            <div className="px-6">
-              <h2 className="text-xl font-bold truncate text-white">{title}</h2>
-              <p className="text-sm text-zinc-400 truncate">{artistName}</p>
+            <div>
               {!lyricsEndpoint && <div className="mt-3 text-sm text-white/80">
                 <p className="mt-2">When you open Lyrics, MuMu sends the song title and artist to LRCLIB{customEndpoint ? " or your chosen service" : ""}.</p>
                 <p className="mt-1">Lyrics may be copyrighted. <a className="underline" href="https://lrclib.net/terms" target="_blank" rel="noreferrer">LRCLIB terms</a></p>
@@ -83,8 +66,8 @@ function AutomaticLyrics({userId,duration,open,onClose,title,artistName,accentRg
                 {lyricsEndpoint && status!=='Looking for lyrics…' && <button className="ml-3 text-white underline" onClick={()=>retry(n=>n+1)}>Retry</button>}
               </p>}
             </div>
-            <div ref={viewport} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 mt-4" onTouchMove={browseLines} onWheel={browseLines}>
-              {timed && <div aria-hidden="true" className="h-[40%]" />}
+            <div ref={viewport} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1" onTouchMove={browseLines} onWheel={browseLines}>
+              {timed && <div aria-hidden="true" className="h-[38%]" />}
               {lines.map((line,i)=>line.at===null
                 ? <p key={i} className="text-lg text-white/80 my-3">{line.text}</p>
                 : <button key={i} ref={i===active?activeLine:null} aria-current={i===active}
@@ -92,7 +75,6 @@ function AutomaticLyrics({userId,duration,open,onClose,title,artistName,accentRg
                     onClick={()=>{seek(line.at!);setFollow(true);}}>{line.text}</button>)}
               <div aria-hidden="true" className="h-[50%]" />
             </div>
-          </div>
         </motion.div>
       )}
     </AnimatePresence>;

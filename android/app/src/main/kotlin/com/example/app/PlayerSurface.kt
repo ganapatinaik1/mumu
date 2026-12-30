@@ -1,7 +1,11 @@
 package com.example.app
 
 import android.graphics.drawable.BitmapDrawable
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.*
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -88,6 +92,7 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
 
 @Composable internal fun PlayerSurface(p:PlayerModel,clock:StateFlow<ClockState>,lyrics:LyricsModel,send:Dispatch) {
     var expanded by remember { mutableStateOf(false) }
+    var showingLyrics by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(Panel.Player) }
     var bitmap by remember(p.track.art) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var palette by remember(p.track.art) { mutableStateOf<Color?>(null) }
@@ -105,13 +110,19 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
     }
     val tone by animateColorAsState(palette ?: fallback,tween(500),label="artwork")
     val accent = lerp(tone,Color.White,.54f)
+    fun toggleLyrics() {
+        showingLyrics = !showingLyrics
+        send("lyrics",showingLyrics.toString())
+    }
     fun open(next:Panel) {
-        if (panel==Panel.Lyrics || next==Panel.Lyrics) send("lyrics",(next==Panel.Lyrics).toString())
-        panel=next
+        if (next==Panel.Lyrics) {
+            toggleLyrics()
+            panel=Panel.Player
+        } else panel=next
     }
     fun back() {
         when (panel) {
-            Panel.Player -> expanded=false
+            Panel.Player -> if (showingLyrics) toggleLyrics() else expanded=false
             Panel.Playlists -> open(Panel.Menu)
             else -> open(Panel.Player)
         }
@@ -139,40 +150,46 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
                     MiniProgress(clock,accent,Modifier.align(Alignment.BottomCenter),send)
                 }
             }
-            if (expanded) Dialog(onDismissRequest={back()},properties=DialogProperties(
+            val reveal = animateFloatAsState(if(expanded) 1f else 0f,tween(if(expanded) 290 else 200),label="player reveal")
+            if (expanded || reveal.value>0f) Dialog(onDismissRequest={back()},properties=DialogProperties(
                 usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnClickOutside=false)) {
-                val main = panel==Panel.Player || panel==Panel.Queue
-                val wash = if (p.accent.isNotBlank()) fallback else tone
-                Box(Modifier.fillMaxSize().background(Color(0xff0a0a0c))) {
-                    if (main && android.os.Build.VERSION.SDK_INT>=31 && p.track.art.startsWith("https://")) {
-                        AsyncImage(p.track.art,null,Modifier.matchParentSize().scale(1.25f).blur(64.dp),
-                            alpha=.7f,contentScale=ContentScale.Crop)
+                val wash by animateColorAsState(if (p.accent.isNotBlank()) fallback else tone,tween(450),label="color wash")
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    translationY=(1f-reveal.value)*size.height*.20f
+                    alpha=reveal.value
+                }.background(Color(0xff0a0a0c))) {
+                    if (android.os.Build.VERSION.SDK_INT>=31 && p.track.art.startsWith("https://")) {
+                        Crossfade(p.track.art,Modifier.matchParentSize(),animationSpec=tween(400),label="art backdrop") { url ->
+                            AsyncImage(url,null,Modifier.fillMaxSize().scale(1.25f).blur(64.dp),
+                                alpha=.7f,contentScale=ContentScale.Crop)
+                        }
                     }
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                         0f to wash.copy(.55f),.28f to wash.copy(.22f),
                         .65f to Color(0xff08080a).copy(.88f),1f to Color(0xff060607).copy(.98f)
                     )).background(Color.Black.copy(.1f)))
-                    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()
-                        .padding(horizontal=if(main) 0.dp else 20.dp)) {
-                        if (main) {
-                            PlayerHeader(p,::back)
-                            PlayerBody(p,clock,wash,send,::open,::back)
-                            if (panel==Panel.Queue) QueueDrawer(p,wash,send) { back() }
-                        } else {
-                            Row(Modifier.fillMaxWidth().height(60.dp).swipes { if (it=="down") back() },
-                                verticalAlignment=Alignment.CenterVertically) {
-                                Glyph(R.drawable.player_chevron_down,"Back",24) { back() }
-                                Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
-                                    Text(when(panel) {
-                                        Panel.Lyrics -> "Lyrics"
-                                        Panel.Menu -> "Track options"
-                                        else -> "Add to playlist"
-                                    },fontWeight=FontWeight.SemiBold)
+                    Crossfade(if(panel==Panel.Queue) Panel.Player else panel,
+                        animationSpec=tween(185),label="player options") { page ->
+                        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()
+                            .padding(horizontal=if(page==Panel.Player) 0.dp else 20.dp)) {
+                            if (page==Panel.Player) {
+                                PlayerHeader(p,::back)
+                                PlayerBody(p,clock,wash,send,::open,::back,showingLyrics,lyrics)
+                                if (panel==Panel.Queue) QueueDrawer(p,wash,send) { back() }
+                            } else {
+                                Row(Modifier.fillMaxWidth().height(60.dp).swipes { if (it=="down") back() },
+                                    verticalAlignment=Alignment.CenterVertically) {
+                                    Glyph(R.drawable.player_chevron_down,"Back",24) { back() }
+                                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                                        Text(when(page) {
+                                            Panel.Menu -> "Track options"
+                                            else -> "Add to playlist"
+                                        },fontWeight=FontWeight.SemiBold)
+                                    }
+                                    Spacer(Modifier.width(48.dp))
                                 }
-                                Spacer(Modifier.width(48.dp))
+                                OptionsPanel(p,page,showingLyrics,send,::open)
                             }
-                            if (panel==Panel.Lyrics) LyricsPanel(p,lyrics,clock,send)
-                            else OptionsPanel(p,panel,send,::open)
                         }
                     }
                 }
@@ -208,7 +225,9 @@ internal fun stamp(value:Float):String {
     val scale by animateFloatAsState(if(pressed) .9f else 1f,tween(100),label="press")
     Box(Modifier.size(box.dp).clickable(interactionSource=interaction,indication=null,
         role=androidx.compose.ui.semantics.Role.Button,onClick=click),contentAlignment=Alignment.Center) {
-        Icon(painterResource(icon),label,Modifier.size(size.dp).scale(scale),tint=tint)
+        Crossfade(icon,Modifier.size(size.dp).scale(scale),animationSpec=tween(145),label="button") { resource ->
+            Icon(painterResource(resource),label,Modifier.fillMaxSize(),tint=tint)
+        }
     }
 }
 
@@ -232,31 +251,52 @@ internal fun stamp(value:Float):String {
 }
 
 @Composable private fun PlayerBody(p:PlayerModel,clock:StateFlow<ClockState>,accent:Color,send:Dispatch,
-    open:(Panel)->Unit,back:()->Unit) {
+    open:(Panel)->Unit,back:()->Unit,showingLyrics:Boolean,lyrics:LyricsModel) {
     val growth by animateFloatAsState(if(p.playing) 1f else 0f,spring(.81f,300f),label="cover")
+    // Both layers occupy one measured slot. Reversing the transition keeps the controls in place.
     val art: @Composable (Modifier)->Unit = { modifier ->
-        Box(modifier.swipes {
-            when(it) {
-                "down" -> back()
-                "up" -> open(Panel.Queue)
-                else -> send(it,"")
+        Box(modifier,contentAlignment=Alignment.Center) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible=!showingLyrics,
+                enter=fadeIn(tween(240,70))+scaleIn(tween(330),initialScale=.92f),
+                exit=fadeOut(tween(170))+scaleOut(tween(250),targetScale=.92f)
+            ) {
+                Box(Modifier.fillMaxSize().swipes {
+                    when(it) {
+                        "down" -> back()
+                        "up" -> open(Panel.Queue)
+                        else -> send(it,"")
+                    }
+                },contentAlignment=Alignment.Center) {
+                    val corners=RoundedCornerShape(16.dp)
+                    Crossfade(p.track,Modifier.aspectRatio(1f).graphicsLayer {
+                        scaleX=1f+.15f*growth
+                        scaleY=scaleX
+                        translationY=10.dp.toPx()*growth
+                    },animationSpec=tween(260),label="recording") { track ->
+                        Cover(track,Modifier.fillMaxSize().shadow(28.dp,corners,
+                            ambientColor=accent.copy(.5f),spotColor=accent.copy(.5f)).clip(corners))
+                    }
+                }
             }
-        },contentAlignment=Alignment.Center) {
-            val corners=RoundedCornerShape(16.dp)
-            Cover(p.track,Modifier.aspectRatio(1f).graphicsLayer {
-                scaleX=1f+.15f*growth
-                scaleY=scaleX
-                translationY=10.dp.toPx()*growth
-            }.shadow(28.dp,corners,ambientColor=accent.copy(.5f),spotColor=accent.copy(.5f)).clip(corners))
+            androidx.compose.animation.AnimatedVisibility(
+                visible=showingLyrics,
+                enter=fadeIn(tween(235,85))+slideInVertically(tween(320)) { it/12 },
+                exit=fadeOut(tween(150))+slideOutVertically(tween(220)) { it/14 }
+            ) {
+                Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                    InlineLyrics(p.track.id,lyrics,clock,send)
+                }
+            }
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=24.dp),contentAlignment=Alignment.TopCenter) {
         if (maxWidth>maxHeight && maxWidth>540.dp) {
             Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
-                art(Modifier.weight(1f).padding(28.dp))
+                art(Modifier.weight(1f).fillMaxHeight().padding(28.dp))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally) {
                     Controls(p,clock,accent,send,open)
-                    Footer(p,open)
+                    Footer(p,open,showingLyrics)
                 }
             }
         } else {
@@ -269,7 +309,7 @@ internal fun stamp(value:Float):String {
                 Spacer(Modifier.height(72.dp))
                 Controls(p,clock,accent,send,open)
                 Spacer(Modifier.weight(1f))
-                Footer(p,open)
+                Footer(p,open,showingLyrics)
             }
         }
     }
@@ -282,7 +322,13 @@ internal fun stamp(value:Float):String {
     var dragging by remember(track) { mutableStateOf<Float?>(null) }
     val end=time.duration.coerceAtLeast(0f)
     val position=(dragging ?: time.elapsed).coerceIn(0f,end)
-    val fraction=position/end.coerceAtLeast(1f)
+    val animated = remember(track) { Animatable(position) }
+    LaunchedEffect(position,dragging!=null,end) {
+        val delta=position-animated.value
+        if (dragging==null && delta in .01f..0.65f)
+            animated.animateTo(position,tween(275,easing=LinearEasing))
+        else animated.snapTo(position)
+    }
     val grey=accent.red*.213f+accent.green*.715f+accent.blue*.072f
     val fill=lerp(accent,Color(grey,grey,grey),.2f)
     Slider(position,{dragging=it},Modifier.fillMaxWidth().height(28.dp),enabled=end>0,
@@ -290,6 +336,7 @@ internal fun stamp(value:Float):String {
             dragging?.let { send("seek",it.toString()) }; dragging=null
         },thumb={},track={
             BoxWithConstraints(Modifier.fillMaxWidth().height(8.dp).background(Color.White.copy(.1f),CircleShape)) {
+                val fraction=((dragging ?: animated.value)/end.coerceAtLeast(1f)).coerceIn(0f,1f)
                 Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(fill,CircleShape))
                 if (dragging!=null) Box(Modifier.align(Alignment.CenterStart)
                     .offset { IntOffset((constraints.maxWidth*fraction).toInt()-7.dp.roundToPx(),0) }
@@ -329,10 +376,13 @@ internal fun stamp(value:Float):String {
     Spacer(Modifier.height(32.dp))
 }
 
-@Composable private fun Footer(p:PlayerModel,open:(Panel)->Unit) {
+@Composable private fun Footer(p:PlayerModel,open:(Panel)->Unit,showingLyrics:Boolean) {
+    val highlight by animateColorAsState(if(showingLyrics) Color.White.copy(.18f) else Color.Transparent,
+        tween(200),label="lyrics selection")
     Row(Modifier.widthIn(max=320.dp).fillMaxWidth().padding(bottom=28.dp),
         horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-        Row(Modifier.height(44.dp).clickable { open(Panel.Lyrics) }.padding(horizontal=8.dp),
+        Row(Modifier.height(44.dp).clip(CircleShape).background(highlight)
+            .toggleable(value=showingLyrics,role=Role.Button) { open(Panel.Lyrics) }.padding(horizontal=8.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Icon(painterResource(R.drawable.player_message_square),null,Modifier.size(20.dp),tint=Color.White.copy(.8f))
             Text("Lyrics",fontSize=14.sp,color=Color.White.copy(.8f))
