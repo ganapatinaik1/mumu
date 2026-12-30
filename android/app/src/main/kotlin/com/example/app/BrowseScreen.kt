@@ -215,7 +215,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     var menu by remember(snapshot.revision) { mutableStateOf<JSONObject?>(null) }
     val density=LocalDensity.current
     val inset=with(density){footer.inset.toDp()}
-    val layer=rememberGraphicsLayer()
+    val layer=key(owner) { rememberGraphicsLayer() }
     // Reuse one rasterized feed for both glass panels, rather than replaying
     // the display lists, artwork clips and text for every panel.
     SideEffect { layer.compositingStrategy=LayerStrategy.Offscreen }
@@ -378,7 +378,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
             Box(Modifier.align(Alignment.Center).fillMaxSize(.25f)
                 .graphicsLayer {scaleX=4.1f;scaleY=4.1f}.blur(4.5.dp).drawBehind {
                     scale(.25f,.25f,Offset.Zero) {
-                        translate((size.width*4-layer.size.width)/2f,size.height*4+bottom.toPx()-layer.size.height) {
+                        translate((size.width*4-layer.size.width)/2f,height.toPx()+bottom.toPx()-layer.size.height) {
                             drawLayer(layer)
                         }
                     }
