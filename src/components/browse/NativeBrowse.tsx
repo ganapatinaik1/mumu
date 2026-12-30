@@ -9,7 +9,7 @@ import {useMyPlaylists,useAddSongToPlaylist,useFavoriteSongIds,useToggleFavorite
 import {resolveCover} from '../../utils/formatTime';
 import type {Song} from '../../types/music';
 
-type IconName='sync'|'alerts'|'edit'|'remove'|'new'|'refresh'|'fill';
+type IconName='sync'|'alerts'|'edit'|'remove'|'settings'|'new'|'refresh'|'fill';
 type Command = {label:string;icon?:IconName;badge?:boolean;run?:()=>void;selected?:boolean};
 export const button=(label:string,run?:()=>void,selected=false):Command=>({label,run,selected});
 export const iconButton=(icon:IconName,label:string,run:()=>void,badge=false):Command=>({icon,label,run,badge});
@@ -21,18 +21,19 @@ export const track=(song:Song,run:()=>void,commands?:Command[]):Entry=>({
   id:song.id,title:song.title,subtitle:song.artist?.name,art:resolveCover(song),videoId:extractYTVideoId(song.audio_url),run,track:song,commands,
 });
 export type Preference = {
-  icon:'quality'|'cache'|'clear'|'music'|'advanced'|'update'|'delete';
+  icon:'quality'|'cache'|'clear'|'music'|'advanced'|'update'|'delete'|'favorites'|'playlists'|'listen'|'logout';
   title:string; subtitle?:string; value?:string; checked?:boolean; fraction?:number;
   choices?:Command[]; run?:()=>void;
 };
 export type Section = {
   preferences?:Preference[];
   title?:string; note?:string; action?:Command; buttons?:Command[];
-  type?:'rail'|'cards'|'release'|'history'|'list'; rows?:number; items?:Entry[];
+  type?:'people'|'rail'|'cards'|'release'|'history'|'list'; rows?:number; items?:Entry[];
 };
 export type Page = {
   key:string; back?:()=>void; title?:string; overline?:string; buttons?:Command[]; tabs?:Command[];
   query?:{value:string;hint:string;change:(s:string)=>void;submit?:(s:string)=>void};
+  identity?:{name:string;handle:string;photo:string;bio?:string|null;edit:()=>void};
   hero?:{alternate?:string|null;back?:()=>void;artist?:boolean;art?:string|null;title:string;subtitle:string;description?:string;buttons:Command[]};
   sections:Section[]; loading?:boolean; refresh?:()=>void; refreshing?:boolean;
 };

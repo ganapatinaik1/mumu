@@ -57,6 +57,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
 @Composable private fun Pill(command:JSONObject,send:Send) {
     val selected=command.optBoolean("selected")
     val icon=when(command.text("icon")) {
+        "settings" -> Icons.Default.Settings
         "sync" -> Icons.Default.Group
         "alerts" -> Icons.Default.NotificationsNone
         "refresh" -> Icons.Default.Refresh
@@ -246,6 +247,23 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                 Box(Modifier.fillMaxWidth().weight(1f).then(refreshModifier)) {
                 LazyColumn(Modifier.fillMaxSize(),state=state,
                     contentPadding=PaddingValues(bottom=inset+20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    page.optJSONObject("identity")?.let { person ->
+                        item {
+                            Column(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=8.dp)) {
+                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                                    Avatar(person.text("photo"),Modifier.size(74.dp).clickable {person.invokeAction(dispatch,"edit")})
+                                    Column(Modifier.weight(1f)) {
+                                        Text(person.text("name"),style=MuMu.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                        Text(person.text("handle"),style=MuMu.typography.labelMedium,color=MuMu.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    }
+                                    IconButton({person.invokeAction(dispatch,"edit")},Modifier.size(38.dp).background(MuMu.sheet,CircleShape)) {
+                                        Icon(Icons.Default.Edit,"Edit profile",Modifier.size(18.dp))
+                                    }
+                                }
+                                if(person.text("bio").isNotBlank()) Text(person.text("bio"),Modifier.padding(top=12.dp),fontSize=14.sp,color=MuMu.muted)
+                            }
+                        }
+                    }
                     if(hero!=null) item { Hero(hero,dispatch,gutter) }
                     for((number,group) in snapshot.sections.withIndex()) {
                         val section=group.data
@@ -268,6 +286,23 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         if(entries.isEmpty()) continue
                         val rowToken="$token:$type:$title:$number"
                         when(type) {
+                            "people" -> item(key=rowToken) {
+                                LazyRow(contentPadding=PaddingValues(horizontal=gutter),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                    items(entries,key={it.text("id")}) { friend ->
+                                        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                            Column(Modifier.width(if(friend.has("commands")) 158.dp else 76.dp)
+                                                .clickable {friend.invokeAction(dispatch)},horizontalAlignment=Alignment.CenterHorizontally) {
+                                                Avatar(friend.text("art"),Modifier.size(58.dp))
+                                                Text(friend.text("title"),Modifier.padding(top=6.dp),style=MuMu.typography.labelMedium,
+                                                    maxLines=1,overflow=TextOverflow.Ellipsis)
+                                            }
+                                            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                                friend.objects("commands").forEach { Pill(it,dispatch) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             "cards" -> item(key=rowToken) {
                                 LazyRow(state=savedPosition(rowToken,positions),contentPadding=PaddingValues(horizontal=gutter),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                                     items(entries) { entry ->
@@ -354,6 +389,10 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     val kind=row.text("icon")
     val title=row.text("title")
     val (icon,tint)=when(kind) {
+        "favorites" -> Icons.Default.Star to Color(0xfff0d3a5)
+        "playlists" -> Icons.Default.LibraryMusic to Color(0xffa4d7ff)
+        "listen" -> Icons.Default.GraphicEq to Color(0xffcdb5ff)
+        "logout" -> Icons.Default.Logout to Color(0xffff9b9b)
         "quality" -> Icons.Default.GraphicEq to Color(0xffcdb5ff)
         "cache" -> Icons.Default.CloudDownload to Color(0xffa4d7ff)
         "clear" -> Icons.Default.Storage to Color(0xffa4d7ff)
@@ -409,5 +448,12 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                 if(option.optBoolean("selected")) Icon(Icons.Default.Check,"Selected",tint=tint)
             }
         }
+    }
+}
+
+@Composable private fun Avatar(url:String,modifier:Modifier) {
+    Box(modifier.clip(CircleShape).background(MuMu.sheet),contentAlignment=Alignment.Center) {
+        Icon(Icons.Default.Person,null,Modifier.fillMaxSize(.45f),tint=MuMu.muted)
+        if(url.startsWith("https://")) AsyncImage(url,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
     }
 }

@@ -93,7 +93,7 @@ function AccountSearch({userId}:{userId:string}) {
   const returnKey = ['search-return',userId,location.key];
   const previous = queryClient.getQueryData<{input:string; category:SearchCategory}>(returnKey);
   const [input,setInput] = useState(previous?.input || '');
-  const [category,setCategory] = useState<SearchCategory>(previous?.category || 'all');
+  const [category,setCategory] = useState<SearchCategory>(previous?.category || (location.state?.people?'users':'all'));
   const [downloadingId,setDownloadingId] = useState<string|null>(null);
   const [failedId,setFailedId] = useState<string|null>(null);
   const { playSong, currentSong, togglePlay, isPlaying } = usePlayer();

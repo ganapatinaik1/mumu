@@ -1,3 +1,4 @@
+import {NativeBrowse,button,iconButton,type Section} from '../components/browse/NativeBrowse';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -111,7 +112,34 @@ export const Profile: React.FC = () => {
     }
   };
 
-  return (
+  function edit() {
+    setDisplayName(profile?.display_name||'');
+    setBio(profile?.bio||'');
+    setErrorMsg(null);
+    setEditing(true);
+  }
+  const sections:Section[]=[
+    {title:'Library',preferences:[
+      {icon:'favorites',title:'Favorites',value:favorites?.length.toString(),run:()=>nav('/library',{state:{tab:'favorites'}})},
+      {icon:'playlists',title:'Playlists',value:lists?.filter(p=>!p.is_system).length.toString(),run:()=>nav('/library',{state:{tab:'my_playlists'}})},
+    ]},
+  ];
+  if(pendingReceived.length) sections.push({title:'Friend requests',type:'people',items:pendingReceived.map(f=>({
+    id:f.id,title:f.requester?.display_name||f.requester?.username||'Friend request',art:f.requester?.avatar_url,
+    run:()=>f.requester?.username && nav('/user/'+encodeURIComponent(f.requester.username)),
+    commands:[button('Accept',()=>respondMut.mutate({id:f.id,status:'accepted'})),
+      button('Decline',()=>respondMut.mutate({id:f.id,status:'rejected'}))],
+  }))});
+  sections.push({title:'Friends · '+friends.length,type:'people',action:button('Find friends',()=>nav('/search',{state:{people:true}})),
+    items:friends.map(({friend})=>({id:friend.id,title:friend.display_name||friend.username,art:friend.avatar_url,
+      run:()=>nav('/user/'+encodeURIComponent(friend.username))}))},
+    {preferences:[{icon:'listen',title:'Listen together',run:()=>nav('/sync')}]},
+    {title:'Account',preferences:[{icon:'logout',title:'Sign out',run:()=>void signOut()}]});
+  return (<>
+    <input type="file" accept="image/*" ref={avatarInputRef} onChange={handleAvatarUpload} className="hidden"/>
+    <NativeBrowse blocked={editing} page={{key:'profile',title:'You',buttons:[iconButton('settings','Settings',()=>nav('/settings'))],
+      identity:{name:profile?.display_name||profile?.username||'You',handle:profile?.username?'@'+profile.username:'',
+        photo:avatarUrl,bio:profile?.bio,edit},sections}}>{()=>(
     <div className="min-h-screen bg-black pb-32 pt-safe text-white">
       <header className="flex items-center justify-between px-4 py-3">
         <h1 className="text-2xl tracking-tight font-bold">You</h1>
@@ -126,7 +154,7 @@ export const Profile: React.FC = () => {
               <img src={avatarUrl} alt="" className="absolute inset-0 size-full object-cover rounded-full"/>:<User size={32}/>}
             <span className="absolute right-0 bottom-0 rounded-full p-1.5 bg-white text-black"><Camera size={14}/></span>
           </button>
-          <input type="file" accept="image/*" ref={avatarInputRef} onChange={handleAvatarUpload} className="hidden"/>
+
           <div className="min-w-0 flex-1">
             <h2 className="text-[23px] leading-tight font-bold tracking-tight break-words">{profile?.display_name||profile?.username}</h2>
             <p className="text-sm text-white/65 truncate mt-1">@{profile?.username}</p>
@@ -134,50 +162,13 @@ export const Profile: React.FC = () => {
         </div>
         {profile?.bio && <p className="mt-4 text-sm text-white/80 whitespace-pre-wrap break-words">{profile.bio}</p>}
         <div className="flex gap-2 mt-5 text-xs font-semibold">
-          <button onClick={()=>setEditing(v=>!v)} className="flex gap-2 items-center justify-center flex-1 py-2.5 bg-white text-black rounded-full">
+          <button onClick={edit} className="flex gap-2 items-center justify-center flex-1 py-2.5 bg-white text-black rounded-full">
             <Edit2 size={14}/>{editing?'Close editor':'Edit profile'}</button>
           <button onClick={()=>nav('/sync')} className="flex gap-2 items-center justify-center flex-1 py-2.5 bg-white/10 rounded-full">
             <Radio size={16}/>Listen together</button>
         </div>
       </section>
       {errorMsg && !editing && <p role="alert" className="px-5 mb-3 text-sm text-red-300">{errorMsg}</p>}
-      {/* Edit profile form */}
-      {editing && (
-        <motion.div
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -12 }}
-          className="mx-4 mb-4 bg-neutral-900 rounded-2xl border border-white/5 p-4"
-        >
-          <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-3">Edit Profile</p>
-          <form onSubmit={handleUpdate} className="flex flex-col gap-3">
-            {errorMsg && <div className="p-3 rounded-xl bg-red-950/50 border border-red-500/30 text-red-300 text-xs">{errorMsg}</div>}
-            <input
-              value={displayName}
-              onChange={e => setDisplayName(e.target.value)}
-              disabled={loading}
-              placeholder="Display name"
-              className="w-full px-4 py-3 bg-neutral-800 border border-white/8 rounded-xl text-white placeholder-zinc-600 text-sm focus:outline-none focus:border-zinc-500/60 transition-colors"
-            />
-            <textarea
-              value={bio}
-              onChange={e => setBio(e.target.value)}
-              disabled={loading}
-              rows={2}
-              placeholder="Your bio…"
-              className="w-full px-4 py-3 bg-neutral-800 border border-white/8 rounded-xl text-white placeholder-zinc-600 text-sm focus:outline-none focus:border-zinc-500/60 transition-colors resize-none"
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="py-3 rounded-xl bg-zinc-700 text-white font-semibold text-sm active:scale-[0.99] transition-transform disabled:opacity-50"
-            >
-              {loading ? 'Saving…' : 'Save Changes'}
-            </button>
-          </form>
-        </motion.div>
-      )}
-
       {/* Pending friendship requests */}
       {pendingReceived.length > 0 && (
         <div className="mx-4 mb-3">
@@ -244,7 +235,53 @@ export const Profile: React.FC = () => {
         <Divider />
         <Row icon={<LogOut className="h-5 w-5" />} label="Sign out" danger onClick={() => signOut()} />
       </SectionCard>
-</div>
-   );
+</div>)}
+    </NativeBrowse>
+      {/* Edit profile form */}
+      {editing && (
+        <motion.div
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -12 }}
+          className="fixed inset-0 z-[100] bg-black/80 flex items-end" onClick={()=>setEditing(false)}
+        >
+          <section role="dialog" aria-label="Edit profile" onClick={e=>e.stopPropagation()}
+            className="w-full max-h-[90dvh] overflow-auto bg-[#17171c] rounded-t-3xl p-5 pb-10">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-bold">Edit profile</h2>
+            <button aria-label="Close" onClick={()=>setEditing(false)}><X size={20}/></button>
+          </div>
+          <button disabled={uploadingAvatar} className="flex items-center text-sm gap-2 mb-4 py-2" onClick={()=>avatarInputRef.current?.click()}>
+            <Camera size={18}/>{uploadingAvatar?'Uploading…':'Change photo'}</button>
+          <form onSubmit={handleUpdate} className="flex flex-col gap-3">
+            {errorMsg && <div className="p-3 rounded-xl bg-red-950/50 border border-red-500/30 text-red-300 text-xs">{errorMsg}</div>}
+            <input
+              value={displayName}
+              onChange={e => setDisplayName(e.target.value)}
+              disabled={loading || uploadingAvatar}
+              placeholder="Display name"
+              className="w-full px-4 py-3 bg-neutral-800 border border-white/8 rounded-xl text-white placeholder-zinc-600 text-sm focus:outline-none focus:border-zinc-500/60 transition-colors"
+            />
+            <textarea
+              value={bio}
+              onChange={e => setBio(e.target.value)}
+              disabled={loading || uploadingAvatar}
+              rows={2}
+              placeholder="Your bio…"
+              className="w-full px-4 py-3 bg-neutral-800 border border-white/8 rounded-xl text-white placeholder-zinc-600 text-sm focus:outline-none focus:border-zinc-500/60 transition-colors resize-none"
+            />
+            <button
+              type="submit"
+              disabled={loading || uploadingAvatar}
+              className="py-3 rounded-xl bg-zinc-700 text-white font-semibold text-sm active:scale-[0.99] transition-transform disabled:opacity-50"
+            >
+              {loading ? 'Saving…' : 'Save Changes'}
+            </button>
+          </form>
+          </section>
+        </motion.div>
+      )}
+
+    </>);
  };
  export default Profile;
