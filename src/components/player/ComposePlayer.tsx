@@ -8,7 +8,6 @@ import {useSync} from '../../contexts/SyncContext';
 import {useAccentTheme} from '../../contexts/AccentThemeContext';
 import {useMyPlaylists, useAddSongToPlaylist, useCreatePlaylist, useFavoriteSongIds, useToggleFavorite} from '../../hooks/usePlaylists';
 import {useTrackLyrics} from '../../hooks/useTrackLyrics';
-import {customEndpoint} from '../../services/lyricsLookup';
 import {extractYTVideoId} from '../../services/ytmusicClient';
 import {resolveCover} from '../../utils/formatTime';
 import type {Song} from '../../types/music';
@@ -39,14 +38,13 @@ function Lines({song,userId,update,command}:{
 }) {
   const {duration} = usePlayerTime();
   const storageKey='mumu:lyrics:'+userId+':'+(extractYTVideoId(song.audio_url)||song.id);
-  const {lines,status,lyricsEndpoint,selectProvider,retry} = useTrackLyrics(
-    userId,storageKey,true,song.title,song.artist?.name || 'Unknown Artist',duration || song.duration || 0);
-  command.current=({action,value})=>{
-    if (action==='provider' && (value==='lrclib' || value==='custom')) selectProvider(value);
+  const {lines,status,retry} = useTrackLyrics(
+    storageKey,true,song.title,song.artist?.name || 'Unknown Artist',duration || song.duration || 0);
+  command.current=({action})=>{
     if (action==='retry') retry(n=>n+1);
   };
-  useEffect(()=>update('lyrics',{id:song.id,lines,status,enabled:!!lyricsEndpoint,custom:!!customEndpoint}),
-    [song.id,lines,status,lyricsEndpoint,update]);
+  useEffect(()=>update('lyrics',{id:song.id,lines,status}),
+    [song.id,lines,status,update]);
   return null;
 }
 
@@ -94,7 +92,7 @@ export function ComposePlayer({onFailure}:{onFailure:()=>void}) {
         });
         return;
       case 'lyrics': setShowLyrics(value==='true'); return;
-      case 'provider': case 'retry': return lyrics.current(event);
+      case 'retry': return lyrics.current(event);
       case 'create': case 'add': {
         if (!value || add.isPending || create.isPending) return;
         void (async()=>{

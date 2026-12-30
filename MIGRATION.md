@@ -57,7 +57,7 @@ The Phase 2 merge is `7d989db`. The Compose player lives on `feature/compose-pla
 - Android mounts a ComposeView above the existing WebView. React reserves a measured slot above BottomNav and reports when another web overlay covers it. The full player uses a Compose dialog and the queue uses a modal bottom sheet. Web and missing-plugin builds retain the React player. A bridge initialization failure also selects the React player.
 - Media3 supplies a native StateFlow clock keyed to each playback load. Web playback supplies fallback timing. The player bridge carries display metadata and control events. Track and queue identifiers guard against late actions.
 - Compose renders cover artwork through Coil, derives its palette on a background dispatcher and falls back to the app accent. The player supports swipe left/right for next/previous, swipe up on the mini player to expand, swipe up on artwork for the queue and swipe down to collapse. Hold a queue handle to reorder. Tap a timed lyric to seek.
-- React still owns navigation, queue order, track resolution, playlist and favorite mutations, friend-session actions and lyrics provider consent, matching and parsing. Both interfaces use the same lookup hook. Lyrics are requested only while the panel is open with a provider enabled.
+- React still owns navigation, queue order, track resolution, playlist and favorite mutations, friend-session actions and automatic lyrics lookup, matching and parsing. Both interfaces use the same lookup hook. Lyrics are requested only while lyrics are visible.
 
 ### Phone review
 

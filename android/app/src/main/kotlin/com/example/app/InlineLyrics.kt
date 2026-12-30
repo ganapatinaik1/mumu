@@ -12,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
@@ -20,13 +19,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
-private enum class Content { Loading, Consent, Unavailable, Lines }
+private enum class Content { Loading, Unavailable, Lines }
 
 @Composable internal fun InlineLyrics(track:String,lyrics:LyricsModel,clock:StateFlow<ClockState>,send:Dispatch) {
-    val uri = LocalUriHandler.current
     val content = when {
         track!=lyrics.id -> Content.Loading
-        !lyrics.enabled -> Content.Consent
         lyrics.lines.isNotEmpty() -> Content.Lines
         lyrics.status.isBlank() || lyrics.status.startsWith("Looking") -> Content.Loading
         else -> Content.Unavailable
@@ -40,13 +37,6 @@ private enum class Content { Loading, Consent, Unavailable, Lines }
                     var waiting by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) { delay(250); waiting=true }
                     if(waiting) CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp,color=Color.White)
-                }
-                Content.Consent -> Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
-                    Text("Opening lyrics sends the track title and artist to your chosen service. Lyrics may be copyrighted.",
-                        color=Color.White.copy(.85f))
-                    TextButton(onClick={uri.openUri("https://lrclib.net/terms")}) { Text("LRCLIB terms") }
-                    Button(onClick={send("provider","lrclib")}) { Text("Enable LRCLIB") }
-                    if (lyrics.custom) TextButton(onClick={send("provider","custom")}) { Text("Use custom service") }
                 }
                 Content.Unavailable -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(lyrics.status,color=Color.White.copy(.85f))

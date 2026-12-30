@@ -1,6 +1,5 @@
 import { androidData, profile } from '../services/nativeData';
 import { searchHistoryKey } from '../hooks/useSearchHistory';
-import { useLyricsProvider } from '../hooks/useLyricsProvider';
 import { apiFetch } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -123,7 +122,6 @@ const AudioQualitySetting: React.FC = () => {
 // ─── Settings Page ────────────────────────────────────────────
 export const Settings: React.FC = () => {
   const { user, signOut } = useAuth();
-  const {provider,selectProvider} = useLyricsProvider(user?.id);
   const [deleting, setDeleting] = useState(false);
   async function deleteAccount() {
     if (deleting || window.prompt('Permanently delete your MuMu profile, playlists, likes, history and friendships? Type DELETE to confirm.') !== 'DELETE') return;
@@ -256,12 +254,6 @@ export const Settings: React.FC = () => {
         <div className="p-4">
           <AudioQualitySetting />
         </div>
-        {provider!=='off' && <>
-          <Divider />
-          <ToggleRow icon={null} label="Automatic lyrics"
-            sub="Share title and artist when you open Lyrics"
-            value={true} onChange={()=>selectProvider('off')} />
-        </>}
       </SectionCard>
 
       {/* Appearance Section (placeholder) */}
