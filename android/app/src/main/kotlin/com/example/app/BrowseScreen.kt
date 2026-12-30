@@ -1,6 +1,7 @@
 package com.example.app
 
 import android.util.LruCache
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -229,7 +230,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                 if(page.has("back")) IconButton({page.invokeAction(dispatch,"back")}) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back") }
                 Column(Modifier.weight(1f)) {
                     if(page.has("overline")) Text(page.text("overline"),color=MuMu.muted,fontSize=10.sp)
-                    Text(page.text("title"),style=MuMu.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(page.text("title"),Modifier.semantics { heading() },style=MuMu.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
                 page.objects("buttons").forEach {Pill(it,dispatch)}
             }
@@ -251,7 +252,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         item {
                             Column(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=8.dp)) {
                                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                                    Avatar(person.text("photo"),Modifier.size(76.dp).clickable {person.invokeAction(dispatch,"edit")})
+                                    Avatar(person.text("photo"),Modifier.size(76.dp).semantics { contentDescription="Edit profile photo" }.clickable {person.invokeAction(dispatch,"edit")})
                                     Column(Modifier.weight(1f)) {
                                         Text(person.text("name"),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
                                         Text(person.text("handle"),style=MuMu.typography.labelMedium,color=MuMu.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -274,7 +275,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         if(title.isNotEmpty() || section.has("action")) item {
                             Row(Modifier.fillMaxWidth().padding(start=gutter,end=gutter,top=if(page.has("identity")) 6.dp else 12.dp),
                                 verticalAlignment=Alignment.CenterVertically) {
-                                Text(title,Modifier.weight(1f),fontSize=if(page.has("identity")) 16.sp else 18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
+                                Text(title,Modifier.weight(1f).semantics { heading() },fontSize=if(page.has("identity")) 16.sp else 18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
                                 section.optJSONObject("action")?.let {Pill(it,dispatch)}
                             }
                         }
@@ -357,6 +358,9 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
             MuMuNavigationBar(page.text("route"),{page.invokeAction(dispatch,"navigate",it)},
                 Modifier.align(Alignment.BottomCenter).padding(bottom=bottom))
         }
+        }
+        page.optJSONObject("identity")?.takeIf { it.optBoolean("editing") }?.let { person ->
+            ProfileEditor(person) { action,value -> person.invokeAction(dispatch,action,value) }
         }
         menu?.let { Options(it,page,dispatch){menu=null} }
     }

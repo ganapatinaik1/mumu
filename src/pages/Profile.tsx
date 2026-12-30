@@ -56,6 +56,7 @@ export const Profile: React.FC = () => {
   const [avatarUrl, setAvatarUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [nativeEditor,setNativeEditor]=useState(false);
   const [editing, setEditing] = useState(false);
   const {accentRgb}=useAccentTheme();
   const {data:lists}=useMyPlaylists(user?.id);
@@ -78,6 +79,11 @@ export const Profile: React.FC = () => {
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value='';
+    if(file) await changePhoto(file);
+  };
+
+  const changePhoto=async(file:File)=>{
     if (!file || !user?.id) return;
     try {
       setUploadingAvatar(true);
@@ -95,16 +101,21 @@ export const Profile: React.FC = () => {
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
+    await saveProfile(displayName,bio);
+  };
+
+  const saveProfile=async(name:string,description:string)=>{
     if (!user?.id) return;
     setLoading(true); setErrorMsg(null);
     try {
       await updateUserProfile(user.id, {
-        display_name: displayName.trim(),
-        bio: bio.trim(),
+        display_name: name.trim(),
+        bio: description.trim(),
         avatar_url: avatarUrl,
       });
       await refreshProfile();
       setEditing(false);
+      setNativeEditor(false);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update profile');
     } finally {
@@ -139,7 +150,14 @@ export const Profile: React.FC = () => {
     <input type="file" accept="image/*" ref={avatarInputRef} onChange={handleAvatarUpload} className="hidden"/>
     <NativeBrowse blocked={editing} page={{key:'profile',title:'You',buttons:[iconButton('settings','Settings',()=>nav('/settings'))],
       identity:{name:profile?.display_name||profile?.username||'You',handle:profile?.username?'@'+profile.username:'',
-        photo:avatarUrl,bio:profile?.bio,edit},sections}}>{()=>(
+        photo:avatarUrl,bio:profile?.bio,draftName:profile?.display_name||'',
+        editing:nativeEditor,busy:loading||uploadingAvatar,error:errorMsg,
+        edit:()=>{setErrorMsg(null);setNativeEditor(true)},dismiss:()=>setNativeEditor(false),
+        save:value=>{const {name,bio}=JSON.parse(value);void saveProfile(name,bio)},
+        upload:value=>{
+          const bytes=Uint8Array.from(atob(value),c=>c.charCodeAt(0));
+          void changePhoto(new File([bytes],'avatar.jpg',{type:'image/jpeg'}));
+        }},sections}}>{()=>(
     <div className="min-h-screen bg-black pb-32 pt-safe text-white">
       <header className="flex items-center justify-between px-4 py-3">
         <h1 className="text-2xl tracking-tight font-bold">You</h1>

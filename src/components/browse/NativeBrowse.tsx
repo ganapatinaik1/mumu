@@ -33,7 +33,7 @@ export type Section = {
 export type Page = {
   key:string; back?:()=>void; title?:string; overline?:string; buttons?:Command[]; tabs?:Command[];
   query?:{value:string;hint:string;change:(s:string)=>void;submit?:(s:string)=>void};
-  identity?:{name:string;handle:string;photo:string;bio?:string|null;edit:()=>void};
+  identity?:{name:string;handle:string;photo:string;bio?:string|null;edit:()=>void; draftName:string; busy:boolean; error?:string|null; save:(value:string)=>void; upload:(value:string)=>void; dismiss:()=>void; editing:boolean};
   hero?:{alternate?:string|null;back?:()=>void;artist?:boolean;art?:string|null;title:string;subtitle:string;description?:string;buttons:Command[]};
   sections:Section[]; loading?:boolean; refresh?:()=>void; refreshing?:boolean;
 };
