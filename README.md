@@ -1,5 +1,7 @@
 # MuMu
 
+[Android installation, permissions and security](SECURITY.md)
+
 **Mobile-first music streaming and social listening**
 
 A lightweight, touch-friendly music player with a global streaming engine, an admin-managed catalog, friend sync listening, and Android-native YouTube Music extraction. Runs in the browser and as a Capacitor Android app.

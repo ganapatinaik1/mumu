@@ -2,6 +2,7 @@ package com.example.app
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -21,14 +22,19 @@ import java.io.File
 class AppUpdatesPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var resumed = false
-    private var pending: AppRelease? = null
+    private var pending: File? = null
     private var checking = false
     private var manualCheck = false
     private var downloading = false
     private var dialog: AlertDialog? = null
 
     override fun load() {
-        try { Updates.schedule(context) } catch (_: IllegalStateException) { /* Foreground checks remain available. */ }
+        // A scheduling restriction must not prevent the Capacitor plugin from loading.
+        try {
+            Updates.schedule(context)
+        } catch (e: RuntimeException) {
+            android.util.Log.w("MuMuUpdates", "Background checks unavailable: "+e.javaClass.simpleName)
+        }
     }
 
     override fun handleOnNewIntent(intent: Intent) {
@@ -44,10 +50,13 @@ class AppUpdatesPlugin : Plugin() {
             manualCheck = true
             activity.intent.action = null
         }
-        val release = pending
+        val apk = pending
         pending = null
-        if (release != null) {
-            if (canInstall()) download(release) else message("Allow MuMu to install updates, then try again in Settings.")
+        if (apk != null) {
+            if (canInstall()) openInstaller(apk) else {
+                apk.delete()
+                message("Installation cancelled. You can check again in Settings.")
+            }
         } else checkForUpdate()
     }
 
@@ -83,12 +92,16 @@ class AppUpdatesPlugin : Plugin() {
                 }
                 val prefs = Updates.prefs(context)
                 if (!manualCheck && prefs.getString("shown", null) == release.version) return@launch
+                if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    if (manualCheck) message("A newer release is available. This development build uses a different signing key.")
+                    return@launch
+                }
                 val mb = "%.1f".format(release.size / 1_000_000.0)
                 dialog = AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle("Update MuMu to ${release.version}?")
-                    .setMessage("Download $mb MB from GitHub. Android will ask you to confirm installation.")
+                    .setMessage("Download $mb MB from ganapatinaik1/mumu on GitHub. MuMu checks the file and signing certificate before Android asks you to install it.")
                     .setNegativeButton("Later", null)
-                    .setPositiveButton("Update") { _, _ -> requestInstall(release) }
+                    .setPositiveButton("Update") { _, _ -> download(release) }
                     .show()
                 prefs.edit().putString("shown", release.version).apply()
             } catch (e: CancellationException) { throw e }
@@ -103,15 +116,35 @@ class AppUpdatesPlugin : Plugin() {
 
     private fun canInstall() = Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
 
-    private fun requestInstall(release: AppRelease) {
-        if (canInstall()) return download(release)
+    private fun openInstaller(apk: File) {
         try {
-            pending = release
-            activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:"+context.packageName)))
+            check(apk.isFile)
+            val uri = FileProvider.getUriForFile(context, context.packageName+".fileprovider", apk)
+            activity.startActivity(Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri,"application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         } catch (_: Exception) {
-            pending = null
-            message("Android blocked the installation request.")
+            message("Android could not open this update. Check your device policy or retry in Settings.")
         }
+    }
+
+    private fun requestInstall(apk: File) {
+        if (canInstall()) return openInstaller(apk)
+        dialog = AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Verified MuMu update")
+            .setMessage("Android requires permission for MuMu to request installation. You can cancel or review the permission in system settings. Keep Play Protect enabled.")
+            .setNegativeButton("Cancel") { _, _ -> apk.delete() }
+            .setOnCancelListener { apk.delete() }
+            .setPositiveButton("Review permission") { _, _ ->
+                try {
+                    pending = apk
+                    activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:"+context.packageName)))
+                } catch (_: Exception) {
+                    pending = null
+                    apk.delete()
+                    message("Android blocked the installation request.")
+                }
+            }.show()
     }
 
     @Suppress("DEPRECATION")
@@ -131,7 +164,7 @@ class AppUpdatesPlugin : Plugin() {
             check(next.packageName == current.packageName && next.versionName == release.version)
             check(PackageInfoCompat.getLongVersionCode(next) > PackageInfoCompat.getLongVersionCode(current))
             if (signers(current).isEmpty() || signers(next) != signers(current)) throw SecurityException()
-            val apk = folder.resolve("MuMu-${release.version}.apk")
+            val apk = folder.resolve("verified").apply { mkdirs() }.resolve("MuMu-${release.version}.apk")
             check(temp.renameTo(apk))
             return apk
         } finally {
@@ -142,25 +175,25 @@ class AppUpdatesPlugin : Plugin() {
     private fun download(release: AppRelease) {
         if (downloading) return
         downloading = true
-        dialog = AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+        val progress = AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Updating MuMu").setMessage("Downloading and verifying ${release.version}…")
             .setCancelable(false).setNegativeButton("Hide", null).show()
+        dialog = progress
         scope.launch {
             try {
                 val apk = withContext(Dispatchers.IO) { verifiedFile(release) }
                 if (!resumed) {
+                    apk.delete()
                     message("Return to Settings and check for updates to finish installing.")
                     return@launch
                 }
-                val uri = FileProvider.getUriForFile(context, context.packageName+".fileprovider", apk)
-                activity.startActivity(Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri,"application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                progress.dismiss()
+                requestInstall(apk)
             } catch (e: CancellationException) { throw e }
             catch (_: SecurityException) { message("Update blocked. Check the signing key and Android installation permissions.") }
             catch (_: Exception) { message("Could not download or verify the update. Retry in Settings.") }
             finally {
-                dialog?.dismiss()
+                progress.dismiss()
                 downloading = false
             }
         }

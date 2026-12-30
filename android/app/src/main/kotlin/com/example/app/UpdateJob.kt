@@ -19,9 +19,10 @@ internal object Updates {
     fun schedule(context: Context) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
         if (scheduler.getPendingJob(ID) == null) {
-            scheduler.schedule(JobInfo.Builder(ID, ComponentName(context, UpdateJob::class.java))
+            val result = scheduler.schedule(JobInfo.Builder(ID, ComponentName(context, UpdateJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true).setPeriodic(TimeUnit.HOURS.toMillis(6)).build())
+            check(result == JobScheduler.RESULT_SUCCESS)
         }
     }
 
@@ -44,6 +45,7 @@ internal object Updates {
         if (!useCache) prefs.edit().putString("feed",data.toString()).putLong("checked", System.currentTimeMillis()).apply()
         if (release == null) {
             context.getSystemService(NotificationManager::class.java).cancel(ID)
+            context.cacheDir.resolve("updates/verified/MuMu-$installed.apk").delete()
             context.cacheDir.resolve("updates/MuMu-$installed.apk").delete()
         } else if (!manual && prefs.getString("notified", null) != release.version) {
             try { notifyUpdate(context, release) } catch (_: SecurityException) { /* Notifications disabled */ }
