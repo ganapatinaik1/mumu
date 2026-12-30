@@ -1,13 +1,14 @@
 import {useEffect, useRef, useState} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
+import { useBackDismiss } from '../../hooks/useBackDismiss';
 import { useAuth } from '../../hooks/useAuth';
 import { usePlayer } from '../../hooks/usePlayer';
 import { extractYTVideoId } from '../../services/ytmusicClient';
 
 type Line = {at:number|null;text:string};
 function parseLyrics(raw:string):Line[] {
-  const rows = raw.replace(/^\uFEFF/,'').split(/\r?\n/);
+  const rows = raw.replace(/^\uFEFF/,'').split(/\r\n?|\n/);
   const offset = Number(raw.match(/\[offset:([+-]?\d+)\]/i)?.[1] || 0)/1000;
   const timed:Line[] = [];
   const plain:Line[] = [];
@@ -41,29 +42,52 @@ function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,stor
     try { return parseLyrics(localStorage.getItem(storageKey) || ''); } catch { return []; }
   });
   const [error,setError] = useState('');
+  const [draft,setDraft] = useState<string|null>(null);
+  useBackDismiss(open && draft !== null,()=>setDraft(null));
   const [follow,setFollow] = useState(true);
+  const viewport = useRef<HTMLDivElement>(null);
   const activeLine = useRef<HTMLButtonElement>(null);
   const pending = useRef(0);
   useEffect(()=>()=>{pending.current++;},[]);
   const timed = lines[0]?.at != null;
   const active = timed ? lines.reduce((index,line,i)=>line.at!<=currentTime?i:index,-1) : -1;
   useEffect(()=>{
-    if (open && follow) activeLine.current?.scrollIntoView({block:'center',behavior:'smooth'});
+    const pane = viewport.current;
+    const line = activeLine.current;
+    if (!open || !follow || !pane || !line) return;
+    pane.scrollTo({top:line.offsetTop - (pane.clientHeight-line.clientHeight)/2,behavior:'smooth'});
   },[open,follow,active,lines]);
 
-  async function load(file:File) {
-    const request = ++pending.current;
+  function save(raw:string) {
+    const parsed = parseLyrics(raw);
+    if (new Blob([raw]).size > 200000 || parsed.length > 3000 || !parsed.length || raw.includes('\0')) {
+      setError('Choose LRC or plain text under 200 KB and 3,000 lines.');
+      return;
+    }
     try {
-      if (file.size>200000) return setError('Choose a text file under 200 KB.');
-      const raw = await file.text();
-      if (request!==pending.current) return;
-      const parsed = parseLyrics(raw);
-      if (!parsed.length || parsed.length>3000 || raw.includes('\0')) return setError('Choose a valid LRC or plain text file.');
       localStorage.setItem(storageKey,raw);
       setLines(parsed);
+      setDraft(null);
       setFollow(true);
       setError('');
+      viewport.current?.scrollTo(0,0);
     } catch { setError('Could not save lyrics. Check available storage.'); }
+  }
+  async function load(file:File) {
+    const request = ++pending.current;
+    // Android document providers often label LRC as application/octet-stream.
+    if (!/\.(lrc|txt)$/i.test(file.name) && file.type !== 'text/plain')
+      return setError('Select a .lrc or .txt file.');
+    if (file.size>200000) return setError('Choose a text file under 200 KB.');
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (request!==pending.current) return;
+      const encoding = bytes[0]===255 && bytes[1]===254 ? 'utf-16le'
+        : bytes[0]===254 && bytes[1]===255 ? 'utf-16be' : 'utf-8';
+      save(new TextDecoder(encoding,{fatal:true}).decode(bytes));
+    } catch {
+      if (request===pending.current) setError('Cannot read that file. Try UTF-8 text or paste the lyrics.');
+    }
   }
   function remove() {
     pending.current++;
@@ -89,7 +113,7 @@ function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,stor
 
           <div className="relative flex flex-col h-full pt-safe">
             <div className="flex items-center justify-between px-5 py-3 flex-shrink-0">
-              <button onClick={onClose} className="p-2 -ml-2 active:scale-90 transition-transform">
+              <button aria-label="Close lyrics" onClick={onClose} className="p-2 -ml-2 active:scale-90 transition-transform">
                 <ChevronDown className="h-6 w-6 text-white" />
               </button>
               <div className="text-center">
@@ -101,21 +125,26 @@ function LocalLyrics({open,onClose,title,artistName,accentRgb,currentTime=0,stor
             <div className="px-6">
               <h2 className="text-xl font-bold truncate text-white">{title}</h2>
               <p className="text-sm text-zinc-400 truncate">{artistName}</p>
-              <div className="flex gap-4 py-4 text-sm">
+              <div className="flex flex-wrap items-center gap-3 py-4 text-sm text-white">
                 <label className="rounded-full bg-white text-black font-semibold px-4 py-2">
                   {lines.length ? 'Replace file' : 'Import lyrics'}
-                  <input className="sr-only" type="file" accept=".lrc,.txt,text/plain" onChange={e=>{
+                  <input className="sr-only" type="file" aria-label="Import LRC or TXT" onChange={e=>{
                     const file=e.target.files?.[0];
                     e.target.value='';
                     if(file) void load(file);
                   }}/>
                 </label>
-                {lines.length>0 && <button onClick={remove}>Remove</button>}
+                <button onClick={()=>{pending.current++;setError('');setDraft(draft===null?'':null);}}>{draft===null?'Paste lyrics':'Cancel'}</button>
+                {draft===null && lines.length>0 && <button onClick={remove}>Remove</button>}
                 {timed && !follow && <button onClick={()=>setFollow(true)}>Follow song</button>}
               </div>
+              {draft!==null && <div>
+                <textarea value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Paste plain text or timestamped LRC" className="w-full rounded-xl p-3 h-32 bg-zinc-800 text-white" />
+                <button disabled={!draft.trim()} className="rounded-full px-4 py-2 text-white bg-zinc-700 disabled:opacity-50" onClick={()=>save(draft)}>Save lyrics</button>
+              </div>}
               {error && <p role="alert" className="text-red-300">{error}</p>}
             </div>
-            <div className="flex-1 overflow-y-auto px-6 pb-32" onTouchMove={()=>setFollow(false)} onWheel={()=>setFollow(false)}>
+            <div ref={viewport} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-32" onTouchMove={()=>setFollow(false)} onWheel={()=>setFollow(false)}>
               {!lines.length && <p className="text-white/60 text-sm">Choose your own timed .lrc or plain .txt file. Lyrics stay on this device for your MuMu profile.</p>}
               {lines.map((line,i)=>line.at===null
                 ? <p key={i} className="text-lg text-white/80 my-3">{line.text}</p>
