@@ -5,6 +5,10 @@ import type { BrowsePageResult } from './ytBrowse';
 type Options = Record<string, unknown>;
 interface Bridge {
   run<T>(options: Options): Promise<T>;
+  addListener(event:'friendState',callback:(event:{
+    generation:string; ended?:boolean; snapshot?:unknown; target:number; revision:number;
+    handled:boolean; action?:'init'|'heartbeat'; error?:number;
+  })=>void):Promise<PluginListenerHandle>;
   addListener(event:'historyChanged', callback:(data:{account:string})=>void):Promise<PluginListenerHandle>;
 }
 export const data = registerPlugin<Bridge>('NativeData');
@@ -17,6 +21,9 @@ function legacy(key:string) {
     return Array.isArray(rows) ? rows : [];
   } catch { return []; }
 }
+
+// Restoring the local queue is not a control action in an active friendship.
+export const restoredQueues = new WeakSet<object>();
 
 let session: {account:string; ready:Promise<boolean>} | undefined;
 if (androidData) window.addEventListener(AUTH_CHANGED_EVENT, () => {

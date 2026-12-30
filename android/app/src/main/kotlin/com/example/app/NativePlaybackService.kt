@@ -22,7 +22,13 @@ import com.getcapacitor.JSObject
 // A single resolved recording per request. The existing queue still decides what to play next.
 @UnstableApi
 class NativePlaybackService : MediaSessionService() {
-    companion object { const val LOCAL = "com.example.app.BIND_PLAYBACK" }
+    companion object {
+        const val LOCAL = "com.example.app.BIND_PLAYBACK"
+        internal var current: NativePlaybackService? = null
+            private set
+    }
+    private var profile: String? = null
+    private var songId: String? = null
     inner class LocalBinder : Binder() { val service get() = this@NativePlaybackService }
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var player: ExoPlayer
@@ -41,6 +47,7 @@ class NativePlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        current = this
         player = ExoPlayer.Builder(this)
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
@@ -116,11 +123,24 @@ class NativePlaybackService : MediaSessionService() {
         val item = MediaItem.Builder().setMediaId(key).setUri(uri).setMediaMetadata(metadata).build()
         if (cached) player.setMediaSource(AudioCache.source(this,item,uri,requireNotNull(info)))
         else player.setMediaItem(item)
+        profile = info?.optString("account")
+        songId = info?.optJSONObject("song")?.optString("id")
         meter = info?.takeIf { it.has("video") }?.let { ListenMeter(applicationContext,it) }
         emit = listener
         token = key
         player.prepare()
         snapshot()
+    }
+
+    // Called on the player looper. Corrections never emit local control commands.
+    internal fun reconcile(a: String,id: String,leader: Boolean,target: Double,playing: Boolean): Pair<Double,Boolean>? {
+        if (token==null || a!=profile || songId!=id || player.playbackState!=Player.STATE_READY) return null
+        val position = player.currentPosition / 1000.0
+        if (!leader && target >= 0 && (player.duration<=0 || target*1000 < player.duration)) {
+            if (kotlin.math.abs(position-target)>0.45) player.seekTo((target*1000).toLong())
+            if (player.playWhenReady!=playing) player.playWhenReady=playing
+        }
+        return position to player.isPlaying
     }
 
     fun command(key: String, action: String, value: Double) {
@@ -150,6 +170,7 @@ class NativePlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        if (current===this) current=null
         token = null
         emit = null
         handler.removeCallbacks(tick)

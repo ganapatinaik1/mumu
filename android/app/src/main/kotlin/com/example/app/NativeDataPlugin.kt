@@ -57,6 +57,7 @@ internal object LocalData {
 @androidx.media3.common.util.UnstableApi
 @CapacitorPlugin(name="NativeData")
 class NativeDataPlugin : Plugin() {
+    private var sync: FriendSync? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val lock = kotlinx.coroutines.sync.Mutex()
     override fun load() {
@@ -89,6 +90,8 @@ class NativeDataPlugin : Plugin() {
             return result.put("value",JSONObject(value[key]!!))
         }
         if (op == "logout" || op == "connect") {
+            sync?.stop()
+            sync = null
             LocalData.account = null
             val old = c.settings.data.first()[SessionKey.owner]
             c.settings.edit { it.remove(SessionKey.owner); it.remove(SessionKey.secret) }
@@ -130,6 +133,18 @@ class NativeDataPlugin : Plugin() {
         }
         require(a == LocalData.account)
         when (op) {
+            "startSync" -> {
+                val session = data.optString("session")
+                require(Regex("[a-zA-Z0-9_-]{1,128}").matches(session))
+                val token = requireNotNull(SessionKey.read(c,a))
+                sync?.stop()
+                sync = FriendSync(scope,a,token,session,data.optString("generation")) {
+                    notifyListeners("friendState",it)
+                }
+            }
+            "stopSync","sendSync" -> sync?.takeIf { it.generation==data.optString("generation") }?.let {
+                if (op=="stopSync") { it.stop(); sync=null } else it.submit(data.optJSONObject("command"))
+            }
             "cached","clear","stats" -> return AudioCache.inspect(c,a,data)
             "history" -> result.put("items",JSONArray(dao.history(a).map { JSONObject(it) }))
             "record" -> LocalData.record(c,a,requireNotNull(data.getString("video")),data.getJSONObject("song"),
@@ -151,7 +166,11 @@ class NativeDataPlugin : Plugin() {
                 }
             }
             "purge" -> {
-                runCatching { AudioCache.inspect(c,a,JSObject().put("op","clear")) }
+                sync?.stop()
+                sync=null
+                runCatching { AudioCache.inspect(c,a,JSObject().put("op","clear")) }.onFailure {
+                    android.util.Log.w("MuMu","Unable to clear profile audio cache")
+                }
                 LocalData.account = null
                 WorkManager.getInstance(c).cancelUniqueWork("history:$a")
                 c.settings.edit { it.remove(resume); it.remove(SessionKey.owner); it.remove(SessionKey.secret) }

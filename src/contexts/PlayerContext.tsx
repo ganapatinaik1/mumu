@@ -1,4 +1,4 @@
-import { androidData, connect, profile, data } from '../services/nativeData';
+import { androidData, connect, profile, data, restoredQueues } from '../services/nativeData';
 import { useAuth } from '../hooks/useAuth';
 import { audio, setSource, subscribeEngine, usingNative } from '../playback/transport';
 import { Capacitor, registerPlugin } from '@capacitor/core';
@@ -152,8 +152,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       setQueue([]);
       setCurrentIndex(-1);
     }
+    if (authLoading) return;
     if (!account) {
-      if (!authLoading) void data.run({op:'logout'}).catch(console.warn);
+      void data.run({op:'logout'}).catch(console.warn);
       return;
     }
     let cancelled = false;
@@ -163,6 +164,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       restoring.current = {id:value.queue[value.index].id,position:value.position};
       setRepeatMode(value.repeat);
       setIsShuffle(value.shuffle);
+      restoredQueues.add(value.queue);
       setQueue(value.queue);
       setCurrentIndex(value.index);
     }).catch(()=>{});
