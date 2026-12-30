@@ -20,6 +20,9 @@ import com.metrolist.innertubex.pages.playlistPage
 import com.metrolist.innertubex.pages.*
 import com.metrolist.innertubex.pages.searchPage
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,7 +38,13 @@ import kotlinx.serialization.json.put
 class YtBrowsePlugin : Plugin() {
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
-    private val client = HttpClient(OkHttp)
+    // InnerTube configures its anonymous client internally. Signed-in POSTs
+    // inherit the caller's serializer for BrowseBody, SearchBody and NextBody.
+    private val client = HttpClient(OkHttp) {
+        install(ContentNegotiation) {
+            json(Json { ignoreUnknownKeys = true; explicitNulls = false })
+        }
+    }
     private data class Cursor(val tube: InnerTube, val token: PageContinuation, val kind: String, val id: String?)
     private val cursors = android.util.LruCache<String, Cursor>(128)
     override fun handleOnDestroy() {
@@ -135,7 +144,15 @@ class YtBrowsePlugin : Plugin() {
                 }
                 call.resolve(result)
             } catch (e: Exception) {
-                call.reject("Could not load music. Try again.", e)
+                val message = when (e) {
+                    is kotlinx.coroutines.TimeoutCancellationException -> "Music service timed out. Check your connection and retry."
+                    is java.io.IOException -> "Could not reach the music service. Check your connection."
+                    is kotlinx.serialization.SerializationException -> "Unexpected music metadata format."
+                    is IllegalArgumentException -> "This music link expired or is invalid. Refresh the list."
+                    else -> "The music service could not load this page. Retry in a moment."
+                }
+                android.util.Log.w("YtBrowse", call.methodName + " failed: " + e.javaClass.simpleName)
+                call.reject(message)
             }
         }
     }
@@ -209,7 +226,12 @@ class YtBrowsePlugin : Plugin() {
     @PluginMethod
     fun playlistPage(call: PluginCall) = request(call) { ret ->
         val id = requireNotNull(call.getString("browseId")).removePrefix("VL")
-        val page = runCatching { playlistPage(id, useLoginForBrowse) }.getOrNull()
+        val page = try {
+            playlistPage(id, useLoginForBrowse)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException || !id.startsWith("RD")) throw e
+            null
+        }
         if (page != null) {
             ret.put("playlist", json(page.playlist))
             ret.put("description", page.description)
@@ -222,7 +244,7 @@ class YtBrowsePlugin : Plugin() {
             ret.put("songs", items(queue.items.items))
             remember(ret, queue.items.continuation, "radio", id)
         }
-        ret.put("found", page != null || ret.optJSONArray("songs")?.length() != 0)
+        ret.put("found", (ret.optJSONArray("songs")?.length() ?: 0) > 0)
     }
 
     @PluginMethod

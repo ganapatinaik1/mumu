@@ -26,7 +26,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     queryFn: async ({pageParam}):Promise<BrowsePageResult> => {
       if (pageParam) return continuePage(pageParam);
       const result = await (kind === 'artist' ? ytArtistPage(id!) : kind === 'album' ? ytAlbumPage(id!) : ytPlaylistPage(id!));
-      if (!result.found) throw new Error('Collection unavailable');
+      if (!result.found) throw new Error('This '+kind+' is unavailable or private. Check your music account and retry.');
       return result;
     },
     getNextPageParam:(page,all)=>all.slice(0,-1).some(p=>p.cursor===page.cursor) ? undefined : page.cursor,
@@ -39,7 +39,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     .flatMap(page=>page.songs ?? []).map(item=>[item.id,item])).values()];
   const meta = data?.artist ?? data?.album ?? data?.playlist ?? origin;
   const coverUrl = enhanceCoverUrl(meta?.thumbnail || origin?.thumbnail);
-  const title = meta?.title || origin?.title || 'Mix';
+  const title = meta?.title || origin?.title || (kind === 'playlist' ? 'Mix' : kind);
   const seconds = songs.reduce((sum,it) => sum + Number(it.duration || 0),0);
   const subtitle = [data?.subtitle || kind, data?.album?.year, data?.playlist?.author,
     songs.length && songs.length + ' tracks', seconds && Math.round(seconds/60) + ' min'].filter(Boolean).join(' · ');
@@ -66,7 +66,8 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-black text-center gap-4 px-6">
         <button onClick={()=>pages.refetch()}>Retry</button>
-        <Music className="h-10 w-10 text-zinc-600" />
+        {origin?.thumbnail ? <img className="size-32 rounded-2xl object-cover" src={origin.thumbnail} alt=""/> : <Music className="h-10 w-10 text-zinc-600" />}
+        {origin?.title && <h2 className="text-lg text-white">{origin.title}</h2>}
         <p className="text-zinc-400">{error || 'Not found'}</p>
         <button onClick={() => navigate(-1)} className="text-sm text-zinc-300 underline">
           Go back
