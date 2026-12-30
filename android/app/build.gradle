@@ -1,6 +1,8 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 android {
+    buildFeatures { compose = true }
     namespace = "com.example.app"
     compileSdk = 37
     compileOptions {
@@ -37,6 +39,11 @@ repositories {
 }
 
 dependencies {
+    implementation "androidx.activity:activity-compose:1.13.0"
+    implementation "androidx.compose.material3:material3:1.4.0"
+    implementation "androidx.compose.material:material-icons-extended:1.7.8"
+    implementation "io.coil-kt:coil-compose:2.7.0"
+    implementation "androidx.palette:palette-ktx:1.0.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
