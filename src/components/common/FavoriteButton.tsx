@@ -43,6 +43,8 @@ export const FavoriteButton: React.FC<FavoriteButtonProps> = ({ songId, size = '
   return (
     <motion.button
       type="button"
+      aria-label={isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+      aria-pressed={isFavorited}
       onClick={handleClick}
       disabled={!user || toggleMutation.isPending}
       className={`flex items-center justify-center rounded-full transition-colors disabled:opacity-50 ${className}`}
@@ -57,7 +59,7 @@ export const FavoriteButton: React.FC<FavoriteButtonProps> = ({ songId, size = '
         />
       ) : (
         <Star
-          className={`${sizeMap[size]} text-zinc-500 fill-transparent`}
+          className={`${sizeMap[size]} text-inherit opacity-80 fill-transparent`}
         />
       )}
     </motion.button>

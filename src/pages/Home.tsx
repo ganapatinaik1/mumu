@@ -1,7 +1,8 @@
+import { AccentRow, AccentRail } from '../components/songs/AccentList';
 import { apiFetch } from '../services/api';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Music2, Users, MoreVertical, Play, Pause, ListMusic, Library, Loader2 } from 'lucide-react';
+import { Bell, Users, MoreVertical, ListMusic, Library, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuth } from '../hooks/useAuth';
 import { useRecentlyPlayed, SONGS_QUERY_KEY } from '../hooks/useSongs';
@@ -18,128 +19,13 @@ import { useBackDismiss } from '../hooks/useBackDismiss';
 import { selectSeeds, quickPicks, rediscover } from '../services/taste';
 import { songRadio, continuePage, feedSong, ytHomeFeed, ytBrowseSearch, ytArtistPage, type BrowseItem } from '../services/ytBrowse';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
-import { resolveCover, getTimeGreeting, enhanceCoverUrl } from '../utils/formatTime';
-import { extractCardPalette, getFallbackPalette, type CardPalette } from '../utils/cardColor';
+import { getTimeGreeting, enhanceCoverUrl } from '../utils/formatTime';
 import { SongActionMenu } from '../components/common/SongActionMenu';
-import type { Song, Playlist } from '../types/music';
+import type { Song } from '../types/music';
 
 
 
-// ─── Reference-Style Color-Matched Song Banner Card (No Numbers) ─────────────
-interface ColoredSongCardProps {
-  song: Song;
-  queue: Song[];
-  isCurrent: boolean;
-  isPlaying: boolean;
-  playlists: Playlist[];
-  onPlay: (song: Song, queue: Song[]) => void;
-  onTogglePlay: () => void;
-  onPlayNext: (song: Song) => void;
-  onAddToQueue: (song: Song) => void;
-}
-
-const ColoredSongCard: React.FC<ColoredSongCardProps> = React.memo(
-  ({
-    song,
-    queue,
-    isCurrent,
-    isPlaying,
-    playlists,
-    onPlay,
-    onTogglePlay,
-    onPlayNext,
-    onAddToQueue,
-  }) => {
-    const cover = resolveCover(song);
-    const [palette, setPalette] = useState<CardPalette>(() => getFallbackPalette(song.id));
-
-    useEffect(() => {
-      let active = true;
-      if (!cover) return;
-      extractCardPalette(cover, song.id).then((res) => {
-        if (active) setPalette(res);
-      });
-      return () => {
-        active = false;
-      };
-    }, [cover, song.id]);
-
-    const handleClick = useCallback(
-      () => (isCurrent ? onTogglePlay() : onPlay(song, queue)),
-      [isCurrent, onTogglePlay, onPlay, song, queue]
-    );
-
-    const titleColor = palette.isLight ? 'text-zinc-950' : 'text-white';
-    const subColor = palette.isLight ? 'text-zinc-800/80' : 'text-white/75';
-    const iconColor = palette.isLight ? 'text-zinc-900/80 hover:text-black' : 'text-white/80 hover:text-white';
-
-    return (
-      <div
-        onClick={handleClick}
-        style={{
-          backgroundColor: palette.bg,
-          contentVisibility: 'auto',
-          containIntrinsicSize: '72px',
-        }}
-        className={`group relative w-full flex items-center gap-3.5 px-2.5 py-2 rounded-[18px] cursor-pointer select-none transition-transform duration-150 active:scale-[0.985] shadow-md shadow-black/30 ${
-          isCurrent ? 'ring-2 ring-white/80' : ''
-        }`}
-      >
-        {/* Left Artwork */}
-        <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-black/25 flex-shrink-0 shadow-sm">
-          {cover ? (
-            <img
-              src={cover}
-              alt={song.title}
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center">
-              <Music2 className={`h-6 w-6 ${subColor}`} />
-            </div>
-          )}
-
-          {isCurrent && (
-            <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
-              {isPlaying ? (
-                <Pause className="h-5 w-5 text-white fill-white" />
-              ) : (
-                <Play className="h-5 w-5 text-white fill-white ml-0.5" />
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Title & Artist */}
-        <div className="flex-1 min-w-0">
-          <p className={`text-[15px] font-bold truncate leading-snug ${titleColor}`}>
-            {song.title}
-          </p>
-          <p className={`text-xs font-medium truncate mt-0.5 ${subColor}`}>
-            {song.artist?.name ?? 'Unknown Artist'}
-          </p>
-        </div>
-
-        {/* Right Action Icon */}
-        <div onClick={(e) => e.stopPropagation()} className="flex-shrink-0 pr-0.5">
-          <SongActionMenu
-            song={song}
-            playlists={playlists}
-            onPlayNext={onPlayNext}
-            onAddToQueue={onAddToQueue}
-          >
-            <div className={`p-2 transition-colors ${iconColor}`}>
-              <MoreVertical className="h-5 w-5" />
-            </div>
-          </SongActionMenu>
-        </div>
-      </div>
-    );
-  }
-);
-ColoredSongCard.displayName = 'ColoredSongCard';
+const VerticalList = ({children}:{children:React.ReactNode}) => <div className="flex flex-col gap-2">{children}</div>;
 
 // ─── Home Page ───────────────────────────────────────────────────────────────
 export const Home: React.FC = () => {
@@ -264,31 +150,28 @@ export const Home: React.FC = () => {
     ...ranked.filter(({row})=>row.listens>1).map(({song})=>song)].map(song=>[song.id,song])).values()];
   const forgotten = ranked.filter(({row}) => row.liked_at &&
     Date.now() - Date.parse(row.last_play || row.liked_at) > 14 * 86400000).map(({song}) => song);
-  const section = (title: string, tracks: Song[]) => tracks.length > 0 && (
+  const section = (title: string, tracks: Song[], compact=false) => {
+    const List = compact ? AccentRail : VerticalList;
+    return tracks.length > 0 && (
     <section className="px-4 pt-5">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-lg font-extrabold tracking-tight text-white">{title}</h2>
         <button className="rounded-full px-3 py-1.5 text-xs font-bold border border-white/10 bg-zinc-800 text-white"
           onClick={() => playSong(tracks[0], tracks)}>Play all</button>
       </div>
-      <div className="flex flex-col gap-2">
+      <List>
         {tracks.map(song => (
-              <ColoredSongCard
-                key={`all-${song.id}`}
-                song={song}
-                queue={tracks}
-                isCurrent={currentSong?.id === song.id}
-                isPlaying={isPlaying}
-                playlists={myPlaylists}
-                onPlay={playSong}
-                onTogglePlay={togglePlay}
-                onPlayNext={playNext}
-                onAddToQueue={addToQueue}
-              />
+          <AccentRow key={song.id} song={song} compact={compact} current={currentSong?.id===song.id} playing={isPlaying}
+            onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,tracks)}>
+            <SongActionMenu song={song} playlists={myPlaylists} onPlayNext={playNext} onAddToQueue={addToQueue}>
+              <button aria-label="Song options" className="p-2"><MoreVertical className="size-5"/></button>
+            </SongActionMenu>
+          </AccentRow>
         ))}
-      </div>
+      </List>
     </section>
-  );
+    );
+  };
   const greeting = getTimeGreeting();
   const displayName = (profile?.display_name || profile?.username || 'there');
 
@@ -363,7 +246,7 @@ export const Home: React.FC = () => {
         </div>
         {feedQuery.isFetching && <p className="px-4 pt-3 text-sm text-zinc-400">Updating recommendations…</p>}
         {feedQuery.isError && <button className="p-4 text-zinc-300" onClick={()=>feedQuery.refetch()}>Couldn’t load this feed · Retry</button>}
-        {!link && tab==='For you' && section('Quick picks', picks)}
+        {!link && tab==='For you' && section('Quick picks', picks, true)}
         {!link && tab==='For you' && radios.slice(0,2).map((radio,i)=>{
           const source = [...recentSongs,...favorites].find(song=>extractYTVideoId(song.audio_url)===seeds[i]);
           const items = radio.data?.filter(it=>!picks.some(song=>song.id===it.id)) ?? [];
@@ -414,53 +297,23 @@ export const Home: React.FC = () => {
         </div>
       </div>
 
-      {/* ── Recommended: horizontal square cards ── */}
       </>}
       {(tab === 'Discover' || tab === 'For you') && !link && recommended.length > 0 && <>
       <div className="px-4 pt-6">
         <div className="flex items-end justify-between mb-3">
           <h2 className="text-lg font-extrabold text-white tracking-tight">Recommended</h2>
         </div>
-        <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
-          {playFailed && <p role="alert" className="text-sm text-zinc-300">Unable to start playback. Tap a track to retry.</p>}
-          {recommended.slice(0, 14).map((item, i) => {
-            const pal = getFallbackPalette(item.id);
-            const isBusy = loadingRecId === item.id;
-            return (
-              <motion.button
-                key={`rec-${item.id}`}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.02, duration: 0.2 }}
-                onClick={() => handlePlayRecommended(item)}
-                className="relative w-[42%] max-w-[210px] aspect-square flex-shrink-0 rounded-2xl overflow-hidden text-left active:scale-[0.97] transition-transform cursor-pointer shadow-lg shadow-black/30 snap-start"
-              >
-                {item.thumbnail ? (
-                  <img
-                    src={enhanceCoverUrl(item.thumbnail) ?? ''}
-                    alt=""
-                    loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center" style={{ backgroundColor: pal.bg }}>
-                    <Music2 className={`h-8 w-8 ${pal.isLight ? 'text-zinc-900' : 'text-white'}`} />
-                  </div>
-                )}
-                <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/85 to-transparent">
-                  <p className="text-[13px] font-extrabold text-white leading-tight truncate">{item.title}</p>
-                  <p className="text-[11px] text-white/70 truncate mt-0.5">{item.artist}</p>
-                </div>
-                <span className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-white/90 text-black flex items-center justify-center shadow-md">
-                  {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 fill-current" />}
-                </span>
-              </motion.button>
-            );
+        {playFailed && <p role="alert" className="text-sm text-zinc-300">Unable to start playback. Tap a track to retry.</p>}
+        <AccentRail>
+          {recommended.slice(0,14).map(item=>{
+            const current = extractYTVideoId(currentSong?.audio_url)===item.id || currentSong?.id===item.id;
+            return <AccentRow compact key={item.id} song={item} current={current} playing={isPlaying}
+              onPlay={()=>current ? togglePlay() : handlePlayRecommended(item)}>
+              {loadingRecId===item.id && <Loader2 className="size-4 animate-spin"/>}
+            </AccentRow>;
           })}
-        </div>
+        </AccentRail>
       </div>
-
-      {/* Recently played (compact row) — keeps the feature without the old tab */}
       </>}
       {!link && tab === 'For you' && recentSongs.length > 0 && (
         <div className="px-4 pt-6">
@@ -470,28 +323,11 @@ export const Home: React.FC = () => {
               See all
             </button>
           </div>
-          <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
-            {recentSongs.slice(0, 12).map((song) => (
-              <button
-                key={`rp-${song.id}`}
-                onClick={() => playSong(song, recentSongs)}
-                className="relative w-[38%] max-w-[180px] aspect-square flex-shrink-0 rounded-2xl overflow-hidden active:scale-[0.97] transition-transform group"
-              >
-                {resolveCover(song) ? (
-                  <img src={enhanceCoverUrl(resolveCover(song)) ?? ''} alt="" loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                ) : (
-                  <div className="w-full h-full bg-zinc-800 flex items-center justify-center"><Music2 className="h-7 w-7 text-zinc-500" /></div>
-                )}
-                <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/85 to-transparent">
-                  <p className="text-[12px] font-bold text-white truncate">{song.title}</p>
-                  <p className="text-[10px] text-white/70 truncate">{song.artist?.name ?? 'Unknown Artist'}</p>
-                </div>
-                <span className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-white/90 text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                  {currentSong?.id === song.id && isPlaying ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5 fill-current" />}
-                </span>
-              </button>
-            ))}
-          </div>
+          <AccentRail>
+            {recentSongs.slice(0,12).map(song=><AccentRow key={song.id} compact song={song}
+              current={currentSong?.id===song.id} playing={isPlaying}
+              onPlay={()=>currentSong?.id===song.id ? togglePlay() : playSong(song,recentSongs)}/>)}
+          </AccentRail>
         </div>
       )}
 
