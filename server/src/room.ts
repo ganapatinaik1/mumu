@@ -21,7 +21,7 @@ export function transition(room: Room, actor: string, input: any, now: number) {
     return { status: 409 };
   }
   const queue = input?.queue ?? prev?.queue ?? [input?.song];
-  if (!(prev || actor === room.host_id) || !Array.isArray(queue) || !queue.length || queue.length > 100 ||
+  if (!(prev || actor === room.host_id || (modern && actor === room.guest_id && input.type === 'track')) || !Array.isArray(queue) || !queue.length || queue.length > 100 ||
       !queue.every(s => typeof s?.id === 'string' && typeof s.title === 'string'
         && typeof s.audio_url === 'string' && (/^ytmusic:\/\/[\w-]{11}$/.test(s.audio_url) || /^https:\/\/(?:mumu\.undo\.it\/(?:storage\/.+|api\/ytmusic\/stream\/[\w-]{11})|(?:music\.|www\.)?youtube\.com\/watch\?v=[\w-]{11}|youtu\.be\/[\w-]{11})$/.test(s.audio_url))
         && (!s.compressed_audio_url || /^https:\/\/mumu\.undo\.it\/storage\//.test(s.compressed_audio_url))) ||

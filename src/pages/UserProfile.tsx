@@ -5,40 +5,8 @@ import { User, Calendar, ArrowLeft, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getPublicProfile } from '../services/users';
 import { FriendButton } from '../components/social/FriendButton';
-import { useFriends } from '../hooks/useFriends';
 import { useAuth } from '../hooks/useAuth';
 
-
-const FriendsList: React.FC<{ userId: string }> = ({ userId }) => {
-  const { friends, isLoading } = useFriends(userId);
-  const nav = useNavigate();
-
-  if (isLoading) return <div className="h-10 bg-neutral-900 rounded-xl animate-pulse" />;
-  if (friends.length === 0) return <p className="text-zinc-500 text-sm">No friends yet.</p>;
-
-  return (
-    <div className="flex flex-col gap-1">
-      {friends.map(({ friend }) => (
-        <button
-          key={friend.id}
-          onClick={() => nav(`/user/${friend.username}`)}
-          className="flex items-center gap-3 p-3 rounded-xl active:bg-white/5 transition-colors text-left"
-        >
-          <div className="w-10 h-10 rounded-full overflow-hidden bg-neutral-800 flex-shrink-0 flex items-center justify-center border border-white/5">
-            {friend.avatar_url
-              ? <img src={friend.avatar_url} alt="" className="w-full h-full object-cover" />
-              : <User className="h-4 w-4 text-zinc-500" />
-            }
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-white truncate">{friend.display_name || friend.username}</p>
-            <p className="text-xs text-zinc-500">@{friend.username}</p>
-          </div>
-        </button>
-      ))}
-    </div>
-  );
-};
 
 export const UserProfile: React.FC = () => {
   const { username } = useParams<{ username: string }>();
@@ -111,14 +79,6 @@ export const UserProfile: React.FC = () => {
         )}
       </div>
 
-      {/* Friends */}
-      <section className="px-4">
-        <div className="flex items-center gap-2 mb-3">
-          <Users className="h-4 w-4 text-zinc-400" />
-          <h2 className="text-sm font-bold text-white">Friends</h2>
-        </div>
-        <FriendsList userId={profile.id} />
-      </section>
     </div>
   );
 };

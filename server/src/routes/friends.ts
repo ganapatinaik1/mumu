@@ -34,14 +34,15 @@ const FRIENDSHIP_SELECT = `
 // GET /api/friends?userId=...
 router.get('/', requireAuth, async (req: AuthRequest, res: Response) => {
   const me = req.user!.id;
-  const targetUserId = String(req.query.userId || me);
+  if (req.query.userId !== undefined && req.query.userId !== me) {
+    return void res.status(403).json({ error: 'Friend lists are private' });
+  }
   try {
     const { rows } = await pool.query(
       `${FRIENDSHIP_SELECT}
        WHERE (f.requester_id = $1 OR f.addressee_id = $1)
-         AND ($1 = $2 OR f.status = 'accepted')
        ORDER BY f.created_at DESC`,
-      [targetUserId, me]
+      [me]
     );
     res.json({ friendships: rows });
   } catch (err) {
