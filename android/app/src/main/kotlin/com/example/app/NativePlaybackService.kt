@@ -27,6 +27,7 @@ class NativePlaybackService : MediaSessionService() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var player: ExoPlayer
     private var session: MediaSession? = null
+    private var meter: ListenMeter? = null
     private var token: String? = null
     private var emit: ((JSObject) -> Unit)? = null
 
@@ -47,6 +48,7 @@ class NativePlaybackService : MediaSessionService() {
             .build()
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
+                if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) meter?.discontinuity()
                 snapshot()
                 handler.removeCallbacks(tick)
                 if (player.isPlaying) handler.postDelayed(tick, 300)
@@ -67,6 +69,7 @@ class NativePlaybackService : MediaSessionService() {
 
     private fun snapshot(control: String? = null) {
         val key = token ?: return
+        meter?.sample(player)
         val state = JSObject()
         state.put("token", key)
         state.put("position", player.currentPosition.coerceAtLeast(0) / 1000.0)
@@ -102,13 +105,14 @@ class NativePlaybackService : MediaSessionService() {
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) = seekTo(positionMs)
     }
 
-    fun open(key: String, url: String, metadata: MediaMetadata, volume: Float, listener: (JSObject) -> Unit) {
+    fun open(key: String, url: String, metadata: MediaMetadata, volume: Float, info: JSObject?, listener: (JSObject) -> Unit) {
         val uri = Uri.parse(url)
         require(uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null)
         token = null
         player.pause()
         player.volume = volume.coerceIn(0f, 1f)
         player.setMediaItem(MediaItem.Builder().setMediaId(key).setUri(uri).setMediaMetadata(metadata).build())
+        meter = info?.takeIf { it.has("video") }?.let { ListenMeter(applicationContext,it) }
         emit = listener
         token = key
         player.prepare()

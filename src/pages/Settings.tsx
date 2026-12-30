@@ -1,3 +1,4 @@
+import { androidData, profile } from '../services/nativeData';
 import { searchHistoryKey } from '../hooks/useSearchHistory';
 import { useLyricsProvider } from '../hooks/useLyricsProvider';
 import { apiFetch } from '../services/api';
@@ -141,6 +142,7 @@ export const Settings: React.FC = () => {
     localStorage.removeItem('mumu:lyrics-provider:'+user?.id);
     localStorage.removeItem('mumu:pending-listens:'+user?.id);
     localStorage.removeItem('mumu:listens:'+user?.id);
+    if (androidData && user) await profile(user.id,'purge').catch(console.warn);
     await signOut();
     await clearAllCache().catch(console.warn);
     window.location.replace('/login');

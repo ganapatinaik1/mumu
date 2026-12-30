@@ -1,3 +1,5 @@
+import { androidData, connect, profile, data } from '../services/nativeData';
+import { useAuth } from '../hooks/useAuth';
 import { audio, setSource, subscribeEngine, usingNative } from '../playback/transport';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 const MediaSessionNative = Capacitor.getPlatform() === 'android'
@@ -50,7 +52,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const native = React.useSyncExternalStore(subscribeEngine,usingNative);
-  const { audioQuality, offlineCacheEnabled } = useSettings();
+  const {user, loading:authLoading} = useAuth();
+  const account = user?.id;
+  const { audioQuality, offlineCacheEnabled, cacheLimitBytes } = useSettings();
   const { setAccentFromHex } = useAccentTheme();
 
   // Resolve audio URL with cache-first priority:
@@ -131,6 +135,61 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   const currentSong = currentIndex >= 0 && currentIndex < queue.length
     ? queue[currentIndex]
     : null;
+
+  const restoring = useRef<{id:string;position:number}|null>(null);
+  const owner = useRef(account);
+  useEffect(()=>{
+    if (!androidData) return;
+    if (owner.current !== account) {
+      owner.current = account;
+      restoring.current = null;
+      audio.reset();
+      setQueue([]);
+      setCurrentIndex(-1);
+    }
+    if (!account) {
+      if (!authLoading) void data.run({op:'logout'}).catch(console.warn);
+      return;
+    }
+    let cancelled = false;
+    type Saved = {queue:Song[];index:number;position:number;repeat:RepeatMode;shuffle:boolean};
+    void profile<{value?:Saved}>(account,'restore').then(({value})=>{
+      if (cancelled || queue_ref.current.length || !value?.queue?.[value.index]?.audio_url) return;
+      restoring.current = {id:value.queue[value.index].id,position:value.position};
+      setRepeatMode(value.repeat);
+      setIsShuffle(value.shuffle);
+      setQueue(value.queue);
+      setCurrentIndex(value.index);
+    }).catch(()=>{});
+    return ()=>{cancelled=true;};
+  },[account,authLoading]);
+
+  useEffect(()=>{
+    if (!androidData || !account || !currentSong || owner.current!==account) return;
+    let last = 0;
+    function save() {
+      if (!audio.src || restoring.current || lastPlayedSongIdRef.current!==currentSong?.id) return;
+      last = Date.now();
+      const start = Math.max(0,currentIndex-25);
+      const tracks = queue.slice(start,start+100);
+      // Never persist resolved stream identities or object URLs.
+      if (tracks.some(t=>/^(blob:|data:)|googlevideo\.com|[?&](token|signature|sig)=/i.test(
+        [t.audio_url,t.compressed_audio_url].join(' ')))) return;
+      void profile(account!,'save',{value:{queue:tracks,index:currentIndex-start,
+        position:audio.ended ? 0 : audio.currentTime,repeat:repeatMode,shuffle:isShuffle}}).catch(()=>{});
+    }
+    const tick = ()=>{ if (Date.now()-last>=10000) save(); };
+    const events = ['pause','seeked','playing','ended'];
+    events.forEach(name=>audio.addEventListener(name,save));
+    audio.addEventListener('timeupdate',tick);
+    document.addEventListener('visibilitychange',save);
+    save();
+    return ()=>{
+      events.forEach(name=>audio.removeEventListener(name,save));
+      audio.removeEventListener('timeupdate',tick);
+      document.removeEventListener('visibilitychange',save);
+    };
+  },[account,queue,currentIndex,currentSong,repeatMode,isShuffle]);
 
   // Update global accent theme when song changes
   useEffect(() => {
@@ -327,7 +386,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     let cancelled = false;
 
     // A queue edit must not re-resolve or restart the active recording.
-    resolveAudioUrl(song).then(async url => {
+    Promise.all([resolveAudioUrl(song),account ? connect(account) : false]).then(async ([url,connected]) => {
       if (cancelled) {
         if (url.startsWith('blob:')) URL.revokeObjectURL(url);
         return;
@@ -338,7 +397,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         pendingCacheRef.current = {songId:song.id,url,quality:audioQuality};
       }
       if (url.startsWith('blob:')) activeBlobUrlRef.current = url;
-      setSource(url,song);
+      setSource(url,song,connected && account ? {account,song,video:extractYTVideoId(song.audio_url)||undefined,
+        cache:offlineCacheEnabled,quality:audioQuality,limit:cacheLimitBytes} : undefined);
+      const resume = restoring.current;
+      restoring.current = null;
+      if (resume?.id===song.id) {
+        pendingPlay.current = false;
+        audio.currentTime = resume.position;
+        setCurrentTime(resume.position);
+        return;
+      }
       pendingPlay.current = !audio.native;
       setIsPlaying(true);
       if (!song.audio_url?.startsWith('ytmusic://')) incrementPlayCount(song.id);
@@ -356,7 +424,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       cancelled = true;
       pendingPlay.current = false;
     };
-  }, [currentIndex, queue, audioQuality, offlineCacheEnabled, resolveAudioUrl, preloadNextTrack]); // eslint-disable-line
+  }, [account, currentIndex, queue, audioQuality, offlineCacheEnabled, resolveAudioUrl, preloadNextTrack]); // eslint-disable-line
 
   const playSong = useCallback((song: Song, newQueue?: Song[]) => {
     const q = newQueue ?? [song];

@@ -1,3 +1,4 @@
+import { collection } from '../services/nativeData';
 import { AccentRow } from './songs/AccentList';
 import React from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -26,7 +27,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     initialPageParam:'',
     queryFn: async ({pageParam}):Promise<BrowsePageResult> => {
       if (pageParam) return continuePage(pageParam);
-      const result = await (kind === 'artist' ? ytArtistPage(id!) : kind === 'album' ? ytAlbumPage(id!) : ytPlaylistPage(id!));
+      const result = await collection(user?.id,kind+':'+id,()=>kind === 'artist' ? ytArtistPage(id!) : kind === 'album' ? ytAlbumPage(id!) : ytPlaylistPage(id!));
       if (!result.found) throw new Error('This '+kind+' is unavailable or private. Check your music account and retry.');
       return result;
     },
