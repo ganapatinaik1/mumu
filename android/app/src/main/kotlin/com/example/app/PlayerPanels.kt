@@ -23,15 +23,9 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun QueueDrawer(p:PlayerModel,accent:Color,send:Dispatch,dismiss:()->Unit) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded=true)
-    ModalBottomSheet(onDismissRequest=dismiss,sheetState=sheet,containerColor=Color(0xff17171c),
-        contentColor=Color.White,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp)) {
-        Column(Modifier.fillMaxHeight(.82f).padding(horizontal=16.dp)) {
-            Text("Play queue",fontWeight=FontWeight.Bold,fontSize=22.sp)
-            QueuePanel(p,accent,send)
-        }
+    MuMuBottomSheet("Play queue",dismiss,Modifier.fillMaxHeight(.82f)) {
+        QueuePanel(p,accent,send)
     }
 }
 

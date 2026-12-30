@@ -46,8 +46,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-private val ink = Color(0xff0b0b10)
-internal val muted = Color.White.copy(alpha=.66f)
+private val ink = MuMu.ink
+internal val muted = MuMu.muted
 internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
 
 @Composable internal fun Action(icon:ImageVector,label:String,tint:Color=Color.White,size:Int=25,click:()->Unit) {
@@ -127,73 +127,76 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
             else -> open(Panel.Player)
         }
     }
-    MaterialTheme(colorScheme=darkColorScheme(primary=accent,onPrimary=ink,onSurface=Color.White)) {
-        CompositionLocalProvider(LocalContentColor provides Color.White) {
-            Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Bottom) {
-                if (p.friend.isNotBlank()) Row(Modifier.fillMaxWidth().height(40.dp).clip(CircleShape)
-                    .background(lerp(ink,tone,.36f)).padding(start=16.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("Listening with "+p.friend,Modifier.weight(1f),fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    TextButton(onClick={send("leave","")}) { Text("Leave") }
-                }
-                Box(Modifier.fillMaxWidth().height(64.dp).clip(CircleShape)
-                    .background(Brush.horizontalGradient(listOf(lerp(ink,tone,.43f),Color(0xff19191e))))
-                    .swipes { when(it) { "up" -> expanded=true; "down" -> Unit; else -> send(it,"") } }
-                    .clickable { expanded=true }) {
-                    Row(Modifier.fillMaxSize().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Cover(p.track,Modifier.size(48.dp).clip(CircleShape)) { bitmap=it }
-                        Names(p.track,Modifier.weight(1f).padding(horizontal=10.dp))
-                        Action(Icons.Default.SkipPrevious,"Previous") { send("prev","") }
-                        Action(if (p.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            if (p.playing) "Pause" else "Play",size=32) { send("toggle","") }
-                        Action(Icons.Default.SkipNext,"Next") { send("next","") }
+    MuMuTheme(accent) {
+        MuMuPlayerBar(p,clock,tone,accent,send,expand={ expanded=true },onBitmap={ bitmap=it })
+        val reveal = animateFloatAsState(if(expanded) 1f else 0f,tween(if(expanded) 290 else 200),label="player reveal")
+        if (expanded || reveal.value>0f) Dialog(onDismissRequest={back()},properties=DialogProperties(
+            usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnClickOutside=false)) {
+            val wash by animateColorAsState(if (p.accent.isNotBlank()) fallback else tone,tween(450),label="color wash")
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                translationY=(1f-reveal.value)*size.height*.20f
+                alpha=reveal.value
+            }.background(Color(0xff0a0a0c))) {
+                if (android.os.Build.VERSION.SDK_INT>=31 && p.track.art.startsWith("https://")) {
+                    Crossfade(p.track.art,Modifier.matchParentSize(),animationSpec=tween(400),label="art backdrop") { url ->
+                        AsyncImage(url,null,Modifier.fillMaxSize().scale(1.25f).blur(64.dp),
+                            alpha=.7f,contentScale=ContentScale.Crop)
                     }
-                    MiniProgress(clock,accent,Modifier.align(Alignment.BottomCenter),send)
                 }
-            }
-            val reveal = animateFloatAsState(if(expanded) 1f else 0f,tween(if(expanded) 290 else 200),label="player reveal")
-            if (expanded || reveal.value>0f) Dialog(onDismissRequest={back()},properties=DialogProperties(
-                usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnClickOutside=false)) {
-                val wash by animateColorAsState(if (p.accent.isNotBlank()) fallback else tone,tween(450),label="color wash")
-                Box(Modifier.fillMaxSize().graphicsLayer {
-                    translationY=(1f-reveal.value)*size.height*.20f
-                    alpha=reveal.value
-                }.background(Color(0xff0a0a0c))) {
-                    if (android.os.Build.VERSION.SDK_INT>=31 && p.track.art.startsWith("https://")) {
-                        Crossfade(p.track.art,Modifier.matchParentSize(),animationSpec=tween(400),label="art backdrop") { url ->
-                            AsyncImage(url,null,Modifier.fillMaxSize().scale(1.25f).blur(64.dp),
-                                alpha=.7f,contentScale=ContentScale.Crop)
-                        }
-                    }
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                        0f to wash.copy(.55f),.28f to wash.copy(.22f),
-                        .65f to Color(0xff08080a).copy(.88f),1f to Color(0xff060607).copy(.98f)
-                    )).background(Color.Black.copy(.1f)))
-                    Crossfade(if(panel==Panel.Queue) Panel.Player else panel,
-                        animationSpec=tween(185),label="player options") { page ->
-                        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()
-                            .padding(horizontal=if(page==Panel.Player) 0.dp else 20.dp)) {
-                            if (page==Panel.Player) {
-                                PlayerHeader(p,::back)
-                                PlayerBody(p,clock,wash,send,::open,::back,showingLyrics,lyrics)
-                                if (panel==Panel.Queue) QueueDrawer(p,wash,send) { back() }
-                            } else {
-                                Row(Modifier.fillMaxWidth().height(60.dp).swipes { if (it=="down") back() },
-                                    verticalAlignment=Alignment.CenterVertically) {
-                                    Glyph(R.drawable.player_chevron_down,"Back",24) { back() }
-                                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
-                                        Text(when(page) {
-                                            Panel.Menu -> "Track options"
-                                            else -> "Add to playlist"
-                                        },fontWeight=FontWeight.SemiBold)
-                                    }
-                                    Spacer(Modifier.width(48.dp))
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to wash.copy(.55f),.28f to wash.copy(.22f),
+                    .65f to Color(0xff08080a).copy(.88f),1f to Color(0xff060607).copy(.98f)
+                )).background(Color.Black.copy(.1f)))
+                Crossfade(if(panel==Panel.Queue) Panel.Player else panel,
+                    animationSpec=tween(185),label="player options") { page ->
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()
+                        .padding(horizontal=if(page==Panel.Player) 0.dp else 20.dp)) {
+                        if (page==Panel.Player) {
+                            PlayerHeader(p,::back)
+                            PlayerBody(p,clock,wash,send,::open,::back,showingLyrics,lyrics)
+                            if (panel==Panel.Queue) QueueDrawer(p,wash,send) { back() }
+                        } else {
+                            Row(Modifier.fillMaxWidth().height(60.dp).swipes { if (it=="down") back() },
+                                verticalAlignment=Alignment.CenterVertically) {
+                                Glyph(R.drawable.player_chevron_down,"Back",24) { back() }
+                                Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                                    Text(when(page) {
+                                        Panel.Menu -> "Track options"
+                                        else -> "Add to playlist"
+                                    },fontWeight=FontWeight.SemiBold)
                                 }
-                                OptionsPanel(p,page,showingLyrics,send,::open)
+                                Spacer(Modifier.width(48.dp))
                             }
+                            OptionsPanel(p,page,showingLyrics,send,::open)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable internal fun MuMuPlayerBar(p:PlayerModel,clock:StateFlow<ClockState>,tone:Color,accent:Color,
+    send:Dispatch,expand:()->Unit,onBitmap:(android.graphics.Bitmap)->Unit) {
+    Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Bottom) {
+        if (p.friend.isNotBlank()) Row(Modifier.fillMaxWidth().height(40.dp).clip(CircleShape)
+            .background(lerp(ink,tone,.36f)).padding(start=16.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text("Listening with "+p.friend,Modifier.weight(1f),fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            TextButton(onClick={send("leave","")}) { Text("Leave") }
+        }
+        Box(Modifier.fillMaxWidth().height(64.dp).clip(CircleShape)
+            .background(Brush.horizontalGradient(listOf(lerp(ink,tone,.43f),Color(0xff19191e))))
+            .swipes { when(it) { "up" -> expand(); "down" -> Unit; else -> send(it,"") } }
+            .clickable { expand() }) {
+            Row(Modifier.fillMaxSize().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                Cover(p.track,Modifier.size(48.dp).clip(CircleShape)) { onBitmap(it) }
+                Names(p.track,Modifier.weight(1f).padding(horizontal=10.dp))
+                Action(Icons.Default.SkipPrevious,"Previous") { send("prev","") }
+                Action(if (p.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    if (p.playing) "Pause" else "Play",size=32) { send("toggle","") }
+                Action(Icons.Default.SkipNext,"Next") { send("next","") }
+            }
+            MiniProgress(clock,accent,Modifier.align(Alignment.BottomCenter),send)
         }
     }
 }
