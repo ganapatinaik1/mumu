@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
-import {useLyricsProvider} from './useLyricsProvider';
 import {lookupLyrics, lrclib, customEndpoint, LyricsRateLimit} from '../services/lyricsLookup';
+
+const lyricsEndpoint = customEndpoint || lrclib;
 
 type Line = {at:number|null;text:string};
 function parseLyrics(raw:string):Line[] {
@@ -21,9 +22,7 @@ function parseLyrics(raw:string):Line[] {
   return timed.length ? timed.sort((a,b)=>a.at!-b.at!) : plain;
 }
 
-export function useTrackLyrics(userId:string,storageKey:string,open:boolean,title:string,artistName:string,duration:number) {
-  const {provider,selectProvider} = useLyricsProvider(userId);
-  const lyricsEndpoint = provider==='lrclib' ? lrclib : provider==='custom' ? customEndpoint : undefined;
+export function useTrackLyrics(storageKey:string,open:boolean,title:string,artistName:string,duration:number) {
   const [lines,setLines] = useState<Line[]>([]);
   const [status,setStatus] = useState('');
   const [attempt,retry] = useState(0);
@@ -31,7 +30,6 @@ export function useTrackLyrics(userId:string,storageKey:string,open:boolean,titl
   useEffect(()=>{
     if (!open) return;
     setLines([]);
-    if (!lyricsEndpoint) return setStatus('');
     const controller = new AbortController();
     const timer = window.setTimeout(()=>{
       controller.abort();
@@ -49,6 +47,6 @@ export function useTrackLyrics(userId:string,storageKey:string,open:boolean,titl
       if (!controller.signal.aborted) setStatus(reason instanceof LyricsRateLimit ? reason.message : 'Could not reach the lyrics service.');
     }).finally(()=>window.clearTimeout(timer));
     return ()=>{controller.abort();window.clearTimeout(timer);};
-  },[open,storageKey,title,artistName,duration,attempt,lyricsEndpoint]);
-  return {provider,selectProvider,lyricsEndpoint,lines,status,retry};
+  },[open,storageKey,title,artistName,duration,attempt]);
+  return {lines,status,retry};
 }

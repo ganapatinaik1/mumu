@@ -42,8 +42,6 @@ internal class PlayerModel(json:JSONObject) {
 internal class LyricsModel(json:JSONObject=JSONObject()) {
     val id = json.optString("id")
     val status = json.optString("status")
-    val enabled = json.optBoolean("enabled")
-    val custom = json.optBoolean("custom")
     val lines = json.optJSONArray("lines").rows {
         Verse(if (it.isNull("at")) null else it.getDouble("at").toFloat(),it.getString("text"))
     }
