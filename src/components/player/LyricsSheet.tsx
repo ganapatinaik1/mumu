@@ -1,4 +1,4 @@
-import {lookupLyrics, lyricsEndpoint} from '../../services/lyricsLookup';
+import {lookupLyrics, lrclib, customEndpoint, LyricsRateLimit} from '../../services/lyricsLookup';
 import {useEffect, useRef, useState} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
@@ -34,14 +34,25 @@ export function LyricsSheet(props:Props) {
   const id = extractYTVideoId(props.streamingUrl) || props.trackId;
   if (!user) return null;
   const storageKey = 'mumu:lyrics:'+user.id+':'+id;
-  return <LocalLyrics key={storageKey} {...props} storageKey={storageKey}/>;
+  return <LocalLyrics providerKey={'mumu:lyrics-provider:'+user.id} key={storageKey} {...props} storageKey={storageKey}/>;
 }
 
-function LocalLyrics({duration,open,onClose,title,artistName,accentRgb,currentTime=0,storageKey}:Props & {storageKey:string}) {
+function LocalLyrics({providerKey,duration,open,onClose,title,artistName,accentRgb,currentTime=0,storageKey}:Props & {storageKey:string;providerKey:string}) {
   const {seek} = usePlayer();
   const [local,setLocal] = useState<Line[]>(()=>{
     try { return parseLyrics(localStorage.getItem(storageKey) || ''); } catch { return []; }
   });
+  const [provider,setProvider] = useState(()=>{
+    try { return localStorage.getItem(providerKey) || 'off'; } catch { return 'off'; }
+  });
+  const lyricsEndpoint = provider==='lrclib' ? lrclib : provider==='custom' ? customEndpoint : undefined;
+  function selectProvider(value:string) {
+    try {
+      localStorage.setItem(providerKey,value);
+      setProvider(value);
+      setError('');
+    } catch { setError('Could not save lyrics settings.'); }
+  }
   const [remote,setRemote] = useState<Line[]>([]);
   const [status,setStatus] = useState('');
   const [attempt,retry] = useState(0);
@@ -49,14 +60,14 @@ function LocalLyrics({duration,open,onClose,title,artistName,accentRgb,currentTi
   useEffect(()=>{
     if (!open || local.length) return;
     setRemote([]);
-    if (!lyricsEndpoint) return setStatus('Automatic lyrics need a configured lyrics service.');
+    if (!lyricsEndpoint) return setStatus('');
     const controller = new AbortController();
     const timer = window.setTimeout(()=>{
       controller.abort();
       setStatus('Lyrics request timed out.');
     },10000);
     setStatus('Looking for lyrics…');
-    lookupLyrics(storageKey,title,artistName,duration,controller.signal).then(raw=>{
+    lookupLyrics(lyricsEndpoint,storageKey,title,artistName,duration,controller.signal).then(raw=>{
       if (controller.signal.aborted) return;
       const parsed = raw ? parseLyrics(raw) : [];
       if (parsed.length && parsed.length<=3000) {
@@ -64,11 +75,11 @@ function LocalLyrics({duration,open,onClose,title,artistName,accentRgb,currentTi
         setStatus('');
         setFollow(true);
       } else setStatus('No matching lyrics for this recording.');
-    }).catch(()=>{
-      if (!controller.signal.aborted) setStatus('Could not reach the lyrics service.');
+    }).catch(reason=>{
+      if (!controller.signal.aborted) setStatus(reason instanceof LyricsRateLimit ? reason.message : 'Could not reach the lyrics service.');
     }).finally(()=>window.clearTimeout(timer));
     return ()=>{controller.abort();window.clearTimeout(timer);};
-  },[open,local,storageKey,title,artistName,duration,attempt]);
+  },[open,local,storageKey,title,artistName,duration,attempt,lyricsEndpoint]);
   const [error,setError] = useState('');
   const [draft,setDraft] = useState<string|null>(null);
   useBackDismiss(open && draft !== null,()=>setDraft(null));
@@ -154,6 +165,16 @@ function LocalLyrics({duration,open,onClose,title,artistName,accentRgb,currentTi
             <div className="px-6">
               <h2 className="text-xl font-bold truncate text-white">{title}</h2>
               <p className="text-sm text-zinc-400 truncate">{artistName}</p>
+              <details key={provider} open={!lyricsEndpoint && !local.length} className="mt-3 text-sm text-white/80">
+                <summary className="font-medium">Lyrics settings · {lyricsEndpoint ? provider==='lrclib' ? 'LRCLIB' : 'Custom' : 'Off'}</summary>
+                <p className="mt-2">When you open Lyrics, MuMu sends the song title and artist to the selected service. Imported lyrics take priority.</p>
+                <p className="mt-1">Lyrics may be copyrighted. <a className="underline" href="https://lrclib.net/terms" target="_blank" rel="noreferrer">LRCLIB terms</a></p>
+                <div className="flex flex-wrap gap-4 py-2 text-white">
+                  {provider!=='lrclib' && <button className="rounded-full bg-white text-black px-4 py-2" onClick={()=>selectProvider('lrclib')}>Enable LRCLIB</button>}
+                  {customEndpoint && provider!=='custom' && <button onClick={()=>selectProvider('custom')}>Use custom service</button>}
+                  {lyricsEndpoint && <button onClick={()=>selectProvider('off')}>Turn off automatic lyrics</button>}
+                </div>
+              </details>
               {!lines.length && status && <p role="status" className="text-sm text-white/75 mt-4">{status}
                 {lyricsEndpoint && status!=='Looking for lyrics…' && <button className="ml-3 text-white underline" onClick={()=>retry(n=>n+1)}>Retry</button>}
               </p>}
