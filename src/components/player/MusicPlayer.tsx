@@ -1,7 +1,7 @@
 import { ComposePlayer, hasCompose } from './ComposePlayer';
 import React, { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Play, Pause, SkipBack, SkipForward, Music, Users, X } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Music, Users, X, LoaderCircle } from 'lucide-react';
 import { usePlayer } from '../../hooks/usePlayer';
 import { usePlayerTime } from '../../contexts/PlayerContext';
 import { useSync } from '../../contexts/SyncContext';
@@ -47,7 +47,7 @@ export const MusicPlayer: React.FC = () => {
 
 const WebPlayer: React.FC = () => {
   const {
-    currentSong, isPlaying,
+    currentSong, isPlaying, isLoadingTrack,
     togglePlay, next, prev, seek,
   } = usePlayer();
   const { currentTime, duration } = usePlayerTime();
@@ -151,7 +151,9 @@ const WebPlayer: React.FC = () => {
                 onClick={togglePlay}
                 className="p-2 text-white active:text-white transition-colors active:scale-90"
               >
-                {isPlaying
+                {isLoadingTrack
+                  ? <LoaderCircle aria-label="Loading track, pause" className="h-5 w-5 motion-safe:animate-spin" />
+                  : isPlaying
                   ? <Pause className="h-5 w-5 fill-current" />
                   : <Play className="h-5 w-5 fill-current translate-x-[2px]" />
                 }

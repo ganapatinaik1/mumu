@@ -133,11 +133,11 @@ export function ComposePlayer({onFailure}:{onFailure:()=>void}) {
 
   useLayoutEffect(()=>{
     if (!ready) return;
-    update('state',{revision,index:player.currentIndex,playing:player.isPlaying,
+    update('state',{revision,index:player.currentIndex,playing:player.isPlaying,loading:player.isLoadingTrack,
       shuffle:player.isShuffle,repeat:player.repeatMode,error:player.playbackError||'',accent:accentHex,
       favorite,friend,queue:player.queue.map(t=>({id:t.id,title:t.title,artist:t.artist?.name||'Unknown Artist',art:resolveCover(t)||''})),
       playlists:playlists?.filter(t=>!t.is_system).map(({id,name})=>({id,name}))||[]});
-  },[ready,update,revision,player.queue,player.currentIndex,player.isPlaying,player.isShuffle,player.repeatMode,
+  },[ready,update,revision,player.queue,player.currentIndex,player.isPlaying,player.isLoadingTrack,player.isShuffle,player.repeatMode,
     player.playbackError,accentHex,favorite,friend,playlists]);
 
   useEffect(()=>{

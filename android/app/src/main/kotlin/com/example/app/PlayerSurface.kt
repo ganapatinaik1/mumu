@@ -3,6 +3,12 @@ package com.example.app
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.*
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
@@ -195,8 +201,16 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
                 Cover(p.track,Modifier.size(48.dp).clip(CircleShape)) { onBitmap(it) }
                 Names(p.track,Modifier.weight(1f).padding(horizontal=10.dp))
                 Action(Icons.Default.SkipPrevious,"Previous") { send("prev","") }
-                Action(if (p.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    if (p.playing) "Pause" else "Play",size=32) { send("toggle","") }
+                IconButton(onClick={send("toggle","")}) {
+                    if (p.loading) {
+                        Box(Modifier.size(30.dp).semantics { contentDescription="Loading track, pause" },
+                            contentAlignment=Alignment.Center) {
+                            CircularProgressIndicator(Modifier.fillMaxSize(),color=accent,strokeWidth=2.dp)
+                            Icon(Icons.Default.Pause,null,Modifier.size(16.dp))
+                        }
+                    } else Icon(if (p.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (p.playing) "Pause" else "Play",Modifier.size(32.dp))
+                }
                 Action(Icons.Default.SkipNext,"Next") { send("next","") }
             }
             MiniProgress(clock,accent,Modifier.align(Alignment.BottomCenter),send)
@@ -321,9 +335,21 @@ internal fun stamp(value:Float):String {
     }
 }
 
+// Animate only while waiting. The filled track still represents the real playback position.
+@Composable private fun LoadingPulse(color:Color,modifier:Modifier) {
+    val pulse=rememberInfiniteTransition(label="buffering")
+    val strength by pulse.animateFloat(.18f,.84f,
+        infiniteRepeatable(tween(740),RepeatMode.Reverse),label="pulse")
+    val light=lerp(color,Color.White,.42f)
+    Canvas(modifier.semantics { contentDescription="Loading track" }) {
+        drawRoundRect(Brush.horizontalGradient(listOf(light.copy(.22f),light,light.copy(.22f))),
+            cornerRadius=androidx.compose.ui.geometry.CornerRadius(size.height/2),alpha=strength)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun Scrubber(track:String,clock:StateFlow<ClockState>,send:Dispatch,
-    accent:Color=MaterialTheme.colorScheme.primary) {
+    accent:Color=MaterialTheme.colorScheme.primary,loading:Boolean=false) {
     val time by clock.collectAsState()
     var dragging by remember(track) { mutableStateOf<Float?>(null) }
     val end=time.duration.coerceAtLeast(0f)
@@ -344,6 +370,7 @@ internal fun stamp(value:Float):String {
             BoxWithConstraints(Modifier.fillMaxWidth().height(8.dp).background(Color.White.copy(.1f),CircleShape)) {
                 val fraction=((dragging ?: animated.value)/end.coerceAtLeast(1f)).coerceIn(0f,1f)
                 Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(fill,CircleShape))
+                if (loading && dragging==null) LoadingPulse(fill,Modifier.matchParentSize())
                 if (dragging!=null) Box(Modifier.align(Alignment.CenterStart)
                     .offset { IntOffset((constraints.maxWidth*fraction).toInt()-7.dp.roundToPx(),0) }
                     .requiredSize(14.dp).background(Color.White,CircleShape))
@@ -370,13 +397,13 @@ internal fun stamp(value:Float):String {
     if(p.error.isNotBlank()) Text(p.error,Modifier.fillMaxWidth(.85f).padding(vertical=8.dp)
         .background(Color(0x507f1d1d),RoundedCornerShape(12.dp)).padding(10.dp),color=Color(0xfffca5a5),fontSize=12.sp)
     Spacer(Modifier.height(14.dp))
-    Column(Modifier.fillMaxWidth(.93f)) { Scrubber(p.track.id,clock,send,accent) }
+    Column(Modifier.fillMaxWidth(.93f)) { Scrubber(p.track.id,clock,send,accent,p.loading) }
     Spacer(Modifier.height(24.dp))
     Row(Modifier.widthIn(max=280.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,
         verticalAlignment=Alignment.CenterVertically) {
         Glyph(R.drawable.player_skip_back,"Previous",32) { send("prev","") }
-        Glyph(if(p.playing) R.drawable.player_pause else R.drawable.player_play,
-            if(p.playing) "Pause" else "Play",44,box=60) { send("toggle","") }
+        Glyph(if(p.playing || p.loading) R.drawable.player_pause else R.drawable.player_play,
+            if(p.playing || p.loading) "Pause" else "Play",44,box=60) { send("toggle","") }
         Glyph(R.drawable.player_skip_forward,"Next",32) { send("next","") }
     }
     Spacer(Modifier.height(32.dp))
