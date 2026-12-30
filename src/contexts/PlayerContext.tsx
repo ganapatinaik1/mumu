@@ -1,3 +1,4 @@
+import { audio, setSource } from '../playback/transport';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 const MediaSessionNative = Capacitor.getPlatform() === 'android'
   ? registerPlugin<any>('MediaSession') : null;
@@ -36,13 +37,6 @@ export const PlayerTimeContext = createContext<PlayerTimeContextType>({
 });
 
 export const usePlayerTime = () => useContext(PlayerTimeContext);
-
-// Single persistent Audio element — never recreated, never removed from DOM.
-// NO crossOrigin header: Supabase public storage doesn't require it and it
-// blocks HTTP range requests on some CDN configurations, causing full-file
-// downloads instead of byte-range streaming (which is why songs take 60s).
-export const audio = new Audio();
-audio.preload = 'none'; // Don't auto-download until play() is called
 
 export const notifySyncControl = (action: 'play' | 'pause') => {
   window.dispatchEvent(new CustomEvent('mumu-sync-control', { detail: { action } }));
@@ -354,8 +348,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
           preloadTimerRef.current = null;
         }
 
-        audio.preload = 'auto';
-        audio.src = url;
+        setSource(url, song);
 
         // Mark that we want to play as soon as first bytes arrive
         pendingPlay.current = true;

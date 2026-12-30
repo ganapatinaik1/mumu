@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { audio } from '../contexts/PlayerContext';
+import { audio } from '../playback/transport';
 import { usePlayer } from '../hooks/usePlayer';
 import { useAuth } from '../hooks/useAuth';
 import { enqueue, reconcile } from '../services/listeningQueue';
