@@ -1,3 +1,4 @@
+import { PlayerGlass } from './PlayerGlass';
 import {Capacitor, registerPlugin, type PluginListenerHandle} from '@capacitor/core';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {audio, subscribeEngine} from '../../playback/transport';
@@ -172,7 +173,11 @@ export function ComposePlayer({onFailure}:{onFailure:()=>void}) {
   },[ready,update]);
 
   return <>
-    <div ref={slot} className="w-[92%]" style={{height:friend?108:64}} aria-hidden="true"/>
+    <div ref={slot} className="relative w-[92%]" style={{height:friend?112:66}} aria-hidden="true">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[66px]">
+        <PlayerGlass cover={resolveCover(song)}/>
+      </div>
+    </div>
     {ready && <Clock id={song.id} update={update}/>}
     {ready && showLyrics && user && <Lines key={user.id+':'+song.id} song={song} userId={user.id} update={update} command={lyrics}/>}
   </>;

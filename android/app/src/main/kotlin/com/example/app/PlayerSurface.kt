@@ -193,32 +193,39 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
             Text("Listening with "+p.friend,Modifier.weight(1f),fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             TextButton(onClick={send("leave","")}) { Text("Leave") }
         }
-        Box(Modifier.fillMaxWidth().height(64.dp).clip(CircleShape)
-            .background(Brush.horizontalGradient(listOf(lerp(ink,tone,.43f),Color(0xff19191e))))
+        if (p.friend.isNotBlank()) Spacer(Modifier.height(6.dp))
+        // The page supplies the backdrop blur directly underneath this transparent pill.
+        Box(Modifier.fillMaxWidth().height(66.dp).clip(CircleShape)
             .swipes { when(it) { "up" -> expand(); "down" -> Unit; else -> send(it,"") } }
             .clickable { expand() }) {
-            Row(Modifier.fillMaxSize().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                Cover(p.track,Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))) { onBitmap(it) }
-                Names(p.track,Modifier.weight(1f).padding(horizontal=10.dp))
-                Action(Icons.Default.SkipPrevious,"Previous") { send("prev","") }
-                IconButton(onClick={send("toggle","")}) {
-                    if (p.loading) {
-                        Box(Modifier.size(30.dp).semantics { contentDescription="Loading track, pause" },
+            Row(Modifier.fillMaxSize().padding(start=13.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
+                val corners=RoundedCornerShape(10.dp)
+                Cover(p.track,Modifier.size(40.dp).shadow(5.dp,corners,spotColor=tone.copy(.25f)).clip(corners),onBitmap)
+                Column(Modifier.weight(1f).padding(start=12.dp,end=6.dp)) {
+                    Text(p.track.title,fontSize=13.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,
+                        maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(p.track.artist,fontSize=11.sp,lineHeight=14.sp,color=Color.White.copy(.5f),
+                        maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+                Glyph(R.drawable.player_skip_back,"Previous",16,Color.White.copy(.7f)) { send("prev","") }
+                if (p.loading) {
+                    IconButton(onClick={send("toggle","")}) {
+                        Box(Modifier.size(26.dp).semantics { contentDescription="Loading track, pause" },
                             contentAlignment=Alignment.Center) {
                             CircularProgressIndicator(Modifier.fillMaxSize(),color=accent,strokeWidth=2.dp)
-                            Icon(Icons.Default.Pause,null,Modifier.size(16.dp))
+                            Icon(Icons.Default.Pause,null,Modifier.size(15.dp))
                         }
-                    } else Icon(if (p.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        if (p.playing) "Pause" else "Play",Modifier.size(32.dp))
-                }
-                Action(Icons.Default.SkipNext,"Next") { send("next","") }
+                    }
+                } else Glyph(if(p.playing) R.drawable.player_pause else R.drawable.player_play,
+                    if(p.playing) "Pause" else "Play",20) { send("toggle","") }
+                Glyph(R.drawable.player_skip_forward,"Next",16,Color.White.copy(.7f)) { send("next","") }
             }
-            MiniProgress(clock,accent,Modifier.align(Alignment.BottomCenter),send)
+            MiniProgress(clock,Modifier.align(Alignment.BottomCenter),send)
         }
     }
 }
 
-@Composable private fun MiniProgress(clock:StateFlow<ClockState>,accent:Color,modifier:Modifier,send:Dispatch) {
+@Composable private fun MiniProgress(clock:StateFlow<ClockState>,modifier:Modifier,send:Dispatch) {
     val time by clock.collectAsState()
     val seek by rememberUpdatedState(send)
     Box(modifier.fillMaxWidth().height(9.dp).pointerInput(time.duration) {
@@ -226,8 +233,10 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
             if (time.duration>0) seek("seek",(time.duration*point.x/size.width).toString())
         }
     },contentAlignment=Alignment.BottomCenter) {
-        LinearProgressIndicator(progress={ (time.elapsed/time.duration.coerceAtLeast(1f)).coerceIn(0f,1f) },
-            modifier=Modifier.fillMaxWidth().height(2.dp),color=accent,trackColor=Color.White.copy(.12f))
+        val fraction=(time.elapsed/time.duration.coerceAtLeast(1f)).coerceIn(0f,1f)
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(.05f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color.White.copy(.15f)))
+        }
     }
 }
 
@@ -382,6 +391,18 @@ internal fun stamp(value:Float):String {
     }
 }
 
+@Composable private fun ModeButton(icon:Int,label:String,enabled:Boolean,accent:Color,click:()->Unit) {
+    val tint by animateColorAsState(if(enabled) lerp(accent,Color.White,.6f) else Color.White.copy(.6f),
+        tween(180),label="mode tint")
+    Box(Modifier.size(48.dp).clip(CircleShape).toggleable(enabled,role=Role.Button) { click() },
+        contentAlignment=Alignment.Center) {
+        Box(Modifier.size(38.dp).background(if(enabled) tint.copy(.15f) else Color.Transparent,CircleShape),
+            contentAlignment=Alignment.Center) {
+            Icon(painterResource(icon),label,Modifier.size(20.dp),tint=tint)
+        }
+    }
+}
+
 @Composable private fun Controls(p:PlayerModel,clock:StateFlow<ClockState>,accent:Color,send:Dispatch,open:(Panel)->Unit) {
     Row(Modifier.fillMaxWidth(.95f),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -399,12 +420,15 @@ internal fun stamp(value:Float):String {
     Spacer(Modifier.height(14.dp))
     Column(Modifier.fillMaxWidth(.93f)) { Scrubber(p.track.id,clock,send,accent,p.loading) }
     Spacer(Modifier.height(24.dp))
-    Row(Modifier.widthIn(max=280.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,
+    Row(Modifier.widthIn(max=344.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,
         verticalAlignment=Alignment.CenterVertically) {
+        ModeButton(R.drawable.player_shuffle,"Shuffle",p.shuffle,accent) { send("shuffle","") }
         Glyph(R.drawable.player_skip_back,"Previous",32) { send("prev","") }
         Glyph(if(p.playing || p.loading) R.drawable.player_pause else R.drawable.player_play,
             if(p.playing || p.loading) "Pause" else "Play",44,box=60) { send("toggle","") }
         Glyph(R.drawable.player_skip_forward,"Next",32) { send("next","") }
+        ModeButton(if(p.repeat=="one") R.drawable.player_repeat_1 else R.drawable.player_repeat,
+            "Repeat "+p.repeat,p.repeat!="off",accent) { send("repeat","") }
     }
     Spacer(Modifier.height(32.dp))
 }

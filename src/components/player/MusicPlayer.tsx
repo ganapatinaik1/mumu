@@ -1,3 +1,4 @@
+import { PlayerGlass } from './PlayerGlass';
 import { ComposePlayer, hasCompose } from './ComposePlayer';
 import React, { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
@@ -27,7 +28,7 @@ const MiniProgressBar: React.FC<{
     <div
       ref={barRef}
       onClick={handleClick}
-      className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/5 cursor-pointer"
+      className="absolute bottom-px left-6 right-6 h-[2px] bg-white/5 cursor-pointer"
     >
       <div
         className="h-full transition-all duration-200"
@@ -98,30 +99,8 @@ const WebPlayer: React.FC = () => {
           </div>
         )}
 
-        {/* Glass card */}
-        <div
-          className="relative overflow-hidden cursor-pointer rounded-full"
-          style={{
-            backgroundColor: 'rgba(18, 18, 18, 0.82)',
-            backdropFilter: 'blur(24px)',
-            WebkitBackdropFilter: 'blur(24px)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            boxShadow: `0 8px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04) inset`,
-          }}
-          onClick={() => setExpanded(true)}
-        >
-          {/* Tinted art background */}
-          {coverUrl && (
-            <div className="absolute inset-0 overflow-hidden rounded-full">
-              <img
-                src={coverUrl}
-                alt=""
-                className="w-full h-full object-cover scale-110 opacity-20"
-                style={{ filter: 'blur(20px)' }}
-              />
-            </div>
-          )}
-
+        <div className="relative cursor-pointer rounded-full p-px" onClick={() => setExpanded(true)}>
+          <PlayerGlass cover={coverUrl}/>
           <div className="relative flex items-center justify-between gap-3 px-3 py-3">
             {/* Left: cover + info */}
             <div className="flex items-center gap-3 min-w-0">
