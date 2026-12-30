@@ -251,7 +251,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         item {
                             Column(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=8.dp)) {
                                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                                    Avatar(person.text("photo"),Modifier.size(56.dp).clickable {person.invokeAction(dispatch,"edit")})
+                                    Avatar(person.text("photo"),Modifier.size(76.dp).clickable {person.invokeAction(dispatch,"edit")})
                                     Column(Modifier.weight(1f)) {
                                         Text(person.text("name"),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
                                         Text(person.text("handle"),style=MuMu.typography.labelMedium,color=MuMu.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
