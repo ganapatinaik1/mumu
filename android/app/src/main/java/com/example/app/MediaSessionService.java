@@ -78,7 +78,7 @@ public class MediaSessionService extends android.app.Service {
                 .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
                 .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artwork)
                 .build());
-            mediaSession.setPlaybackState(new PlaybackStateCompat.Builder().setState(stateValue, position, 1f)
+            mediaSession.setPlaybackState(new PlaybackStateCompat.Builder().setState(stateValue, position, isPlaying ? 1f : 0f)
                 .setActions(PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE |
                     PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_STOP |
                     PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SKIP_TO_NEXT |
@@ -87,8 +87,12 @@ public class MediaSessionService extends android.app.Service {
             mediaSession.setActive(active);
             updateWakeLock(isPlaying);
             if (isPlaying) {
-                startForeground(NOTIFICATION_ID_INT,
-                    buildNotification(title, artist, album, artwork, duration, position, true));
+                try { startForeground(NOTIFICATION_ID_INT,
+                    buildNotification(title, artist, album, artwork, duration, position, true)); }
+                catch (IllegalStateException blocked) {
+                    updateWakeLock(false);
+                    stopSelf();
+                }
             } else {
                 stopForeground(false);
                 if (stateValue == PlaybackStateCompat.STATE_STOPPED) {
@@ -101,7 +105,7 @@ public class MediaSessionService extends android.app.Service {
                 }
             }
         }
-        return "playing".equals(intent.getStringExtra("state")) ? START_STICKY : START_NOT_STICKY;
+        return START_NOT_STICKY;
     }
 
     private Notification buildNotification(String title, String artist, String album, Bitmap artwork,
@@ -151,6 +155,9 @@ public class MediaSessionService extends android.app.Service {
     @Override public void onDestroy() {
         updateWakeLock(false);
         if (mediaSession != null) { mediaSession.release(); mediaSession = null; }
+        currentArtwork = null;
+        MumuMediaButtonReceiver.setMediaSession(null);
+        NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID_INT);
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }

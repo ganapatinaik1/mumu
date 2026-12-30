@@ -28,7 +28,7 @@ public class MediaSessionPlugin extends Plugin {
     private String currentTitle = "";
     private String currentArtist = "";
     private String currentAlbum = "";
-    private String currentArtworkUrl = "";
+    private volatile String currentArtworkUrl = "";
     private long currentDuration = 0;
     private Bitmap currentArtwork;
     private String currentState = "stopped";
@@ -80,8 +80,7 @@ public class MediaSessionPlugin extends Plugin {
         MediaSessionService.setArtwork(null);
         if (currentArtworkUrl != null && !currentArtworkUrl.isEmpty()) {
             loadArtworkAsync(currentArtworkUrl);
-        } else if (isActive) {
-            sendUpdateNotificationIntent();
+
         }
 
         if (isActive) {
@@ -97,10 +96,14 @@ public class MediaSessionPlugin extends Plugin {
                 URL imageUrl = new URL(url);
                 HttpURLConnection connection = (HttpURLConnection) imageUrl.openConnection();
                 connection.setDoInput(true);
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(5000);
                 connection.connect();
-                java.io.InputStream input = connection.getInputStream();
-                Bitmap bitmap = BitmapFactory.decodeStream(input);
-                if (bitmap != null) {
+                Bitmap bitmap;
+                try (java.io.InputStream input = connection.getInputStream()) {
+                    bitmap = BitmapFactory.decodeStream(input);
+                } finally { connection.disconnect(); }
+                if (bitmap != null && url.equals(currentArtworkUrl)) {
                     currentArtwork = bitmap;
                     MediaSessionService.setArtwork(bitmap);
                     if (isActive) {
@@ -129,8 +132,8 @@ public class MediaSessionPlugin extends Plugin {
         isActive = !"stopped".equals(state);
 
         if (isActive) {
-            startForegroundService();
-            sendUpdateNotificationIntent();
+            if ("playing".equals(state) && appForeground) startForegroundService();
+            else sendUpdateNotificationIntent();
         } else {
             stopForegroundService();
         }
@@ -162,20 +165,6 @@ public class MediaSessionPlugin extends Plugin {
     }
 
     private void startForegroundService() {
-        // Android 14+ forbids starting a foreground service from the background.
-        // When the app isn't visible, do a plain (background-limited) start and
-        // swallow failures so the plugin callback never crashes the bridge.
-        if (!appForeground) {
-            try {
-                Intent si = new Intent(getContext(), MediaSessionService.class);
-                si.setAction(ACTION_UPDATE_NOTIFICATION);
-                si.putExtra("state", currentState);
-                getContext().startService(si);
-            } catch (Throwable t) {
-                android.util.Log.w("MediaSessionPlugin", "Background FGS start blocked: " + t.getMessage());
-            }
-            return;
-        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 android.app.NotificationChannel channel = new android.app.NotificationChannel(
@@ -240,9 +229,7 @@ public class MediaSessionPlugin extends Plugin {
     protected void handleOnPause() {
         appForeground = false;
         super.handleOnPause();
-        if (!"playing".equals(currentState)) {
-            stopForegroundService();
-        }
+
     }
 
     @Override

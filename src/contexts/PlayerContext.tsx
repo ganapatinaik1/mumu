@@ -1,5 +1,6 @@
-import { Capacitor } from '@capacitor/core';
-import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+const MediaSessionNative = Capacitor.getPlatform() === 'android'
+  ? registerPlugin<any>('MediaSession') : null;
 import React, {
   createContext,
   useContext,
@@ -369,7 +370,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
           });
 
         // Record play in listening_history & increment play_count
-        incrementPlayCount(song.id);
+        // Native provider IDs use ListeningHistory, not the UUID catalog endpoint.
+        if (!song.audio_url?.startsWith('ytmusic://')) incrementPlayCount(song.id);
 
         // Preload next track in background after 10s so current track stream is established
         preloadTimerRef.current = setTimeout(() => preloadNextTrack(), 10000);
@@ -487,6 +489,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   const seek = useCallback((time: number) => {
     audio.currentTime = Math.max(0, Math.min(time, audio.duration || 0));
     setCurrentTime(audio.currentTime);
+    window.dispatchEvent(new Event('mumu-seek'));
   }, []);
 
   const setVolume = useCallback((v: number) => {
@@ -614,7 +617,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [prev, next, seek]);
 
-  const MediaSessionNative = (Capacitor as any).Plugins?.MediaSession;
+
 
   // Native Android MediaSession integration via Capacitor plugin
   useEffect(() => {
@@ -642,13 +645,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     if (!MediaSessionNative) return;
     const plugin = MediaSessionNative;
 
-    const state = isPlaying ? 'playing' : 'paused';
-    plugin.updatePlaybackState({
-      state: state,
-      position: currentTime,
-      duration: duration,
-    }).catch(() => {});
-  }, [isPlaying, currentTime, duration]);
+    if (!currentSong) { plugin.stop().catch(console.warn); return; }
+    const update = () => plugin.updatePlaybackState({
+      state: audio.paused ? 'paused' : 'playing',
+      position: audio.currentTime,
+      duration: Number.isFinite(audio.duration) ? audio.duration : currentSong.duration || 0,
+    }).catch(console.warn);
+    update();
+    audio.addEventListener('seeked', update);
+    return () => audio.removeEventListener('seeked', update);
+  }, [isPlaying, duration, currentSong?.id]);
 
   useEffect(() => {
     if (!MediaSessionNative) return;
@@ -658,51 +664,25 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       const action = data?.action;
       if (action === 'play') { audio.play().catch(console.warn); setIsPlaying(true); notifySyncControl('play'); }
       else if (action === 'pause') { audio.pause(); setIsPlaying(false); notifySyncControl('pause'); }
-      else if (action === 'stop') { audio.pause(); setIsPlaying(false); }
+      else if (action === 'stop') { audio.pause(); setIsPlaying(false); notifySyncControl('pause'); }
       else if (action === 'next') { next(); }
       else if (action === 'previous') { prev(); }
       else if (action === 'seek' && data?.position !== undefined) { seek(data.position); }
     };
 
-    plugin.addListener('mediaButton', listener);
-
+    const subscription = plugin.addListener('mediaButton', listener);
     return () => {
-      plugin.removeListener('mediaButton', listener);
+      subscription.then((handle: {remove: () => Promise<void>}) => handle.remove()).catch(console.warn);
     };
   }, [prev, next, seek]);
 
-  // Handle App backgrounding / minimization and closing
   useEffect(() => {
-    const handleAppState = ({ isActive }: { isActive: boolean }) => {
-      if (!isActive) {
-        // App went to background
-        if (!isPlaying_ref.current) {
-          audio.pause();
-          setIsPlaying(false);
-          const plugin = (Capacitor as any).Plugins?.MediaSession;
-          if (plugin) {
-            plugin.stop().catch(() => {});
-          }
-        }
-      }
-    };
-
-    const handleUnload = () => {
+    const stop = () => {
       audio.pause();
-      setIsPlaying(false);
-      const plugin = (Capacitor as any).Plugins?.MediaSession;
-      if (plugin) {
-        plugin.stop().catch(() => {});
-      }
+      MediaSessionNative?.stop().catch(console.warn);
     };
-
-    const listener = CapacitorApp.addListener('appStateChange', handleAppState);
-    window.addEventListener('beforeunload', handleUnload);
-
-    return () => {
-      listener.then((h) => h.remove()).catch(() => {});
-      window.removeEventListener('beforeunload', handleUnload);
-    };
+    window.addEventListener('beforeunload', stop);
+    return () => window.removeEventListener('beforeunload', stop);
   }, []);
 
   const playerValue = useMemo<PlayerContextType>(

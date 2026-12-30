@@ -1,3 +1,4 @@
+import discovery from './discovery.js';
 import { Router, Response } from 'express';
 import { pool } from '../db.js';
 import { AuthRequest, requireAdmin, requireAuth } from '../middleware/auth.js';
@@ -172,17 +173,18 @@ router.delete('/albums/:id', requireAuth, requireAdmin, async (req: AuthRequest,
   }
 });
 
-// GET /api/catalog/history/me
+router.use(discovery);
+
 router.get('/history/me', requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const { rows } = await pool.query(
-      `SELECT DISTINCT ON (s.id) s.*, lh.played_at,
+      `SELECT * FROM (SELECT DISTINCT ON (s.id) s.*, lh.played_at,
          CASE WHEN a.id IS NOT NULL THEN json_build_object('id', a.id, 'name', a.name) ELSE NULL END AS artist
        FROM public.listening_history lh
        INNER JOIN public.songs s ON s.id = lh.song_id
        LEFT JOIN public.artists a ON a.id = s.artist_id
        WHERE lh.user_id = $1
-       ORDER BY s.id, lh.played_at DESC
+       ORDER BY s.id, lh.played_at DESC) recent ORDER BY played_at DESC
        LIMIT 30`,
       [req.user!.id]
     );

@@ -91,7 +91,7 @@ export const GridCard: React.FC<GridCardProps> = ({
     <div className={`group flex flex-col ${circular ? 'items-center text-center' : 'items-start text-left'} ${className}`}>
       <div className="relative" style={{ width: size, height: size }}>
         <Artwork url={artworkUrl} icon={icon} size={size} circular={circular} isCurrent={isCurrent} isPlaying={isPlaying} />
-        {showPlayOnHover && (
+        {showPlayOnHover && onPlay && (
           <button
             onClick={(e) => {
               e.stopPropagation();

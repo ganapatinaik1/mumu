@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Play, Shuffle, Loader2, Music } from 'lucide-react';
-import { ytArtistPage, ytAlbumPage, ytPlaylistPage, type BrowsePageResult } from '../services/ytBrowse';
-import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { useAuth } from '../hooks/useAuth';
+import { continuePage, ytArtistPage, ytAlbumPage, ytPlaylistPage, type BrowsePageResult } from '../services/ytBrowse';
+import { DiscoveryShelf } from './DiscoveryShelf';
+import { feedSong, type BrowseItem } from '../services/ytBrowse';
 import { usePlayer } from '../hooks/usePlayer';
 import { enhanceCoverUrl } from '../utils/formatTime';
-import { CollectionHeader, ListItem, GridCard } from './common/cards';
+import { CollectionHeader } from './common/cards';
 
 interface YtDetailsPageProps {
   kind: 'artist' | 'album' | 'playlist';
@@ -14,96 +17,42 @@ interface YtDetailsPageProps {
 export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { playSong } = usePlayer();
-  const [data, setData] = useState<BrowsePageResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    const run = kind === 'artist' ? ytArtistPage(id!) : kind === 'album' ? ytAlbumPage(id!) : ytPlaylistPage(id!);
-    run
-      .then((res: BrowsePageResult) => {
-        if (!cancelled) {
-          setData(res);
-          if (!res?.found) setError('Could not load this page.');
-        }
-      })
-      .catch((e: any) => {
-        if (!cancelled) setError(e?.message || 'Failed to load.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [kind, id]);
-
-  const loadAndPlay = async (item: any, queue?: any[]) => {
-    try {
-      const track: YTMusicResult = {
-        id: item.id,
-        title: item.title,
-        artist: item.artists?.[0]?.name ?? 'Unknown Artist',
-        duration: null,
-        thumbnail: item.thumbnail ?? null,
-        url: `https://music.youtube.com/watch?v=${item.id}`,
-      };
-      const song = await streamYTMusicTrack(track);
-      const q = queue && queue.length > 0
-        ? await Promise.all(queue.slice(0, 30).map((it: any) => streamYTMusicTrack({ id: it.id, title: it.title, artist: it.artists?.[0]?.name ?? 'Unknown Artist', duration: null, thumbnail: it.thumbnail ?? null, url: `https://music.youtube.com/watch?v=${it.id}` }).catch(() => null)))
-        : [song];
-      playSong(song, q.filter((x): x is NonNullable<typeof x> => x != null));
-    } catch (e) {
-      // ignore
+  const { playQueue, currentSong, isPlaying, togglePlay } = usePlayer();
+  const origin = useLocation().state?.item as BrowseItem | undefined;
+  const {user} = useAuth();
+  const pages = useInfiniteQuery({
+    queryKey:['collection', user?.id, kind, id],
+    initialPageParam:'',
+    queryFn: async ({pageParam}):Promise<BrowsePageResult> => {
+      if (pageParam) return continuePage(pageParam);
+      const result = await (kind === 'artist' ? ytArtistPage(id!) : kind === 'album' ? ytAlbumPage(id!) : ytPlaylistPage(id!));
+      if (!result.found) throw new Error('This '+kind+' is unavailable or private. Check your music account and retry.');
+      return result;
+    },
+    getNextPageParam:(page,all)=>all.slice(0,-1).some(p=>p.cursor===page.cursor) ? undefined : page.cursor,
+    staleTime:300000, retry:1,
+  });
+  const data = pages.data?.pages[0];
+  const loading = pages.isPending;
+  const error = !data && pages.error?.message;
+  const songs: BrowseItem[] = [...new Map<string,BrowseItem>((pages.data?.pages ?? [])
+    .flatMap(page=>page.songs ?? []).map(item=>[item.id,item])).values()];
+  const meta = data?.artist ?? data?.album ?? data?.playlist ?? origin;
+  const coverUrl = enhanceCoverUrl(meta?.thumbnail || origin?.thumbnail);
+  const title = meta?.title || origin?.title || (kind === 'playlist' ? 'Mix' : kind);
+  const seconds = songs.reduce((sum,it) => sum + Number(it.duration || 0),0);
+  const subtitle = [data?.subtitle || kind, data?.album?.year, data?.playlist?.author,
+    songs.length && songs.length + ' tracks', seconds && Math.round(seconds/60) + ' min'].filter(Boolean).join(' · ');
+  function start(index = 0, shuffle = false) {
+    const tracks = songs.map(it => feedSong({...it, thumbnail: it.thumbnail || coverUrl || null,
+      artists: it.artists?.length ? it.artists : data?.album?.artists,
+      album: it.album ?? (kind === 'album' ? {id:id!,name:title} : null)}));
+    if (shuffle) for (let i=tracks.length-1; i>0; i--) {
+      const j = Math.floor(Math.random()*(i+1));
+      [tracks[i],tracks[j]] = [tracks[j],tracks[i]];
     }
-  };
-
-  const shufflePlay = async (list: any[]) => {
-    if (!list || list.length === 0) return;
-    const shuffled = [...list].sort(() => Math.random() - 0.5);
-    // load first, then queue the rest in shuffled order
-    try {
-      const first = await streamYTMusicTrack({
-        id: shuffled[0].id,
-        title: shuffled[0].title,
-        artist: shuffled[0].artists?.[0]?.name ?? 'Unknown Artist',
-        duration: null,
-        thumbnail: shuffled[0].thumbnail ?? null,
-        url: `https://music.youtube.com/watch?v=${shuffled[0].id}`,
-      });
-      const queue = await Promise.all(
-        shuffled.slice(1).map((it) =>
-          streamYTMusicTrack({
-            id: it.id,
-            title: it.title,
-            artist: it.artists?.[0]?.name ?? 'Unknown Artist',
-            duration: null,
-            thumbnail: it.thumbnail ?? null,
-            url: `https://music.youtube.com/watch?v=${it.id}`,
-          }).catch(() => null)
-        )
-      );
-      playSong(first, queue.filter((q): q is typeof first => q != null));
-    } catch {
-      // ignore
-    }
-  };
-
-  const coverUrl = enhanceCoverUrl(
-    kind === 'artist' ? data?.artist?.thumbnail : kind === 'album' ? data?.album?.thumbnail : (data as any)?.playlist?.thumbnail,
-  );
-  const title =
-    kind === 'artist' ? data?.artist?.title : kind === 'album' ? data?.album?.title : (data as any)?.playlist?.title;
-  const subtitle =
-    kind === 'artist'
-      ? 'Artist'
-      : kind === 'album'
-        ? data?.album?.artists?.map((a: any) => a.name).join(', ') || 'Album'
-        : 'Playlist';
+    if (tracks.length) playQueue(tracks,index);
+  }
 
   if (loading) {
     return (
@@ -116,7 +65,9 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   if (error || !data?.found) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-black text-center gap-4 px-6">
-        <Music className="h-10 w-10 text-zinc-600" />
+        <button onClick={()=>pages.refetch()}>Retry</button>
+        {origin?.thumbnail ? <img className="size-32 rounded-2xl object-cover" src={origin.thumbnail} alt=""/> : <Music className="h-10 w-10 text-zinc-600" />}
+        {origin?.title && <h2 className="text-lg text-white">{origin.title}</h2>}
         <p className="text-zinc-400">{error || 'Not found'}</p>
         <button onClick={() => navigate(-1)} className="text-sm text-zinc-300 underline">
           Go back
@@ -124,9 +75,6 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
       </div>
     );
   }
-
-  const { currentSong, isPlaying } = usePlayer();
-  const songs = (kind === 'album' ? data.songs : data.songs) || [];
 
   return (
     <div className="relative flex flex-col min-h-screen bg-black/90 pb-32">
@@ -150,104 +98,47 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
         artSize={160}
         overline={kind === 'artist' ? 'Artist' : kind === 'album' ? 'Album' : 'Playlist'}
       >
-        <div className="flex items-center gap-3">
+        {songs.length > 0 && <div className="flex items-center gap-3">
           <button
-            onClick={() => songs && songs.length > 0 && shufflePlay(songs)}
+            onClick={() => start(0,true)}
             className="flex items-center gap-2 px-4 py-3 rounded-full bg-white/10 text-white font-bold active:scale-95 transition-transform"
             title="Shuffle"
           >
             <Shuffle className="h-5 w-5" /> Shuffle
           </button>
           <button
-            onClick={() => songs && songs.length > 0 && loadAndPlay(songs[0], songs)}
+            onClick={() => start()}
             className="flex items-center gap-3 px-5 py-3 rounded-full bg-zinc-100 text-black font-bold active:scale-95 transition-transform"
           >
             <Play className="h-5 w-5 fill-current" /> Play
           </button>
         </div>
-      </CollectionHeader>
-
-      <div className="px-6 pb-4">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => songs && songs.length > 0 && shufflePlay(songs)}
-            className="flex items-center gap-2 px-4 py-3 rounded-full bg-white/10 text-white font-bold active:scale-95 transition-transform"
-            title="Shuffle"
-          >
-            <Shuffle className="h-5 w-5" /> Shuffle
-          </button>
-          <button
-            onClick={() => songs && songs.length > 0 && loadAndPlay(songs[0], songs)}
-            className="flex items-center gap-3 px-5 py-3 rounded-full bg-zinc-100 text-black font-bold active:scale-95 transition-transform"
-          >
-            <Play className="h-5 w-5 fill-current" /> Play
-          </button>
-        </div>
-      </div>
-
+} </CollectionHeader>
       <div className="px-4">
-        <p className="text-xs font-bold uppercase tracking-widest text-zinc-400 px-2 pb-2">
-          {kind === 'artist' ? 'Tracks' : 'Tracks'}
-        </p>
-        {songs && songs.length > 0 ? (
-          <div className="flex flex-col">
-            {songs.map((item: any, idx: number) => (
-              <ListItem
-                key={`${item.id}-${idx}`}
-                artworkUrl={item.thumbnail}
-                title={item.title}
-                subtitle={item.artists?.map((a: any) => a.name).join(', ') || 'Unknown Artist'}
-                leftBadge={<span className="text-xs text-zinc-500 w-5 inline-block">{idx + 1}</span>}
-                size={40}
-                isCurrent={currentSong?.id === item.id}
-                isPlaying={isPlaying}
-                onPlay={() => loadAndPlay(item, [item])}
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="text-zinc-500 text-sm px-2 py-4">No tracks found.</p>
-        )}
-
-        {kind === 'artist' && data.albums && data.albums.length > 0 && (
-          <>
-            <p className="text-xs font-bold uppercase tracking-widest text-zinc-400 px-2 pb-2 mt-4">Albums</p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-4">
-              {data.albums.map((item: any) => (
-                <GridCard
-                  key={item.id}
-                  title={item.title}
-                  subtitle={item.year ?? 'Album'}
-                  artworkUrl={item.thumbnail}
-                  size={140}
-                  onClick={() => navigate(`/album/${item.id}`)}
-                />
-              ))}
-            </div>
-          </>
-        )}
-
-        {kind === 'artist' && data.related && data.related.some((r: any) => r.type === 'artist') && (
-          <>
-            <p className="text-xs font-bold uppercase tracking-widest text-zinc-400 px-2 pb-2 mt-4">Related artists</p>
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-4">
-              {data.related.filter((r: any) => r.type === 'artist').map((r: any) => (
-                <GridCard
-                  key={r.id}
-                  title={r.title}
-                  artworkUrl={r.thumbnail}
-                  circular
-                  size={110}
-                  subtitle="Artist"
-                  onClick={() => navigate(`/artist/${r.id}`)}
-                />
-              ))}
-            </div>
-          </>
-        )}
+        {data.album?.artists?.map(a => <button key={a.name} disabled={!a.id} onClick={() => navigate('/artist/'+a.id)}
+          className="mr-2 mb-4 bg-zinc-800 rounded-full px-3 py-2 text-sm">{a.name}</button>)}
+        {data.description && <details className="text-sm text-zinc-400 mb-4 whitespace-pre-line"><summary>About {title}</summary>{data.description}</details>}
+        {songs.length === 0 && <button className="py-4 text-zinc-400" onClick={()=>pages.refetch()}>No tracks loaded · Retry</button>}
+        {songs.map((it,i) => {
+          const time = Number(it.duration);
+          return <div key={it.id+i} className="flex items-center gap-3 py-2">
+            <button onClick={()=>currentSong?.id === it.id ? togglePlay() : start(i)} className="flex flex-1 min-w-0 items-center gap-3 text-left">
+              {it.thumbnail || coverUrl ? <img loading="lazy" className="size-12 rounded-lg object-cover" src={it.thumbnail || coverUrl!} alt=""/> : <Music/>}
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{currentSong?.id === it.id && isPlaying ? 'Ⅱ ' : ''}{it.title}</p>
+                <p className="truncate text-xs text-zinc-400">{it.explicit && 'E · '}{it.artists?.map(a=>a.name).join(', ') || title}</p>
+              </div>
+            </button>
+            {time>0 && <span className="text-xs text-zinc-400">{Math.floor(time/60)}:{String(time%60).padStart(2,'0')}</span>}
+            {it.artists?.[0]?.id && kind !== 'artist' && <button className="text-xs text-zinc-300 py-3" onClick={()=>navigate('/artist/'+it.artists![0].id)}>Artist ↗</button>}
+            {it.album?.id && kind !== 'album' && <button className="text-xs text-zinc-300 py-3" onClick={()=>navigate('/album/'+it.album!.id)}>Album ↗</button>}
+          </div>;
+        })}
       </div>
+      {pages.hasNextPage && <button className="m-4 py-3 rounded-full bg-zinc-800" disabled={pages.isFetching}
+        onClick={()=>pages.fetchNextPage()}>{pages.isFetchingNextPage ? 'Loading…' : pages.isFetchNextPageError ? 'Retry loading tracks' : 'Load more tracks'}</button>}
+      {data.sections?.map((s,i) => <DiscoveryShelf key={i} shelf={{...s,items:s.items.filter(it=>it.type !== 'song')}}/>)}
     </div>
   );
 };
-
 export default YtDetailsPage;

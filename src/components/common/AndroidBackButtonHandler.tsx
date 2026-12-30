@@ -1,3 +1,4 @@
+import { dismissOverlay } from '../../hooks/useBackDismiss';
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -8,17 +9,12 @@ export const AndroidBackButtonHandler = () => {
 
   useEffect(() => {
     const handler = CapacitorApp.addListener('backButton', ({ canGoBack }) => {
-      // 1. Root route: exit app on back press if on root page "/" or "/login"
-      if (location.pathname === '/' || location.pathname === '/login') {
-        CapacitorApp.minimizeApp();
-        return;
-      }
-
-      // 2. Can go back in browser history
-      if (canGoBack || window.history.length > 1) {
+      if (dismissOverlay()) return;
+      if (canGoBack && window.history.state?.idx > 0) {
         navigate(-1);
+      } else if (location.pathname === '/' || location.pathname === '/login') {
+        void CapacitorApp.minimizeApp();
       } else {
-        // Fallback to home page if no history
         navigate('/', { replace: true });
       }
     });

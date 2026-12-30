@@ -1,3 +1,4 @@
+import { ListeningHistory } from './components/ListeningHistory';
 import React from 'react';
 import { MotionConfig } from 'framer-motion';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -61,6 +62,7 @@ function App() {
         <AccentThemeProvider>
         <SettingsProvider>
           <PlayerProvider>
+            <ListeningHistory />
             <SyncProvider>
             <BrowserRouter>
               <AmbientBackground />

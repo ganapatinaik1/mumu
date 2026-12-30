@@ -48,23 +48,15 @@ function normalizeSession(s: any): SyncSession {
 
 export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
-  const { playSong, currentSong, queue, isPlaying } = usePlayer();
+  const { playQueue, currentSong, queue, currentIndex } = usePlayer();
   const [activeSession, setActiveSession] = useState<SyncSession | null>(null);
   const [pendingRequests, setPendingRequests] = useState<SyncSession[]>([]);
   const [sentRequests, setSentRequests] = useState<SyncSession[]>([]);
 
-  const ignoreNextEvent = useRef(false);
-  const localUserPaused = useRef(false);
-  const currentSongRef = useRef(currentSong);
-  const queueRef = useRef(queue);
-  const isPlayingRef = useRef(isPlaying);
-  const activeSessionIdRef = useRef<string | null>(null);
-  const lastRemoteStateRef = useRef<number>(0);
-
-  useEffect(() => { currentSongRef.current = currentSong; }, [currentSong]);
-  useEffect(() => { queueRef.current = queue; }, [queue]);
-  useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
-  useEffect(() => { activeSessionIdRef.current = activeSession?.id ?? null; }, [activeSession?.id]);
+  const player = useRef({currentSong, queue, currentIndex});
+  player.current = {currentSong, queue, currentIndex};
+  const localChange = useRef<() => void>(() => {});
+  useEffect(() => localChange.current(), [currentSong?.id, queue, currentIndex]);
 
   const connectedFriend = activeSession
     ? activeSession.host_id === user?.id
@@ -74,72 +66,6 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Both connected users are equal co-controllers in collaborative sync!
   const isController = true;
-
-  // Push local playback state to the server (peers poll it)
-  const broadcastSyncState = useCallback(
-    (type: string, extraData?: any) => {
-      const sessionId = activeSessionIdRef.current;
-      const song = currentSongRef.current;
-      if (!sessionId || !song || !user) return;
-
-      const payload = {
-        type,
-        senderId: user.id,
-        song,
-        queue: type === 'heartbeat' ? undefined : queueRef.current,
-        isPlaying: isPlayingRef.current,
-        currentTime: audio.currentTime,
-        timestamp: Date.now(),
-        ...extraData,
-      };
-
-      apiFetch(`/api/sync/sessions/${encodeURIComponent(sessionId)}/state`, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }).catch(() => {});
-    },
-    [user?.id]
-  );
-
-  const applyRemoteState = useCallback((remote: any) => {
-    if (!remote || !remote.song || !remote.senderId) return;
-    if (remote.senderId === user?.id) return;
-    if (remote.type === 'resync-request') {
-      broadcastSyncState('resync-response');
-      return;
-    }
-
-    const networkDelay = (Date.now() - remote.timestamp) / 1000;
-    const targetTime = remote.isPlaying
-      ? remote.currentTime + (networkDelay > 0 && networkDelay < 5 ? networkDelay : 0)
-      : remote.currentTime;
-
-    ignoreNextEvent.current = true;
-
-    let remoteStateApplied = false;
-    const apply = () => {
-      if (remoteStateApplied) return;
-      remoteStateApplied = true;
-      if (Math.abs(audio.currentTime - targetTime) > 0.35) {
-        audio.currentTime = Math.max(0, targetTime);
-      }
-      if (remote.isPlaying && audio.paused) {
-        audio.play().catch(console.warn);
-      } else if (!remote.isPlaying && !audio.paused) {
-        audio.pause();
-      }
-      setTimeout(() => { ignoreNextEvent.current = false; }, 800);
-    };
-
-    if (currentSongRef.current?.id !== remote.song.id) {
-      const q = remote.queue && remote.queue.length > 0 ? remote.queue : [remote.song];
-      audio.addEventListener('loadedmetadata', apply, { once: true });
-      playSong(remote.song, q);
-      setTimeout(apply, 1200);
-    } else {
-      apply();
-    }
-  }, [broadcastSyncState, playSong, user?.id]);
 
   // Fetch pending, sent and active sessions
   const fetchPendingAndSent = useCallback(async () => {
@@ -173,100 +99,136 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => clearInterval(interval);
   }, [user, fetchPendingAndSent]);
 
-  // Poll remote playback state while a session is active
+  // One ordered stream per friendship. Only explicit controls change the leader.
   useEffect(() => {
-    const sessionId = activeSession?.id;
-    if (!sessionId || !user || activeSession.status !== 'active') return;
-
-    broadcastSyncState('init');
-
-    let cancelled = false;
-    const pollState = async () => {
+    if (!activeSession || !user || activeSession.status !== 'active') return;
+    const path = '/api/sync/sessions/' + activeSession.id + '/state';
+    let closed = false, busy = false, initialized = false;
+    let snapshot: any = null;
+    let offset = 0, best = Infinity, lastSent = 0;
+    let pending: any = null;
+    let timer: number;
+    let failures = 0;
+    let remoteQueue: typeof queue | undefined;
+    let remoteIndex = -1;
+    let loading = false;
+    const position = () => snapshot.currentTime + (snapshot.isPlaying
+      ? Math.max(0, Date.now() + offset - snapshot.timestamp) / 1000 : 0);
+    function align() {
+      if (!snapshot || loading || pending || audio.readyState < 1 ||
+          player.current.currentSong?.id !== snapshot.song.id || audio.seeking) return;
+      const target = position();
+      if (target >= audio.duration) return;
+      if (Math.abs(audio.currentTime - target) > 0.45) audio.currentTime = target;
+      if (!snapshot.isPlaying) audio.pause();
+      else if (audio.paused && (!audio.ended || target < audio.duration - 1)) audio.play().catch(console.warn);
+    }
+    function ready() {
+      loading = false;
+      if (snapshot?.senderId !== user.id) align();
+    }
+    function send(type: string, playing = !audio.paused) {
+      const {currentSong: song, queue, currentIndex} = player.current;
+      if (!song || closed) return;
+      const start = Math.max(0, currentIndex - 15);
+      pending = {type, song, queue: queue.slice(start, start + 48), index: currentIndex - start,
+        currentTime: type === 'track' ? 0 : audio.currentTime, isPlaying: playing,
+        commandId: crypto.randomUUID()};
+      if (initialized) void pump();
+    }
+    async function pump() {
+      if (busy || closed) return;
+      busy = true;
+      clearTimeout(timer);
+      const command = initialized && pending;
+      if (command) pending = null;
+      const revision = snapshot?.revision ?? 0;
+      const start = Date.now();
       try {
-        const res = await apiFetch<{ status: string; sync_state: any }>(
-          `/api/sync/sessions/${encodeURIComponent(sessionId)}/state`
-        );
-        if (cancelled) return;
-
-        if (res.status === 'ended' || res.status === 'declined') {
-          setActiveSession(null);
+        const response = await apiFetch(path + (command ? '' : '?since=' + revision), {
+          signal: AbortSignal.timeout(5000),
+          ...(command ? {method: 'POST', body: JSON.stringify({...command, baseRevision: revision})} : {})
+        });
+        if (closed) return;
+        failures = 0;
+        const elapsed = Date.now() - start;
+        if (elapsed <= best && response.serverTime) {
+          best = elapsed;
+          offset = response.serverTime - start - elapsed / 2;
+        }
+        if (command) {
+          lastSent = Date.now();
+          snapshot = {...command, senderId: user.id, timestamp: response.serverTime, revision: response.revision};
           return;
         }
-
-        if (res.sync_state) {
-          const remoteTs = Number(res.sync_state.timestamp) || 0;
-          if (remoteTs > lastRemoteStateRef.current) {
-            lastRemoteStateRef.current = remoteTs;
-            applyRemoteState(res.sync_state);
+        if (response.status !== 'active') { setActiveSession(null); return; }
+        initialized = true;
+        if (response.sync_state && !pending) {
+          snapshot = response.sync_state;
+          const q = snapshot.queue || [snapshot.song];
+          const index = snapshot.index ?? 0;
+          if (player.current.currentSong?.id !== snapshot.song.id ||
+              player.current.currentIndex !== index || q.length !== player.current.queue.length ||
+              q.some((song: any, i: number) => song.id !== player.current.queue[i]?.id)) {
+            loading = player.current.currentSong?.id !== snapshot.song.id;
+            remoteQueue = q;
+            remoteIndex = index;
+            playQueue(q, index);
           }
+          align();
+        } else if (!snapshot && !pending && response.host_id === user.id) {
+          send('init');
+        } else if (snapshot?.senderId !== user.id) {
+          align();
+        } else if (!audio.paused && !loading && Date.now() - lastSent > 4000) {
+          send('heartbeat');
         }
-      } catch {
-        // ignore transient network errors
+      } catch (error: any) {
+        if (closed) return;
+        failures = Math.min(5, failures + 1);
+        if (error.message === 'Session not found' || error.message === 'Inactive session') setActiveSession(null);
+        else if (command && !pending && (error instanceof TypeError || error.name === 'TimeoutError')) pending = command;
+        else console.warn('Playback sync', error.message);
+      } finally {
+        busy = false;
+        if (!closed) timer = window.setTimeout(pump, failures ? 300 * 2 ** failures : pending && initialized ? 30 : 450);
       }
+    }
+    localChange.current = () => {
+      const {queue, currentIndex, currentSong} = player.current;
+      if (queue === remoteQueue && currentIndex === remoteIndex) { remoteQueue = undefined; return; }
+      loading = false;
+      if (currentSong?.id !== snapshot?.song.id) send('track', true);
+      else send('queue');
     };
-
-    pollState();
-    const interval = setInterval(pollState, 1500);
+    // Only the last controller advances the queue, including shuffle and repeat.
+    const ended = (event: Event) => {
+      if (!snapshot) return;
+      if (snapshot.senderId !== user.id) event.stopImmediatePropagation();
+      else window.setTimeout(() => {
+        if (!closed && audio.ended) send('control', false);
+      }, 100);
+    };
+    audio.addEventListener('ended', ended, true);
+    const control = (e: Event) => send('control', (e as CustomEvent).detail.action === 'play');
+    const seek = () => send('seek');
+    const resume = () => { if (!document.hidden) { best = Infinity; void pump(); } };
+    window.addEventListener('mumu-sync-control', control);
+    window.addEventListener('mumu-seek', seek);
+    audio.addEventListener('loadedmetadata', ready);
+    document.addEventListener('visibilitychange', resume);
+    void pump();
     return () => {
-      cancelled = true;
-      clearInterval(interval);
+      closed = true;
+      audio.removeEventListener('ended', ended, true);
+      clearTimeout(timer);
+      localChange.current = () => {};
+      window.removeEventListener('mumu-sync-control', control);
+      window.removeEventListener('mumu-seek', seek);
+      audio.removeEventListener('loadedmetadata', ready);
+      document.removeEventListener('visibilitychange', resume);
     };
-  }, [activeSession?.id, activeSession?.status, user, applyRemoteState, broadcastSyncState]);
-
-  // Track deliberate play/pause controls and broadcast
-  useEffect(() => {
-    const onSyncControl = (event: Event) => {
-      if (!activeSession || ignoreNextEvent.current) return;
-      const action = (event as CustomEvent<{ action: 'play' | 'pause' }>).detail?.action;
-      if (!action) return;
-      localUserPaused.current = action === 'pause';
-      broadcastSyncState(action, { isPlaying: action === 'play', currentTime: audio.currentTime });
-    };
-
-    window.addEventListener('mumu-sync-control', onSyncControl);
-    return () => window.removeEventListener('mumu-sync-control', onSyncControl);
-  }, [activeSession, broadcastSyncState]);
-
-  // Broadcast track changes
-  useEffect(() => {
-    if (!activeSession || ignoreNextEvent.current) return;
-    broadcastSyncState('track-change');
-  }, [currentSong?.id, activeSession, broadcastSyncState]);
-
-  // After an interruption, ask the other peer for its latest shared state
-  useEffect(() => {
-    if (!activeSession) return;
-    const onVisibilityChange = () => {
-      if (!document.hidden && !localUserPaused.current && audio.paused) {
-        broadcastSyncState('resync-request');
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, [activeSession, broadcastSyncState]);
-
-  // Broadcast seek events
-  useEffect(() => {
-    if (!activeSession) return;
-    const onSeeked = () => {
-      if (!ignoreNextEvent.current) {
-        broadcastSyncState('seek');
-      }
-    };
-    audio.addEventListener('seeked', onSeeked);
-    return () => audio.removeEventListener('seeked', onSeeked);
-  }, [activeSession, broadcastSyncState]);
-
-  // Position heartbeats keep both peers within a fraction of a second
-  useEffect(() => {
-    if (!activeSession) return;
-    const interval = setInterval(() => {
-      if (isPlayingRef.current && !ignoreNextEvent.current) {
-        broadcastSyncState('heartbeat');
-      }
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [activeSession?.id, broadcastSyncState]);
+  }, [activeSession?.id, activeSession?.status, user?.id, playQueue]);
 
   // Actions
   const createSession = async (friendId: string) => {
@@ -292,7 +254,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) return;
     await apiFetch('/api/sync/sessions', {
       method: 'POST',
-      body: JSON.stringify({ host_id: friendId, guest_id: user.id }),
+      body: JSON.stringify({ guest_id: friendId }),
     });
     fetchPendingAndSent();
   };

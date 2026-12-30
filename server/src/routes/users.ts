@@ -1,8 +1,39 @@
+import { requireAuth, type AuthRequest } from '../middleware/auth.js';
 import { Router, Response } from 'express';
 import { pool } from '../db.js';
 import { PUBLIC_USER_COLS, formatUser } from './auth.js';
 
 const router = Router();
+
+router.delete('/me', requireAuth, async (req: AuthRequest, res: Response) => {
+  if (req.body?.confirmation !== 'DELETE') {
+    res.status(400).json({error: 'Confirmation required'});
+    return;
+  }
+  const db = await pool.connect().catch(() => null);
+  if (!db) {
+    res.status(503).json({error:'Account temporarily unavailable'});
+    return;
+  }
+  try {
+    await db.query('BEGIN');
+    // Serialize admin removals. Public registration bootstraps an empty database.
+    const admins = await db.query("SELECT id FROM public.users WHERE role='admin' ORDER BY id FOR UPDATE");
+    if (admins.rows.length === 1 && admins.rows[0].id === req.user!.id) {
+      await db.query('ROLLBACK');
+      res.status(409).json({error:'Assign another admin before deleting the last admin account.'});
+      return;
+    }
+    await db.query('DELETE FROM public.users WHERE id=$1', [req.user!.id]);
+    await db.query('COMMIT');
+    res.sendStatus(204);
+  } catch {
+    await db.query('ROLLBACK').catch(()=>{});
+    res.status(500).json({error: 'Could not delete account'});
+  } finally {
+    db.release();
+  }
+});
 
 // GET /api/users/by-username/:username
 router.get('/by-username/:username', async (req, res: Response) => {

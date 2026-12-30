@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
-import { Search as SearchIcon, Music, Mic, Disc, User, X, Loader2, Play } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { Search as SearchIcon, Music, User, X, Loader2, Play } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
 import { usePlayer } from '../hooks/usePlayer';
 import { SONGS_QUERY_KEY } from '../hooks/useSongs';
@@ -14,10 +15,10 @@ import { searchYTMusicClient } from '../services/ytmusicClient';
 import { resolveCover, formatDuration } from '../utils/formatTime';
 import { enhanceCoverUrl } from '../utils/formatTime';
 import { GridCard } from '../components/common/cards';
-import { ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
+import { continuePage, ytBrowseSearch, type BrowseItem } from '../services/ytBrowse';
 import { FavoriteButton } from '../components/common/FavoriteButton';
 import type { SearchCategory } from '../types/search';
-import type { Song, Artist, Album } from '../types/music';
+import type { Song } from '../types/music';
 import type { Profile } from '../types';
 
 // Simple debounce via useState + setTimeout
@@ -68,38 +69,6 @@ const SongRow: React.FC<{ song: Song; queue: Song[] }> = ({ song, queue }) => {
       </div>
       <span className="text-xs text-zinc-500 flex-shrink-0">{formatDuration(song.duration)}</span>
       {isCurrent && isPlaying && <div className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-pulse flex-shrink-0" />}
-    </button>
-  );
-};
-
-const ArtistRow: React.FC<{ artist: Artist }> = ({ artist }) => {
-  const nav = useNavigate();
-  return (
-    <button
-      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
-      onClick={() => nav(`/artist/${artist.id}`)}
-    >
-      <CoverThumb url={artist.image_url ?? null} fallback={<Mic className="h-5 w-5 text-zinc-300/60" />} />
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-white truncate">{artist.name}</p>
-        <p className="text-xs text-zinc-500">Artist</p>
-      </div>
-    </button>
-  );
-};
-
-const AlbumRow: React.FC<{ album: Album }> = ({ album }) => {
-  const nav = useNavigate();
-  return (
-    <button
-      className="w-full flex items-center gap-3 px-4 py-2.5 active:bg-white/5 transition-colors text-left"
-      onClick={() => nav(`/album/${album.id}`)}
-    >
-      <CoverThumb url={album.cover_image_url ?? null} fallback={<Disc className="h-5 w-5 text-zinc-300/60" />} />
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-white truncate">{album.title}</p>
-        <p className="text-xs text-zinc-500 truncate">{album.artist?.name ?? 'Album'} · {album.release_year ?? ''}</p>
-      </div>
     </button>
   );
 };
@@ -171,8 +140,31 @@ export const Search: React.FC = () => {
   const [ytResults, setYtResults] = useState<YTMusicResult[]>([]);
   const [ytLoading, setYtLoading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [nativeRes, setNativeRes] = useState<Record<string, BrowseItem[]> | null>(null);
-  const [nativeLoading, setNativeLoading] = useState(false);
+  const {user} = useAuth();
+  const term = query.trim();
+  const browse = useInfiniteQuery({
+    queryKey:['native-search',user?.id,category,term],
+    enabled:term.length >= 2 && ['all','artists','albums','playlists'].includes(category),
+    staleTime:300000, retry:false, initialPageParam:[] as string[],
+    queryFn:async ({pageParam})=>{
+      if (pageParam.length) {
+        const next = await Promise.all(pageParam.map(continuePage));
+        return {items:next.flatMap(n=>n.results ?? []), cursors:next.flatMap(n=>n.cursor?[n.cursor]:[])};
+      }
+      const filters = category === 'playlists' ? ['playlists','community'] as const :
+        [category === 'artists' || category === 'albums' ? category : 'all'] as const;
+      const answers = await Promise.allSettled(filters.map(filter=>ytBrowseSearch(term,filter)));
+      const pages = answers.flatMap(answer=>answer.status === 'fulfilled' ? [answer.value] : []);
+      if (!pages.length) throw new Error('Search unavailable');
+      return {items:pages.flatMap(page=>[...page.artist,...page.album,...page.playlist]),
+        cursors:pages.flatMap(page=>page.cursor?[page.cursor]:[])};
+    },
+    getNextPageParam:last=>last.cursors.length ? last.cursors : undefined,
+  });
+  const nativeLoading = browse.isLoading;
+  const items = browse.data?.pages.flatMap(page=>page.items) ?? [];
+  const byType = (type:BrowseItem['type'])=>[...new Map(items.filter(i=>i.type===type).map(i=>[i.id,i])).values()];
+  const nativeRes = {artist:byType('artist'),album:byType('album'),playlist:byType('playlist')};
 
   useEffect(() => {
     const trimmed = scQuery.trim();
@@ -214,25 +206,6 @@ export const Search: React.FC = () => {
     };
   }, [scQuery]);
 
-  useEffect(() => {
-    const wantBrowse = category === 'artists' || category === 'albums' || category === 'playlists';
-    if (!wantBrowse || query.trim().length < 2) {
-      setNativeRes(null);
-      return;
-    }
-    const controller = new AbortController();
-    setNativeLoading(true);
-    ytBrowseSearch(query.trim(), category === 'artists' ? 'artists' : category === 'albums' ? 'albums' : 'playlists')
-      .then((res: Record<string, BrowseItem[]>) => {
-        if (!controller.signal.aborted) setNativeRes(res);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) setNativeLoading(false);
-      });
-    return () => controller.abort();
-  }, [category, query]);
-
   const handleSelectYTMusic = async (item: YTMusicResult) => {
     if (downloadingId) return;
     setDownloadingId(item.id);
@@ -247,8 +220,9 @@ export const Search: React.FC = () => {
     }
   };
 
+  const hasBrowse = Boolean(nativeRes && (nativeRes.artist.length || nativeRes.album.length || nativeRes.playlist.length));
   const totalResults = data
-    ? data.songs.length + data.artists.length + data.albums.length + data.users.length
+    ? data.songs.length + data.users.length
     : 0;
 
   const show = (cat: SearchCategory) => category === 'all' || category === cat;
@@ -328,8 +302,9 @@ export const Search: React.FC = () => {
           </div>
         )}
 
+        {browse.isError && <button className="px-4 py-3 text-zinc-300" onClick={()=>browse.refetch()}>Retry music search</button>}
         {/* No results */}
-        {query && !isLoading && !isError && totalResults === 0 && !ytLoading && ytResults.length === 0 && (
+        {query && !isLoading && !nativeLoading && !browse.isError && !hasBrowse && !isError && totalResults === 0 && !ytLoading && ytResults.length === 0 && (
           <div className="flex flex-col items-center justify-center pt-20 px-8 text-center">
             <p className="text-white font-semibold mb-1">No results for "{query}"</p>
             <p className="text-zinc-500 text-sm">Try a different search term.</p>
@@ -337,8 +312,15 @@ export const Search: React.FC = () => {
         )}
 
         {/* Results */}
-        {((data && totalResults > 0) || ytResults.length > 0 || ytLoading) && (
+        {(nativeLoading || hasBrowse || (data && totalResults > 0) || ytResults.length > 0 || ytLoading) && (
           <div className="py-2">
+            {category === 'all' && nativeRes?.artist[0] && (
+              <button className="mx-4 mb-4 flex items-center gap-4 rounded-2xl bg-zinc-900 p-4 text-left w-[calc(100%-2rem)]" onClick={()=>nav('/artist/'+encodeURIComponent(nativeRes.artist[0].id),{state:{item:nativeRes.artist[0]}})}>
+                <img className="size-20 rounded-full object-cover" src={nativeRes.artist[0].thumbnail || undefined} alt=""/>
+                <div><p className="text-xs text-zinc-400">Artist</p><p className="text-xl text-white font-bold">{nativeRes.artist[0].title}</p>
+                <p className="text-sm text-zinc-400">{nativeRes.artist[0].subtitle}</p></div>
+              </button>
+            )}
             {show('songs') && data && data.songs.length > 0 && (
               <section>
                 <SectionHeader label="Songs" />
@@ -364,20 +346,20 @@ export const Search: React.FC = () => {
               </section>
             )}
              {show('artists') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
-        {show('artists') && nativeRes && nativeRes.artist.length > 0 && (
+        {show('artists') && nativeRes && nativeRes.artist.length > (category === 'all' ? 1 : 0) && (
           <div className="pb-5">
             <SectionHeader label="Artists" />
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-4">
-              {nativeRes.artist.map((item) => (
+              {nativeRes.artist.slice(category === "all" ? 1 : 0).map((item) => (
                 <GridCard
                   key={item.id}
                   title={item.title}
                   artworkUrl={item.thumbnail}
                   circular
                   size={144}
-                  subtitle="Artist"
-                  onClick={() => nav(`/artist/${item.id}`)}
-                  onPlay={() => {}}
+                  subtitle={item.subtitle || "Artist"}
+                  onClick={() => nav('/artist/'+encodeURIComponent(item.id),{state:{item}})}
+                  
                 />
               ))}
             </div>
@@ -392,27 +374,15 @@ export const Search: React.FC = () => {
                 <GridCard
                   key={item.id}
                   title={item.title}
-                  subtitle={item.artists?.[0]?.name ?? 'Album'}
+                  subtitle={[item.artists?.[0]?.name || 'Album', item.year].filter(Boolean).join(' · ')}
                   artworkUrl={item.thumbnail}
                   size={144}
-                  onClick={() => nav(`/album/${item.id}`)}
+                  onClick={() => nav('/album/'+encodeURIComponent(item.id),{state:{item}})}
                 />
               ))}
             </div>
           </div>
         )}
-        {show('artists') && data && data.artists.length > 0 && (
-              <section>
-                <SectionHeader label="Artists" />
-                {data.artists.map((a) => <ArtistRow key={a.id} artist={a} />)}
-              </section>
-            )}
-            {show('albums') && data && data.albums.length > 0 && (
-              <section>
-                <SectionHeader label="Albums" />
-                {data.albums.map((a) => <AlbumRow key={a.id} album={a} />)}
-              </section>
-            )}
             {show('playlists') && nativeLoading && <div className="px-4 py-3"><Loader2 className="h-5 w-5 text-zinc-500 animate-spin" /></div>}
             {show('playlists') && nativeRes && nativeRes.playlist.length > 0 && (
               <div className="pb-5">
@@ -422,15 +392,18 @@ export const Search: React.FC = () => {
                     <GridCard
                       key={item.id}
                       title={item.title}
-                      subtitle="Playlist"
+                      subtitle={item.author || item.subtitle || "Playlist"}
                       artworkUrl={item.thumbnail}
                       size={144}
-                      onClick={() => nav(`/ytplaylist/${item.id}`)}
+                      onClick={() => nav('/ytplaylist/'+encodeURIComponent(item.id),{state:{item}})}
                     />
                   ))}
                 </div>
               </div>
             )}
+            {browse.hasNextPage && <button className="px-4 py-3 text-zinc-300" disabled={browse.isFetching} onClick={()=>browse.fetchNextPage()}>
+              {browse.isFetchingNextPage ? 'Loading…' : 'More results'}
+            </button>}
             {show('users') && data && data.users.length > 0 && (
               <section>
                 <SectionHeader label="People" />

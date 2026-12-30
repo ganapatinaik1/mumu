@@ -1,3 +1,4 @@
+import { useBackDismiss } from '../hooks/useBackDismiss';
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -280,6 +281,7 @@ export const Library: React.FC = () => {
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
+  useBackDismiss(showCreateModal, () => setShowCreateModal(false));
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [newPlaylistDesc, setNewPlaylistDesc] = useState('');
   const [isPublic, setIsPublic] = useState(true);

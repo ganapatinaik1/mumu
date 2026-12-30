@@ -1,16 +1,22 @@
+import { apiFetch } from '../services/api';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Music2, Users, MoreVertical, Play, Pause, ListMusic, Library, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuth } from '../hooks/useAuth';
-import { useSongs, useRecentlyPlayed, SONGS_QUERY_KEY } from '../hooks/useSongs';
-import { useMyPlaylists } from '../hooks/usePlaylists';
+import { useRecentlyPlayed, SONGS_QUERY_KEY } from '../hooks/useSongs';
+import { useFavoriteSongs, useMyPlaylists } from '../hooks/usePlaylists';
 import { useFriendships } from '../hooks/useFriends';
 import { usePlayer } from '../hooks/usePlayer';
 import { useSync } from '../contexts/SyncContext';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchYTMusicRecommended } from '../services/ytmusicClient';
-import { ytHomeFeed, type BrowseItem } from '../services/ytBrowse';
+import { DiscoveryShelf } from '../components/DiscoveryShelf';
+import { historyFor, type Listen } from '../components/ListeningHistory';
+import { extractYTVideoId } from '../services/ytmusicClient';
+import { useBackDismiss } from '../hooks/useBackDismiss';
+import { selectSeeds, quickPicks, rediscover } from '../services/taste';
+import { songRadio, continuePage, feedSong, ytHomeFeed, ytBrowseSearch, ytArtistPage, type BrowseItem } from '../services/ytBrowse';
 import { streamYTMusicTrack, type YTMusicResult } from '../services/songs';
 import { resolveCover, getTimeGreeting, enhanceCoverUrl } from '../utils/formatTime';
 import { extractCardPalette, getFallbackPalette, type CardPalette } from '../utils/cardColor';
@@ -139,46 +145,53 @@ ColoredSongCard.displayName = 'ColoredSongCard';
 export const Home: React.FC = () => {
   const { user, profile } = useAuth();
   const nav = useNavigate();
-  const { data: songs = [], isLoading: songsLoading } = useSongs();
-  const { data: recentSongs = [], isLoading: recentLoading } = useRecentlyPlayed(Boolean(user));
+  const { data: serverRecent = [], isLoading: recentLoading } = useRecentlyPlayed(Boolean(user));
   const { data: myPlaylists = [] } = useMyPlaylists(user?.id);
+  const {data: favorites = []} = useFavoriteSongs(user?.id);
   const { pendingRequests } = useSync();
   const { data: allFriendships = [] } = useFriendships(user?.id ?? '');
   const { playSong, currentSong, isPlaying, togglePlay, playNext, addToQueue } = usePlayer();
 
   const queryClient = useQueryClient();
   const { data: recommended = [], isLoading: recLoading } = useQuery({
-    queryKey: ['ytmusic_recommended'],
+    queryKey: ['ytmusic_recommended', user?.id],
     queryFn: fetchYTMusicRecommended,
     staleTime: 1000 * 60 * 15,
   });
 
-  const [homeShelves, setHomeShelves] = useState<{ title: string; items: BrowseItem[] }[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    ytHomeFeed()
-      .then((shelves) => {
-        if (!cancelled) setHomeShelves(shelves || []);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
+  const [link, setLink] = useState<BrowseItem>();
+  const feedQuery = useInfiniteQuery({
+    queryKey: ['discovery',user?.id,link?.id,link?.params],
+    initialPageParam:'',
+    queryFn: async ({pageParam}) => {
+      if (!pageParam) return ytHomeFeed(link);
+      const more = await continuePage(pageParam);
+      return {shelves:more.shelves ?? [],chips:[],cursor:more.cursor};
+    },
+    getNextPageParam: page=>page.cursor,
+    staleTime: 600000,
+    retry: false,
+  });
+  const homeShelves = feedQuery.data?.pages.flatMap(page=>page.shelves) ?? [];
+  const {data: local = []} = useQuery({
+    queryKey:['listens',user?.id], queryFn:()=>historyFor(user.id), staleTime:Infinity,
+  });
+  const recentSongs = [...new Map([...local.flatMap(row=>row.song ? [row.song] : []), ...serverRecent]
+    .map(song=>[extractYTVideoId(song.audio_url) ?? song.id,song])).values()];
+  const [playFailed, setPlayFailed] = useState(false);
   const [loadingRecId, setLoadingRecId] = useState<string | null>(null);
 
   const handlePlayRecommended = useCallback(
     async (item: YTMusicResult) => {
       if (loadingRecId) return;
+      setPlayFailed(false);
       setLoadingRecId(item.id);
       try {
         const song = await streamYTMusicTrack(item);
         queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
         playSong(song, [song]);
       } catch {
-        // ignore
+        setPlayFailed(true);
       } finally {
         setLoadingRecId(null);
       }
@@ -186,8 +199,98 @@ export const Home: React.FC = () => {
     [loadingRecId, queryClient, playSong]
   );
 
+  const [tab, setTab] = useState('For you');
+  const {data: home} = useQuery({
+    queryKey: ['home', user?.id],
+    queryFn: () => apiFetch<{taste?:Listen[]; activity: {song_id:string; listens:number; last_play:string; liked_at:string}[]}>('/api/catalog/home'),
+    staleTime: 60000,
+    refetchInterval: 300000,
+    retry: false,
+  });
+  useBackDismiss(!!link || tab !== 'For you', () => link ? setLink(undefined) : setTab('For you'));
+  const taste = new Map<string,Listen>();
+  for (const entry of [...local,...(home?.taste ?? [])]) {
+    const old = taste.get(entry.video_id);
+    taste.set(entry.video_id,!old ? entry : {...entry, plays:Math.max(old.plays,entry.plays),
+      last_play:Date.parse(old.last_play)>Date.parse(entry.last_play) ? old.last_play : entry.last_play});
+  }
+  const weights = new Map<string,number>();
+  const boost = (artist:string,score:number) => {
+    const name = artist.trim().toLowerCase();
+    if (name && name !== 'unknown artist') weights.set(name,(weights.get(name) || 0)+score);
+  };
+  for (const row of taste.values()) {
+    const days = Math.max(0,(Date.now()-Date.parse(row.last_play))/86400000);
+    boost(row.artist,Math.log2(1+row.plays)/(1+days/21));
+  }
+  favorites.slice(0,30).forEach(song=>boost(song.artist?.name || '',0.4));
+  serverRecent.slice(0,12).forEach((song,i)=>boost(song.artist?.name || '',1/(i+1)));
+  const seed = [...weights].sort((a,b)=>b[1]-a[1])[0]?.[0];
+  const {data: related} = useQuery({
+    queryKey:['similar-artists',user.id,seed], enabled:!!seed && !link,
+    queryFn:async()=>{
+      const artists = (await ytBrowseSearch(seed!,'artists')).artist;
+      const match = artists.find(it=>it.title.toLowerCase()===seed) || artists[0];
+      if (!match) return [];
+      const page = await ytArtistPage(match.id);
+      return (page.sections ?? []).flatMap(s=>s.items.filter(i=>i.type==='artist' && i.id!==match.id));
+    },staleTime:1800000, retry:false,
+  });
+  const {data: community} = useQuery({
+    queryKey:['community',user.id,seed],enabled:!!seed && !link,
+    queryFn:async()=> (await ytBrowseSearch(seed!,'community')).playlist,
+    staleTime:1800000,retry:false,
+  });
+  const feed = homeShelves.flatMap(shelf => shelf.items.filter(item => item.type === 'song').map(feedSong));
+  const known = new Map([...favorites, ...recentSongs, ...feed].map(song => [song.id, song]));
+  const activity = home?.activity ?? [];
+  const ranked = activity.flatMap(row => {
+    const song = known.get(row.song_id);
+    return song ? [{song, row}] : [];
+  });
+  const seeds = selectSeeds(local,home?.taste ?? [],[...serverRecent,...favorites]);
+  const radios = useQueries({queries:seeds.map(videoId=>({
+    queryKey:['radio',user.id,videoId],
+    queryFn:()=>songRadio(videoId),
+    enabled:!link && tab==='For you', staleTime:3600000, gcTime:7200000, retry:false,
+  }))});
+  const pool = [...known.values()];
+  const fallback = recommended.map(item=>feedSong({
+    type:'song', id:item.id, title:item.title, artists:[{name:item.artist,id:null}],
+    duration:item.duration?.toString(), thumbnail:item.thumbnail,
+  }));
+  const picks = quickPicks(radios.map(r=>r.data || []),feed.length ? feed : fallback,recentSongs,weights);
+  const repeat = [...new Map([...pool.filter(song=>(taste.get(extractYTVideoId(song.audio_url) || '')?.plays || 0)>1),
+    ...ranked.filter(({row})=>row.listens>1).map(({song})=>song)].map(song=>[song.id,song])).values()];
+  const forgotten = ranked.filter(({row}) => row.liked_at &&
+    Date.now() - Date.parse(row.last_play || row.liked_at) > 14 * 86400000).map(({song}) => song);
+  const section = (title: string, tracks: Song[]) => tracks.length > 0 && (
+    <section className="px-4 pt-5">
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-lg font-extrabold tracking-tight text-white">{title}</h2>
+        <button className="rounded-full px-3 py-1.5 text-xs font-bold border border-white/10 bg-zinc-800 text-white"
+          onClick={() => playSong(tracks[0], tracks)}>Play all</button>
+      </div>
+      <div className="flex flex-col gap-2">
+        {tracks.map(song => (
+              <ColoredSongCard
+                key={`all-${song.id}`}
+                song={song}
+                queue={tracks}
+                isCurrent={currentSong?.id === song.id}
+                isPlaying={isPlaying}
+                playlists={myPlaylists}
+                onPlay={playSong}
+                onTogglePlay={togglePlay}
+                onPlayNext={playNext}
+                onAddToQueue={addToQueue}
+              />
+        ))}
+      </div>
+    </section>
+  );
   const greeting = getTimeGreeting();
-  const displayName = (profile?.display_name || profile?.username || 'there').toUpperCase();
+  const displayName = (profile?.display_name || profile?.username || 'there');
 
   const unreadFriendRequests = allFriendships.filter(
     (f) => f.status === 'pending' && f.addressee_id === user?.id
@@ -241,118 +344,39 @@ export const Home: React.FC = () => {
           </div>
         </div>
 
-        {/* Greeting stays; single "For You" feed (no All/Recently tabs) */}
-      </div>
-
-      {/* ── Made For You: square mix cards ── */}
-      <div className="px-4 pt-4">
-        <div className="flex items-end justify-between mb-3">
-          <h2 className="text-lg font-extrabold text-white tracking-tight">Made For You</h2>
-          <button
-            onClick={() => nav('/library')}
-            className="text-xs font-bold text-zinc-400 hover:text-white"
-          >
-            See all
-          </button>
+        <div className="flex gap-1 px-4 pb-2 overflow-x-auto scrollbar-none">
+          {['For you','Recent','Discover','Library'].map(t =>
+            <button key={t} aria-pressed={tab === t} onClick={() => { setLink(undefined); setTab(t); }}
+              className="relative px-3.5 py-1.5 text-xs font-bold text-zinc-400 aria-pressed:text-white whitespace-nowrap">
+              {tab === t && <motion.div layoutId="homeTab" className="absolute inset-0 bg-zinc-800 rounded-full border border-white/10" />}
+              <span className="relative">{t}</span>
+            </button>)}
         </div>
-        {recLoading ? (
-          <div className="grid grid-cols-2 gap-3">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="aspect-square rounded-2xl bg-zinc-900/90 animate-pulse" />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            {recommended.slice(0, 8).map((item, i) => {
-              const pal = getFallbackPalette(item.id);
-              const isBusy = loadingRecId === item.id;
-              return (
-                <motion.button
-                  key={`mfy-${item.id}`}
-                  initial={{ opacity: 0, scale: 0.96 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: i * 0.03, duration: 0.2 }}
-                  onClick={() => handlePlayRecommended(item)}
-                  className="group relative aspect-square rounded-2xl overflow-hidden text-left active:scale-[0.98] transition-transform cursor-pointer shadow-lg shadow-black/30"
-                >
-                  {item.thumbnail ? (
-                    <img
-                      src={enhanceCoverUrl(item.thumbnail) ?? ''}
-                      alt=""
-                      loading="lazy"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center" style={{ backgroundColor: pal.bg }}>
-                      <Music2 className={`h-8 w-8 ${pal.isLight ? 'text-zinc-900' : 'text-white'}`} />
-                    </div>
-                  )}
-                  <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/85 to-transparent">
-                    <p className="text-sm font-extrabold text-white leading-tight truncate">{item.title}</p>
-                    <p className="text-[11px] text-white/70 truncate mt-0.5">{item.artist}</p>
-                  </div>
-                  <span className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/90 text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 fill-current" />}
-                  </span>
-                </motion.button>
-              );
-            })}
-          </div>
-        )}
       </div>
-
-      {/* ── Made for you mixes / community mixes from the home feed ── */}
-      {homeShelves.length > 0 && (
-        <div className="px-4 pt-4">
-          <h2 className="text-lg font-extrabold text-white tracking-tight mb-3">Mixes</h2>
-          <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
-            {homeShelves.slice(0, 6).map((shelf, si) => (
-              <button
-                key={`mix-${si}`}
-                onClick={() => {
-                  const songItems = shelf.items.filter((it) => it.type === 'song') as BrowseItem[];
-                  if (songItems.length > 0) {
-                    // Build songs locally (no server registration) so a mix plays
-                    // even when the API is unavailable; the player resolves the
-                    // audio natively via ytmusic://<videoId>.
-                    const tracks: Song[] = songItems.slice(0, 50).map((it) => ({
-                      id: it.id,
-                      title: it.title,
-                      artist_id: null,
-                      album_id: null,
-                      duration: null,
-                      genre: null,
-                      release_year: null,
-                      audio_url: `ytmusic://${it.id}`,
-                      cover_image_url: it.thumbnail ?? null,
-                      play_count: 0,
-                      created_at: new Date().toISOString(),
-                      updated_at: new Date().toISOString(),
-                      artist: it.artists?.[0] ? { id: it.artists[0].id ?? '', name: it.artists[0].name ?? 'Unknown Artist', bio: null, image_url: null, created_at: '', updated_at: '' } : undefined,
-                      album: it.album ? { id: it.album.id ?? '', title: it.album.name ?? '', artist_id: null, cover_image_url: null, release_year: null, created_at: '', updated_at: '' } : undefined,
-                    }));
-                    if (tracks.length > 0) playSong(tracks[0], tracks);
-                  } else if (shelf.items[0]?.type === 'playlist') {
-                    nav(`/ytplaylist/${shelf.items[0].id}`);
-                  }
-                }}
-                className="relative w-[58%] max-w-[260px] flex-shrink-0 snap-start rounded-2xl overflow-hidden text-left active:scale-[0.98] transition-transform"
-              >
-                {shelf.items[0]?.thumbnail ? (
-                  <img src={enhanceCoverUrl(shelf.items[0].thumbnail) ?? ''} alt="" loading="lazy" className="w-full h-32 object-cover" />
-                ) : (
-                  <div className="w-full h-32 bg-zinc-800 flex items-center justify-center"><Music2 className="h-7 w-7 text-zinc-500" /></div>
-                )}
-                <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 to-black/40">
-                  <p className="text-[13px] font-extrabold text-white truncate">{shelf.title || 'Mix'}</p>
-                  <p className="text-[11px] text-white/70 truncate">{shelf.items.length} tracks</p>
-                </div>
-              </button>
-            ))}
-          </div>
+      {tab === 'Recent' && (section('Recently played', recentSongs) ||
+        <p className="p-6 text-zinc-400">{recentLoading ? 'Loading…' : 'Songs you play will appear here.'}</p>)}
+      {(tab === 'For you' || tab === 'Discover') && <>
+        <div className="flex gap-2 overflow-x-auto scrollbar-none px-4 pt-3">
+          {link && <button className="rounded-full bg-white text-black text-sm px-4 py-2 whitespace-nowrap" onClick={()=>setLink(undefined)}>× {link.title}</button>}
+          {feedQuery.data?.pages[0]?.chips.map((chip,i)=><button key={i} onClick={()=>setLink(chip)} className="bg-zinc-800 rounded-full px-4 py-2 whitespace-nowrap text-sm text-white">{chip.title}</button>)}
+          <button onClick={()=>feedQuery.refetch()} className="text-zinc-400 px-2 text-sm">Refresh</button>
         </div>
-      )}
-
+        {feedQuery.isFetching && <p className="px-4 pt-3 text-sm text-zinc-400">Updating recommendations…</p>}
+        {feedQuery.isError && <button className="p-4 text-zinc-300" onClick={()=>feedQuery.refetch()}>Couldn’t load this feed · Retry</button>}
+        {!link && tab==='For you' && section('Quick picks', picks)}
+        {!link && tab==='For you' && radios.slice(0,2).map((radio,i)=>{
+          const source = [...recentSongs,...favorites].find(song=>extractYTVideoId(song.audio_url)===seeds[i]);
+          const items = radio.data?.filter(it=>!picks.some(song=>song.id===it.id)) ?? [];
+          return source && items.length>0 ? <DiscoveryShelf key={seeds[i]} shelf={{title:'Because you played '+source.title,items}}/> : null;
+        })}
+        {!link && !!related?.length && <DiscoveryShelf shelf={{title:'Artists like '+(pool.find(s=>s.artist?.name.toLowerCase()===seed)?.artist?.name || seed), items:related}}/>}
+        {!link && !!community?.length && <DiscoveryShelf shelf={{title:'From the community',items:community}}/>}
+        {homeShelves.map((shelf,i)=><DiscoveryShelf key={i} shelf={shelf} browse={item=>{setLink(item);window.scrollTo(0,0);}}/>)}
+        {feedQuery.hasNextPage && <button disabled={feedQuery.isFetching} className="m-4 px-5 py-2 bg-zinc-800 rounded-full text-sm" onClick={()=>feedQuery.fetchNextPage()}>More recommendations</button>}
+        {!link && tab==='For you' && section('On repeat', repeat.slice(0,4))}
+        {!link && tab==='For you' && section('Forgotten favorites', [...rediscover(local),...forgotten].slice(0,4))}
+      </>}
+      {!link && (tab === "Library" || tab === "For you") && <>
       {/* ── Your Library: square blocks ── */}
       <div className="px-4 pt-6">
         <h2 className="text-lg font-extrabold text-white tracking-tight mb-3">Your Library</h2>
@@ -370,7 +394,7 @@ export const Home: React.FC = () => {
             </div>
           </button>
 
-          {myPlaylists.slice(0, 1).map((pl: any) => (
+          {myPlaylists.slice(0, tab === 'Library' ? undefined : 3).map((pl: any) => (
             <button
               key={`libpl-${pl.id}`}
               onClick={() => nav(`/playlist/${pl.id}`)}
@@ -391,14 +415,14 @@ export const Home: React.FC = () => {
       </div>
 
       {/* ── Recommended: horizontal square cards ── */}
+      </>}
+      {(tab === 'Discover' || tab === 'For you') && !link && recommended.length > 0 && <>
       <div className="px-4 pt-6">
         <div className="flex items-end justify-between mb-3">
           <h2 className="text-lg font-extrabold text-white tracking-tight">Recommended</h2>
-          <button onClick={() => nav('/library')} className="text-xs font-bold text-zinc-400 hover:text-white">
-            See all
-          </button>
         </div>
         <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
+          {playFailed && <p role="alert" className="text-sm text-zinc-300">Unable to start playback. Tap a track to retry.</p>}
           {recommended.slice(0, 14).map((item, i) => {
             const pal = getFallbackPalette(item.id);
             const isBusy = loadingRecId === item.id;
@@ -437,11 +461,12 @@ export const Home: React.FC = () => {
       </div>
 
       {/* Recently played (compact row) — keeps the feature without the old tab */}
-      {recentSongs.length > 0 && (
+      </>}
+      {!link && tab === 'For you' && recentSongs.length > 0 && (
         <div className="px-4 pt-6">
           <div className="flex items-end justify-between mb-3">
             <h2 className="text-lg font-extrabold text-white tracking-tight">Recently played</h2>
-            <button onClick={() => nav('/library')} className="text-xs font-bold text-zinc-400 hover:text-white">
+            <button onClick={() => setTab('Recent')} className="text-xs font-bold text-zinc-400 hover:text-white">
               See all
             </button>
           </div>
@@ -471,29 +496,9 @@ export const Home: React.FC = () => {
       )}
 
       {/* Loading/empty for the fallback list when recommended is empty */}
-      {!recLoading && recommended.length === 0 && songs.length > 0 && (
-        <div className="px-4 pt-6">
-          <h2 className="text-lg font-extrabold text-white tracking-tight mb-3">All songs</h2>
-          <div className="flex flex-col gap-2">
-            {songs.slice(0, 12).map((song) => (
-              <ColoredSongCard
-                key={`all-${song.id}`}
-                song={song}
-                queue={songs}
-                isCurrent={currentSong?.id === song.id}
-                isPlaying={isPlaying}
-                playlists={myPlaylists}
-                onPlay={playSong}
-                onTogglePlay={togglePlay}
-                onPlayNext={playNext}
-                onAddToQueue={addToQueue}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {songsLoading && recentLoading && recommended.length === 0 && (
+      {tab === 'For you' && !recentLoading && !recLoading && !picks.length && !recommended.length &&
+        <button className="m-4 text-zinc-300" onClick={() => nav('/search')}>Find music in Search →</button>}
+      {recLoading && recentLoading && recommended.length === 0 && (
         <div className="px-4 pt-6 space-y-2">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="h-24 rounded-2xl bg-zinc-900/90 animate-pulse" />

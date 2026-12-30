@@ -1,3 +1,4 @@
+import { useBackDismiss } from '../../hooks/useBackDismiss';
 import React, { useRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
 import {
@@ -99,6 +100,7 @@ export const FullScreenPlayer: React.FC<Props> = ({ open, onClose }) => {
   const [queueDrawerOpen, setQueueDrawerOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
 
+  useBackDismiss(open, () => lyricsOpen ? setLyricsOpen(false) : queueDrawerOpen ? setQueueDrawerOpen(false) : onClose());
   // Swipe down to dismiss
   const y = useMotionValue(0);
   const opacity = useTransform(y, [0, 300], [1, 0]);
