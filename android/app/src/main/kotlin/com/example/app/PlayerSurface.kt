@@ -198,7 +198,7 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
             .swipes { when(it) { "up" -> expand(); "down" -> Unit; else -> send(it,"") } }
             .clickable { expand() }) {
             Row(Modifier.fillMaxSize().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                Cover(p.track,Modifier.size(48.dp).clip(CircleShape)) { onBitmap(it) }
+                Cover(p.track,Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))) { onBitmap(it) }
                 Names(p.track,Modifier.weight(1f).padding(horizontal=10.dp))
                 Action(Icons.Default.SkipPrevious,"Previous") { send("prev","") }
                 IconButton(onClick={send("toggle","")}) {
