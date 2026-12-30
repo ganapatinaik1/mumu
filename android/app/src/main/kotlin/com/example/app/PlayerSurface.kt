@@ -10,7 +10,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.ui.res.painterResource
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -134,49 +141,39 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
             }
             if (expanded) Dialog(onDismissRequest={back()},properties=DialogProperties(
                 usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnClickOutside=false)) {
-                Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-                    lerp(ink,tone,.55f),lerp(ink,tone,.17f),ink))).safeDrawingPadding().imePadding()
-                    .padding(horizontal=20.dp)) {
-                    Row(Modifier.fillMaxWidth().height(60.dp).swipes { if (it=="down") back() },
-                        verticalAlignment=Alignment.CenterVertically) {
-                        Action(Icons.Default.KeyboardArrowDown,"Back",size=32) { back() }
-                        Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
-                            Text(when(panel) {
-                                Panel.Player -> if (p.friend.isBlank()) "Now playing" else "With "+p.friend
-                                Panel.Queue -> "Now playing"
-                                Panel.Lyrics -> "Lyrics"
-                                Panel.Menu -> "Track options"
-                                Panel.Playlists -> "Add to playlist"
-                            },maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)
-                        }
-                        Action(Icons.Default.MoreHoriz,"Track options") { open(Panel.Menu) }
+                val main = panel==Panel.Player || panel==Panel.Queue
+                val wash = if (p.accent.isNotBlank()) fallback else tone
+                Box(Modifier.fillMaxSize().background(Color(0xff0a0a0c))) {
+                    if (main && android.os.Build.VERSION.SDK_INT>=31 && p.track.art.startsWith("https://")) {
+                        AsyncImage(p.track.art,null,Modifier.matchParentSize().scale(1.25f).blur(64.dp),
+                            alpha=.7f,contentScale=ContentScale.Crop)
                     }
-                    if (panel==Panel.Queue) QueueDrawer(p,accent,send) { back() }
-                    when(panel) {
-                        Panel.Player, Panel.Queue -> {
-                            val art: @Composable (Modifier)->Unit = { modifier ->
-                                Box(modifier.swipes {
-                                    when(it) {
-                                        "down" -> back()
-                                        "up" -> open(Panel.Queue)
-                                        else -> send(it,"")
-                                    }
-                                },contentAlignment=Alignment.Center) {
-                                    Cover(p.track,Modifier.aspectRatio(1f).clip(RoundedCornerShape(24.dp)))
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                        0f to wash.copy(.55f),.28f to wash.copy(.22f),
+                        .65f to Color(0xff08080a).copy(.88f),1f to Color(0xff060607).copy(.98f)
+                    )).background(Color.Black.copy(.1f)))
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()
+                        .padding(horizontal=if(main) 0.dp else 20.dp)) {
+                        if (main) {
+                            PlayerHeader(p,::back)
+                            PlayerBody(p,clock,wash,send,::open,::back)
+                            if (panel==Panel.Queue) QueueDrawer(p,wash,send) { back() }
+                        } else {
+                            Row(Modifier.fillMaxWidth().height(60.dp).swipes { if (it=="down") back() },
+                                verticalAlignment=Alignment.CenterVertically) {
+                                Glyph(R.drawable.player_chevron_down,"Back",24) { back() }
+                                Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                                    Text(when(panel) {
+                                        Panel.Lyrics -> "Lyrics"
+                                        Panel.Menu -> "Track options"
+                                        else -> "Add to playlist"
+                                    },fontWeight=FontWeight.SemiBold)
                                 }
+                                Spacer(Modifier.width(48.dp))
                             }
-                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                                if (maxWidth>maxHeight && maxWidth>560.dp) Row(Modifier.fillMaxSize()) {
-                                    art(Modifier.weight(.85f).fillMaxHeight().padding(end=16.dp))
-                                    Controls(p,clock,accent,Modifier.weight(1f),send,::open)
-                                } else Column(Modifier.fillMaxSize().widthIn(max=560.dp)) {
-                                    art(Modifier.weight(1f).fillMaxWidth().padding(vertical=14.dp))
-                                    Controls(p,clock,accent,Modifier.fillMaxWidth(),send,::open)
-                                }
-                            }
+                            if (panel==Panel.Lyrics) LyricsPanel(p,lyrics,clock,send)
+                            else OptionsPanel(p,panel,send,::open)
                         }
-                        Panel.Lyrics -> LyricsPanel(p,lyrics,clock,send)
-                        else -> OptionsPanel(p,panel,send,::open)
                     }
                 }
             }
@@ -199,46 +196,151 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
 
 internal fun stamp(value:Float):String {
     val seconds=value.toInt().coerceAtLeast(0)
-    return (seconds/60).toString()+":"+(seconds%60).toString().padStart(2,'0')
+    val hours=seconds/3600
+    val minutes=(seconds/60%60).toString()
+    val prefix=if(hours>0) "$hours:"+minutes.padStart(2,'0') else minutes
+    return prefix+":"+(seconds%60).toString().padStart(2,'0')
 }
 
-@Composable internal fun Scrubber(track:String,clock:StateFlow<ClockState>,send:Dispatch) {
-    val time by clock.collectAsState()
-    var dragging by remember(track) { mutableStateOf<Float?>(null) }
-    val end = time.duration.coerceAtLeast(0f)
-    val position = (dragging ?: time.elapsed).coerceIn(0f,end)
-    Slider(position,{dragging=it},enabled=end>0,valueRange=0f..end.coerceAtLeast(1f),
-        onValueChangeFinished={dragging?.let { send("seek",it.toString()) }; dragging=null})
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-        Text(stamp(position),fontSize=12.sp,color=muted)
-        Text(stamp(end),fontSize=12.sp,color=muted)
+@Composable private fun Glyph(icon:Int,label:String,size:Int,tint:Color=Color.White,box:Int=48,click:()->Unit) {
+    val interaction=remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if(pressed) .9f else 1f,tween(100),label="press")
+    Box(Modifier.size(box.dp).clickable(interactionSource=interaction,indication=null,
+        role=androidx.compose.ui.semantics.Role.Button,onClick=click),contentAlignment=Alignment.Center) {
+        Icon(painterResource(icon),label,Modifier.size(size.dp).scale(scale),tint=tint)
     }
 }
 
-@Composable private fun Controls(p:PlayerModel,clock:StateFlow<ClockState>,accent:Color,modifier:Modifier,send:Dispatch,open:(Panel)->Unit) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom=10.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Names(p.track,Modifier.weight(1f),large=true)
-            Action(if(p.favorite) Icons.Default.Star else Icons.Default.StarBorder,
-                if (p.favorite) "Remove favorite" else "Favorite",if(p.favorite) accent else Color.White,30) { send("favorite","") }
+@Composable private fun PlayerHeader(p:PlayerModel,back:()->Unit) {
+    Column(Modifier.fillMaxWidth().swipes { if(it=="down") back() },horizontalAlignment=Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.size(40.dp,4.dp).background(Color.White.copy(.3f),CircleShape))
+        Spacer(Modifier.height(4.dp))
+        if(p.friend.isNotBlank()) Row(Modifier.background(Color.White.copy(.1f),CircleShape)
+            .border(1.dp,Color.White.copy(.1f),CircleShape).padding(horizontal=12.dp,vertical=4.dp),
+            horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+            Icon(Icons.Default.People,"With "+p.friend,Modifier.size(16.dp))
+            Text("SYNCED",fontSize=10.sp,lineHeight=14.sp,fontWeight=FontWeight.Bold)
+            Icon(painterResource(R.drawable.player_crown),null,Modifier.size(12.dp),tint=Color(0xfffacc15))
         }
-        if (p.error.isNotBlank()) Text(p.error,color=Color(0xffffb4aa),fontSize=13.sp)
-        Scrubber(p.track.id,clock,send)
-        Row(Modifier.fillMaxWidth().padding(vertical=10.dp),horizontalArrangement=Arrangement.SpaceEvenly,
-            verticalAlignment=Alignment.CenterVertically) {
-            Action(Icons.Default.Shuffle,"Shuffle",if(p.shuffle) accent else muted) { send("shuffle","") }
-            Action(Icons.Default.SkipPrevious,"Previous",size=36) { send("prev","") }
-            FilledIconButton(onClick={send("toggle","")},modifier=Modifier.size(68.dp)) {
-                Icon(if(p.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    if(p.playing) "Pause" else "Play",Modifier.size(40.dp))
+        Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal=8.dp),contentAlignment=Alignment.Center) {
+            Box(Modifier.align(Alignment.CenterStart)) { Glyph(R.drawable.player_chevron_down,"Collapse",24,click=back) }
+            Text("NOW PLAYING",fontWeight=FontWeight.SemiBold,fontSize=11.sp,letterSpacing=1.1.sp,color=Color.White.copy(.6f))
+        }
+    }
+}
+
+@Composable private fun PlayerBody(p:PlayerModel,clock:StateFlow<ClockState>,accent:Color,send:Dispatch,
+    open:(Panel)->Unit,back:()->Unit) {
+    val growth by animateFloatAsState(if(p.playing) 1f else 0f,spring(.81f,300f),label="cover")
+    val art: @Composable (Modifier)->Unit = { modifier ->
+        Box(modifier.swipes {
+            when(it) {
+                "down" -> back()
+                "up" -> open(Panel.Queue)
+                else -> send(it,"")
             }
-            Action(Icons.Default.SkipNext,"Next",size=36) { send("next","") }
-            Action(if(p.repeat=="one") Icons.Default.RepeatOne else Icons.Default.Repeat,
-                "Repeat "+p.repeat,if(p.repeat!="off") accent else muted) { send("repeat","") }
+        },contentAlignment=Alignment.Center) {
+            val corners=RoundedCornerShape(16.dp)
+            Cover(p.track,Modifier.aspectRatio(1f).graphicsLayer {
+                scaleX=1f+.15f*growth
+                scaleY=scaleX
+                translationY=10.dp.toPx()*growth
+            }.shadow(28.dp,corners,ambientColor=accent.copy(.5f),spotColor=accent.copy(.5f)).clip(corners))
         }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            TextButton(onClick={open(Panel.Lyrics)}) { Icon(Icons.Default.Lyrics,null); Text("  Lyrics") }
-            TextButton(onClick={open(Panel.Queue)}) { Icon(Icons.AutoMirrored.Filled.QueueMusic,null); Text("  Queue · "+p.queue.size) }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=24.dp),contentAlignment=Alignment.TopCenter) {
+        if (maxWidth>maxHeight && maxWidth>540.dp) {
+            Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
+                art(Modifier.weight(1f).padding(28.dp))
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Controls(p,clock,accent,send,open)
+                    Footer(p,open)
+                }
+            }
+        } else {
+            val height=maxHeight
+            val side=minOf(maxWidth*.85f,(height-378.dp).coerceAtLeast(156.dp))
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=height),
+                horizontalAlignment=Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(12.dp))
+                art(Modifier.fillMaxWidth().height(side))
+                Spacer(Modifier.height(72.dp))
+                Controls(p,clock,accent,send,open)
+                Spacer(Modifier.weight(1f))
+                Footer(p,open)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun Scrubber(track:String,clock:StateFlow<ClockState>,send:Dispatch,
+    accent:Color=MaterialTheme.colorScheme.primary) {
+    val time by clock.collectAsState()
+    var dragging by remember(track) { mutableStateOf<Float?>(null) }
+    val end=time.duration.coerceAtLeast(0f)
+    val position=(dragging ?: time.elapsed).coerceIn(0f,end)
+    val fraction=position/end.coerceAtLeast(1f)
+    val grey=accent.red*.213f+accent.green*.715f+accent.blue*.072f
+    val fill=lerp(accent,Color(grey,grey,grey),.2f)
+    Slider(position,{dragging=it},Modifier.fillMaxWidth().height(28.dp),enabled=end>0,
+        valueRange=0f..end.coerceAtLeast(1f),onValueChangeFinished={
+            dragging?.let { send("seek",it.toString()) }; dragging=null
+        },thumb={},track={
+            BoxWithConstraints(Modifier.fillMaxWidth().height(8.dp).background(Color.White.copy(.1f),CircleShape)) {
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(fill,CircleShape))
+                if (dragging!=null) Box(Modifier.align(Alignment.CenterStart)
+                    .offset { IntOffset((constraints.maxWidth*fraction).toInt()-7.dp.roundToPx(),0) }
+                    .requiredSize(14.dp).background(Color.White,CircleShape))
+            }
+        })
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+        Text(stamp(position),fontSize=11.sp,lineHeight=16.sp,color=Color.White.copy(.5f))
+        Text("-"+stamp(end-position),fontSize=11.sp,lineHeight=16.sp,color=Color.White.copy(.5f))
+    }
+}
+
+@Composable private fun Controls(p:PlayerModel,clock:StateFlow<ClockState>,accent:Color,send:Dispatch,open:(Panel)->Unit) {
+    Row(Modifier.fillMaxWidth(.95f),verticalAlignment=Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(p.track.title,fontSize=20.sp,lineHeight=28.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(p.track.artist,fontSize=14.sp,lineHeight=20.sp,color=Color.White.copy(.55f),maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+        Glyph(if(p.favorite) R.drawable.player_star_filled else R.drawable.player_star,
+            if(p.favorite) "Remove favorite" else "Favorite",16,if(p.favorite) accent else Color.White.copy(.8f),32) {
+            send("favorite","")
+        }
+        Glyph(R.drawable.player_ellipsis,"Track options",20,Color.White.copy(.7f),36) { open(Panel.Menu) }
+    }
+    if(p.error.isNotBlank()) Text(p.error,Modifier.fillMaxWidth(.85f).padding(vertical=8.dp)
+        .background(Color(0x507f1d1d),RoundedCornerShape(12.dp)).padding(10.dp),color=Color(0xfffca5a5),fontSize=12.sp)
+    Spacer(Modifier.height(14.dp))
+    Column(Modifier.fillMaxWidth(.93f)) { Scrubber(p.track.id,clock,send,accent) }
+    Spacer(Modifier.height(24.dp))
+    Row(Modifier.widthIn(max=280.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,
+        verticalAlignment=Alignment.CenterVertically) {
+        Glyph(R.drawable.player_skip_back,"Previous",32) { send("prev","") }
+        Glyph(if(p.playing) R.drawable.player_pause else R.drawable.player_play,
+            if(p.playing) "Pause" else "Play",44,box=60) { send("toggle","") }
+        Glyph(R.drawable.player_skip_forward,"Next",32) { send("next","") }
+    }
+    Spacer(Modifier.height(32.dp))
+}
+
+@Composable private fun Footer(p:PlayerModel,open:(Panel)->Unit) {
+    Row(Modifier.widthIn(max=320.dp).fillMaxWidth().padding(bottom=28.dp),
+        horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.height(44.dp).clickable { open(Panel.Lyrics) }.padding(horizontal=8.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Icon(painterResource(R.drawable.player_message_square),null,Modifier.size(20.dp),tint=Color.White.copy(.8f))
+            Text("Lyrics",fontSize=14.sp,color=Color.White.copy(.8f))
+        }
+        Box {
+            Glyph(R.drawable.player_list_music,"Queue, "+p.queue.size+" songs",20,Color.White.copy(.6f),40) { open(Panel.Queue) }
+            Text(p.queue.size.toString(),Modifier.align(Alignment.TopEnd).background(Color.White.copy(.2f),CircleShape)
+                .padding(horizontal=5.dp),fontSize=8.sp,lineHeight=14.sp,fontWeight=FontWeight.Bold)
         }
     }
 }

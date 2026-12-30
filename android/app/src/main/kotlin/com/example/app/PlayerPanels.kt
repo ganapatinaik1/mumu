@@ -15,6 +15,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,12 +40,27 @@ import kotlin.math.roundToInt
     }
 }
 
+@Composable private fun QueueMode(modifier:Modifier,icon:Int,label:String,active:Boolean,accent:Color,action:()->Unit) {
+    Box(modifier.height(40.dp).clip(CircleShape)
+        .background(if (active) accent.copy(.9f) else Color.White.copy(.08f))
+        .clickable(onClick=action),contentAlignment=Alignment.Center) {
+        Icon(painterResource(icon),label,Modifier.size(16.dp),tint=if (active) Color.Black else Color.White.copy(.7f))
+    }
+}
+
 @Composable private fun QueuePanel(p:PlayerModel,accent:Color,send:Dispatch) {
     val list = rememberLazyListState(p.index)
     val action by rememberUpdatedState(send)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Text("${p.index+1} of ${p.queue.size}",Modifier.weight(1f),color=muted)
         TextButton(onClick={send("clear","")},enabled=p.queue.size>1) { Text("Clear others") }
+    }
+    Row(Modifier.fillMaxWidth().padding(bottom=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        QueueMode(Modifier.weight(1f), R.drawable.player_shuffle, "Shuffle", p.shuffle, accent) {
+            send("shuffle","")
+        }
+        QueueMode(Modifier.weight(1f), if (p.repeat=="one") R.drawable.player_repeat_1 else R.drawable.player_repeat,
+            "Repeat "+p.repeat, p.repeat!="off", accent) { send("repeat","") }
     }
     LazyColumn(state=list,verticalArrangement=Arrangement.spacedBy(6.dp),contentPadding=PaddingValues(bottom=24.dp)) {
         itemsIndexed(p.queue,key={index,item->"${item.id}:$index"}) { i,item ->
