@@ -143,10 +143,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const restoring = useRef<{id:string;position:number}|null>(null);
   const owner = useRef(account);
+  const profileChanged = owner.current!==account;
+  const savedOwner = useRef<string|undefined>(undefined);
   useEffect(()=>{
     if (!androidData) return;
     if (owner.current !== account) {
       owner.current = account;
+      savedOwner.current = undefined;
       restoring.current = null;
       audio.reset();
       setQueue([]);
@@ -172,7 +175,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   },[account,authLoading]);
 
   useEffect(()=>{
-    if (!androidData || !account || !currentSong || owner.current!==account) return;
+    if (!androidData || !account || profileChanged || queue_ref.current!==queue) return;
+    if (!currentSong) {
+      if (savedOwner.current===account) void profile(account,'save').catch(()=>{});
+      savedOwner.current=undefined;
+      return;
+    }
+    savedOwner.current=account;
     let last = 0;
     function save() {
       if (!audio.src || restoring.current || lastPlayedSongIdRef.current!==currentSong?.id) return;
@@ -185,7 +194,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       void profile(account!,'save',{value:{queue:tracks,index:currentIndex-start,
         position:audio.ended ? 0 : audio.currentTime,repeat:repeatMode,shuffle:isShuffle}}).catch(()=>{});
     }
-    const tick = ()=>{ if (Date.now()-last>=10000) save(); };
+    const tick = ()=>{ if (!audio.native && Date.now()-last>=10000) save(); };
     const events = ['pause','seeked','playing','ended'];
     events.forEach(name=>audio.addEventListener(name,save));
     audio.addEventListener('timeupdate',tick);
@@ -375,6 +384,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Load + play when currentIndex changes
   useEffect(() => {
+    if (androidData && profileChanged) return;
     const song = queue[currentIndex];
     if (song?.audio_url && lastPlayedSongIdRef.current === song.id) return;
     lastPlayedSongIdRef.current = null;

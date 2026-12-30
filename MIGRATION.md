@@ -25,3 +25,27 @@ Test the branch before merging. To return to the previous player, use a build fr
 Playback of the current recording can run while the app is backgrounded, but queue advancement still needs the live WebView. The bridge releases the player on activity destruction. Process-death recovery, native offline cache, native queue ownership and Compose UI are future stages.
 
 Before merging, compare this branch with main on an Android device with authorized audio. Check rapid skips, pause during startup, repeat, shuffle, offline cache, Bluetooth controls, headset disconnect, audio focus interruptions, screen-off playback, a single notification, seek accuracy, listen attribution and two-device friend sync. Confirm Media3 is active for supported streams and check browser fallback for cached recordings.
+
+## Phase 2 — native data and synchronization
+
+The A35-tested playback branch merged at `2f411c8`. Phase 2 is isolated on `feature/native-data-sync`. It uses the existing HTTPS API at mumu.undo.it. Browser builds, alternate API origins and builds without the plugin retain the web data path.
+
+| Area | Android behavior |
+| --- | --- |
+| Listening | Room stores up to 150 recent tracks per profile. The service measures playback progress, ignores seeks, counts a play after 20 seconds or half a short recording and adds subsequent 30-second listening intervals. Web playback fallback supplies progress through the bridge. StateFlow invalidates the Home history query. React still ranks seeds against remote history and favorites. |
+| Uploads | WorkManager requires connectivity. The outbox retains at most 300 events per profile for 30 days. Batches use the existing account and event IDs, up to 25 events each. Only acknowledged IDs are removed. Transient failures use exponential backoff. Permanent errors retain events for the next connection or listen. The active credential is encrypted with Android Keystore and removed on sign-out. |
+| Resume | DataStore holds audio preferences and a per-profile queue window of up to 100 items including 25 preceding tracks, repeat, shuffle and position. The Android service updates position during playback every 10 seconds and on pause. Restoring prepares the current recording paused. React still owns queue transitions. |
+| Cache | Media3 caches progressive HTTPS playback under a device-wide byte limit with profile, track, quality and format keys. Complete entries bypass URL extraction. Partial entries use the network. The existing blob and loopback path keeps its separate web cache. Settings adds web usage to the current profile's native usage. Android may evict cache files. |
+| Metadata | Room stores up to 60 first pages per profile, at most 512 KB each, usable for seven days on request failures. Continuations remain online. |
+| Friends | React manages invites, session discovery, queue changes and explicit controls. Kotlin polls active sessions, serializes edits, retries with stable command IDs and refetches on revision conflicts. A monotonic clock estimates the server position. The service corrects drift over 450 ms for followers and sends playing heartbeats via the sync loop about every four seconds. The loop lasts for the plugin lifetime. There is no permanent background polling after app teardown. |
+
+### Device review before merging
+
+1. Upgrade with the existing signing key. Check history, preferences, queue edits, pause, restart and restored position. Switch accounts and verify separate queues and listening history.
+2. Listen while locked. Check Home and the existing batch endpoint after reconnecting. Verify that retries preserve play counts. Check the deployed server supports batch acknowledgments and revisioned session state.
+3. While signed in, replay a fully cached track without connectivity, open a previously viewed collection and clear cache. Cold offline login still depends on the existing authentication path.
+4. With two accounts, test invitations, seeks in both directions, pause, next, lock screen, reconnect and leaving during connection. Check for repeated seeks or a restored queue replacing the friend's track.
+
+### Rollback
+
+Use a same-signature build from `2f411c8` without uninstalling. Room and DataStore are local additions. The old build cannot read their content. The upgrade transfers legacy listening rows and pending event IDs into Room and removes the old copies after successful import. Let uploads drain before downgrading. Keep app data to retain unuploaded events for a later Phase 2 build. There are no server migrations in this branch.

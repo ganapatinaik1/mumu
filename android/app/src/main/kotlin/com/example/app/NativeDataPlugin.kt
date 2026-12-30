@@ -34,6 +34,7 @@ internal object LocalData {
         val db = db(c)
         val dao = db.store()
         db.runInTransaction {
+            if (account != a) return@runInTransaction
             val entry = dao.signal(a,video)?.let { JSONObject(it) } ?: JSONObject()
             val days = entry.optJSONObject("days") ?: JSONObject()
             val day = date.take(10)
@@ -150,7 +151,10 @@ class NativeDataPlugin : Plugin() {
             "record" -> LocalData.record(c,a,requireNotNull(data.getString("video")),data.getJSONObject("song"),
                 data.getInt("seconds"),data.getBoolean("first"))
             "restore" -> c.settings.data.first()[resume]?.let { result.put("value",JSONObject(it)) }
-            "save" -> c.settings.edit { it[resume]=data.getJSONObject("value").toString() }
+            "save" -> c.settings.edit {
+                val queue = data.optJSONObject("value")
+                if (queue==null) it.remove(resume) else it[resume]=queue.toString()
+            }
             "page" -> {
                 val key = requireNotNull(data.getString("key"))
                 val now = System.currentTimeMillis()
