@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { CoverImage } from './common/CoverImage';
+import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, Disc3, Ellipsis, Headphones, Info, Music2, Pause, Play, Shuffle } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -13,6 +14,7 @@ import { SongActionMenu } from './common/SongActionMenu';
 interface ArtistProps {
   title:string;
   cover:string|null;
+  alternate?:string|null;
   data:BrowsePageResult;
   tracks:Song[];
   items:BrowseItem[];
@@ -34,17 +36,16 @@ function releaseSpotlight(sections:Shelf[]) {
   return item ? {item,label:'Featured release'} : undefined;
 }
 
-const pill='inline-flex items-center justify-center gap-2 min-h-11 rounded-full px-4 text-[13px] font-semibold transition-transform active:scale-95';
+const pill='inline-flex items-center justify-center gap-2 min-h-11 rounded-full px-[clamp(8px,3vw,16px)] text-[13px] font-semibold transition-transform active:scale-95';
 const darkPill=pill+' bg-black/65 border border-white/10 backdrop-blur-md';
 
-export function ArtistPage({title,cover,data,tracks,items,onStart,onRetry}:ArtistProps) {
+export function ArtistPage({title,cover,alternate,data,tracks,items,onStart,onRetry}:ArtistProps) {
   const navigate=useNavigate();
   const {user}=useAuth();
   const {data:playlists=[]}=useMyPlaylists(user?.id);
   const {currentSong,isPlaying,togglePlay,playNext,addToQueue}=usePlayer();
   const about=useRef<HTMLDetailsElement>(null);
   const releases=useRef<HTMLElement>(null);
-  const [imageFailed,setImageFailed]=useState(false);
   const sections=data.sections ?? [];
   const spotlight=releaseSpotlight(sections);
   const release=spotlight?.item;
@@ -59,22 +60,21 @@ export function ArtistPage({title,cover,data,tracks,items,onStart,onRetry}:Artis
     about.current.scrollIntoView({behavior:'smooth',block:'start'});
   }
 
-  return <div className="min-h-screen bg-[#0b0b0c] text-white pb-28">
+  return <div className="min-h-screen [--gutter:1.25rem] bg-[#0b0b0c] text-white pb-28">
     <header className="relative isolate flex min-h-[clamp(300px,42svh,470px)] flex-col justify-end overflow-hidden bg-zinc-800">
-      {cover && !imageFailed
-        ? <img src={cover} alt="" fetchPriority="high" onError={()=>setImageFailed(true)}
-            className="absolute inset-0 -z-20 size-full object-cover object-[center_30%] grayscale"/>
-        : <div className="absolute inset-0 -z-20 grid place-items-center bg-gradient-to-br from-zinc-600 to-zinc-950">
-            <Music2 className="size-28 -translate-y-10 text-white/20"/>
-          </div>}
+      <CoverImage src={cover} alternate={alternate} alt="" fetchPriority="high"
+        className="absolute inset-0 -z-20 size-full object-cover object-[center_30%] grayscale"
+        fallback={<div className="absolute inset-0 -z-20 grid place-items-center bg-gradient-to-br from-zinc-600 to-zinc-950">
+          <Music2 className="size-28 -translate-y-10 text-white/20"/>
+        </div>}/>
       <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(0,0,0,.09),rgba(0,0,0,.1)_30%,rgba(0,0,0,.64)_67%,#0b0b0c_100%)]"/>
       <div className="pt-safe mb-auto">
         <button aria-label="Back" onClick={()=>navigate(-1)}
-          className="ml-4 mt-3 grid size-10 place-items-center rounded-full bg-black/35 backdrop-blur-md active:scale-95">
+          className="ml-5 mt-3 grid size-10 place-items-center rounded-full bg-black/35 backdrop-blur-md active:scale-95">
           <ArrowLeft className="size-5"/>
         </button>
       </div>
-      <div className="px-4 pb-3 pt-10">
+      <div className="px-5 pb-2 pt-10">
         <h1 className="break-words text-[32px] leading-[1.1] tracking-tight font-bold drop-shadow-lg">{title}</h1>
         <p className="mt-2 flex items-center gap-2 text-sm font-medium text-white/70">
           {count || (tracks.length ? tracks.length+' tracks' : 'Artist')}
@@ -82,7 +82,7 @@ export function ArtistPage({title,cover,data,tracks,items,onStart,onRetry}:Artis
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           {tracks.length>0 && <>
-            <button className={pill+' bg-white text-black px-5'} onClick={()=>firstSelected ? togglePlay() : onStart()}>
+            <button className={pill+' bg-white text-black'} onClick={()=>firstSelected ? togglePlay() : onStart()}>
               {playingFirst ? <Pause className="size-4 fill-current"/> : <Play className="size-4 fill-current"/>}
               {playingFirst?'Pause':'Listen'}
             </button>
@@ -95,12 +95,12 @@ export function ArtistPage({title,cover,data,tracks,items,onStart,onRetry}:Artis
       </div>
     </header>
 
-    {release && <section ref={releases} className="mt-4 px-4 scroll-mt-4">
+    {release && <section ref={releases} className="mt-6 px-5 scroll-mt-4">
       <h2 className="mb-3 text-xl font-bold tracking-tight">{spotlight.label}</h2>
       <button className="flex items-center gap-3 rounded-2xl bg-white/[.055] p-3 w-full text-left active:bg-white/10"
         onClick={()=>navigate('/album/'+encodeURIComponent(release.id),{state:{item:release}})}>
         <span className="grid size-14 shrink-0 place-items-center rounded-lg overflow-hidden bg-zinc-800">
-          {release.thumbnail ? <img className="size-full object-cover" src={release.thumbnail} alt=""/> : <Disc3/>}
+          {release.thumbnail ? <CoverImage className="size-full object-cover" src={release.thumbnail} alt=""/> : <Disc3/>}
         </span>
         <span className="flex-1 min-w-0">
           <span className="block truncate text-[15px] font-semibold">{release.title}</span>
@@ -112,7 +112,7 @@ export function ArtistPage({title,cover,data,tracks,items,onStart,onRetry}:Artis
       </button>
     </section>}
 
-    <section className="px-4 mt-6">
+    <section className="px-5 mt-6">
       <h2 className="mb-3 text-xl font-bold tracking-tight">Popular tracks</h2>
       {tracks.length ? <AccentRail rows={rows}>
         {tracks.map((song,i)=>{
@@ -135,7 +135,7 @@ export function ArtistPage({title,cover,data,tracks,items,onStart,onRetry}:Artis
 
     {sections.map((s,i)=><DiscoveryShelf key={i} shelf={{...s,items:s.items.filter(item=>
       item.type!=='song' && !(item.type==='album' && item.id===release?.id && /\b(new|latest) releases?\b/i.test(s.title)))}}/>)}
-    {data.description && <details ref={about} className="mx-4 mt-6 scroll-mt-5 text-white/65 text-sm leading-relaxed whitespace-pre-line">
+    {data.description && <details ref={about} className="mx-5 mt-6 scroll-mt-5 text-white/65 text-sm leading-relaxed whitespace-pre-line">
       <summary className="text-white font-semibold text-base cursor-pointer mb-2">About {title}</summary>
       {data.description}
     </details>}

@@ -1,3 +1,4 @@
+import { CoverImage } from '../common/CoverImage';
 import { PlayerGlass } from './PlayerGlass';
 import { ComposePlayer, hasCompose } from './ComposePlayer';
 import React, { useState, useRef } from 'react';
@@ -106,7 +107,7 @@ const WebPlayer: React.FC = () => {
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-[10px] overflow-hidden bg-neutral-700 flex-shrink-0 accent-transition" style={{ boxShadow: `0 2px 8px rgba(${accentRgb}, 0.25)` }}>
                 {coverUrl
-                  ? <img src={coverUrl} alt={currentSong.title} className="w-full h-full object-cover" />
+                  ? <CoverImage src={coverUrl} alt={currentSong.title} className="w-full h-full object-cover" />
                   : <div className="w-full h-full flex items-center justify-center"><Music className="h-4 w-4 text-zinc-300/60" /></div>
                 }
               </div>

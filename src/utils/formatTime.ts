@@ -36,28 +36,9 @@ export const getTimeGreeting = (): string => {
  * Song-level cover overrides album cover.
  */
 
-// Prefer the highest-resolution YouTube thumbnail (maxres > hq > mq > default)
+// Keep the supplied size and signed query parameters intact.
 export function enhanceCoverUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  try {
-    const u = new URL(url);
-    if (/(ytimg\.com|googlevideo\.com|youtube\.com)/i.test(u.hostname)) {
-      const isThumb =
-        /\.jpg(\?.*)?$/.test(u.pathname) ||
-        /\/(hqdefault|mqdefault|default|sddefault|maxresdefault)\//.test(u.pathname) ||
-        u.pathname.includes('/viimg/');
-      if (isThumb) {
-        const id = u.pathname.match(/\/([0-9A-Za-z_-]{11})\//)?.[1];
-        if (id) {
-          // Prefer the largest size that reliably exists for the video.
-          // maxresdefault often 404s when unavailable, so don't use it by default.
-          const prefer = ['sddefault', 'hqdefault', 'mqdefault'].find((v) => u.pathname.includes(`/${v}/`)) ?? 'sddefault';
-          return `https://i.ytimg.com/vi/${id}/${prefer}.jpg`;
-        }
-      }
-    }
-  } catch { /* not a url */ }
-  return url;
+  return url?.trim() || null;
 }
 
 export const resolveCover = (song: {

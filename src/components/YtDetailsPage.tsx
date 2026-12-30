@@ -1,3 +1,4 @@
+import { CoverImage } from './common/CoverImage';
 import { ArtistPage } from './ArtistPage';
 import { collection } from '../services/nativeData';
 import { AccentRow } from './songs/AccentList';
@@ -34,7 +35,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
       return result;
     },
     getNextPageParam:(page,all)=>all.slice(0,-1).some(p=>p.cursor===page.cursor) ? undefined : page.cursor,
-    staleTime:300000, retry:1,
+    staleTime:300000, gcTime:1800000, retry:1,
   });
   const data = pages.data?.pages[0];
   const loading = pages.isPending;
@@ -45,7 +46,8 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   const coverUrl = enhanceCoverUrl(meta?.thumbnail || origin?.thumbnail);
   // All pages of an album share one palette, even when individual tracks have
   // separate thumbnail URLs or the browser cannot read pixels from the cover.
-  const albumArt = kind==='album' ? coverUrl || enhanceCoverUrl(songs.find(t=>t.thumbnail)?.thumbnail) : null;
+  const alternate = [origin?.thumbnail, ...songs.map(t=>t.thumbnail)].find(url=>url && url!==coverUrl);
+  const albumArt = kind==='album' ? coverUrl || enhanceCoverUrl(alternate) : null;
   const albumSeed = albumArt || id || 'album';
   const {data: sampled} = useQuery({
     queryKey:['album-accent',albumSeed],
@@ -58,7 +60,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
   const seconds = songs.reduce((sum,it) => sum + Number(it.duration || 0),0);
   const subtitle = [data?.subtitle || kind, data?.album?.year, data?.playlist?.author,
     songs.length && songs.length + ' tracks', seconds && Math.round(seconds/60) + ' min'].filter(Boolean).join(' · ');
-  const ordered = songs.map(it => feedSong({...it, thumbnail: (kind==='album' && coverUrl) || it.thumbnail || coverUrl || null,
+  const ordered = songs.map(it => feedSong({...it, thumbnail: (kind==='album' && albumArt) || it.thumbnail || coverUrl || null,
       artists: it.artists?.length ? it.artists : kind==='artist' ? [{id:id!,name:title}] : data?.album?.artists,
       album: it.album ?? (kind === 'album' ? {id:id!,name:title} : null)}));
   function start(index = 0, shuffle = false) {
@@ -92,14 +94,14 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
     );
   }
 
-  if (kind==='artist') return <ArtistPage key={id} title={title} cover={coverUrl} data={data}
+  if (kind==='artist') return <ArtistPage key={id} title={title} cover={coverUrl} alternate={origin?.thumbnail} data={data}
     tracks={ordered} items={songs} onStart={start} onRetry={()=>void pages.refetch()}/>;
 
   return (
     <div className="relative flex flex-col min-h-screen bg-black/90 pb-32">
       {coverUrl && (
         <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
-          <img src={coverUrl} alt="" className="w-full h-full object-cover opacity-25 blur-3xl scale-110" />
+          <CoverImage fallback={null} src={coverUrl} alt="" className="w-full h-full object-cover opacity-25 blur-3xl scale-110" />
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/85 to-black" />
         </div>
       )}
@@ -110,7 +112,7 @@ export const YtDetailsPage: React.FC<YtDetailsPageProps> = ({ kind }) => {
       </div>
 
       <CollectionHeader
-        artworkUrl={coverUrl}
+        artworkUrl={coverUrl || albumArt} alternate={alternate}
         title={title}
         subtitle={subtitle}
         artSize={160}
