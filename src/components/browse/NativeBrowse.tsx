@@ -20,7 +20,13 @@ export type Entry = {
 export const track=(song:Song,run:()=>void,commands?:Command[]):Entry=>({
   id:song.id,title:song.title,subtitle:song.artist?.name,art:resolveCover(song),videoId:extractYTVideoId(song.audio_url),run,track:song,commands,
 });
+export type Preference = {
+  icon:'quality'|'cache'|'clear'|'music'|'advanced'|'update'|'delete';
+  title:string; subtitle?:string; value?:string; checked?:boolean; fraction?:number;
+  choices?:Command[]; run?:()=>void;
+};
 export type Section = {
+  preferences?:Preference[];
   title?:string; note?:string; action?:Command; buttons?:Command[];
   type?:'rail'|'cards'|'release'|'history'|'list'; rows?:number; items?:Entry[];
 };

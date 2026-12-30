@@ -262,6 +262,9 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         if(section.has("note")) item {Text(section.text("note"),Modifier.padding(horizontal=gutter,vertical=6.dp),
                             color=MuMu.muted,fontSize=14.sp)}
                         if(section.has("buttons")) item {Buttons(section.objects("buttons"),dispatch,gutter)}
+                        items(section.objects("preferences"),key={"pref:"+it.text("icon")}) { preference ->
+                            PreferenceRow(preference,dispatch,gutter)
+                        }
                         if(entries.isEmpty()) continue
                         val rowToken="$token:$type:$title:$number"
                         when(type) {
@@ -344,5 +347,67 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
         } else Box(Modifier.matchParentSize().background(MuMu.ink.copy(.8f)))
         if(player) Box(Modifier.matchParentSize().background(Color(0xd1121212))
             .border(1.dp,Color.White.copy(.09f),CircleShape))
+    }
+}
+
+@Composable private fun PreferenceRow(row:JSONObject,send:Send,gutter:Dp) {
+    val kind=row.text("icon")
+    val title=row.text("title")
+    val (icon,tint)=when(kind) {
+        "quality" -> Icons.Default.GraphicEq to Color(0xffcdb5ff)
+        "cache" -> Icons.Default.CloudDownload to Color(0xffa4d7ff)
+        "clear" -> Icons.Default.Storage to Color(0xffa4d7ff)
+        "music" -> Icons.Default.MusicNote to Color(0xffffabb4)
+        "advanced" -> Icons.Default.Key to Color(0xfff0d3a5)
+        "delete" -> Icons.Default.DeleteOutline to Color(0xffff9b9b)
+        else -> Icons.Default.SystemUpdate to Color(0xffa3e6c6)
+    }
+    val choices=row.objects("choices")
+    var choosing by remember {mutableStateOf(false)}
+    val enabled=choices.isNotEmpty() || row.has("run")
+    Row(Modifier.fillMaxWidth().padding(horizontal=gutter).clip(MuMu.compact)
+        .background(MuMu.sheet).clickable(enabled=enabled) {
+            if(choices.isNotEmpty()) choosing=true else row.invokeAction(send)
+        }.padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(38.dp).background(tint.copy(.13f),MuMu.compact),contentAlignment=Alignment.Center) {
+            Icon(icon,null,Modifier.size(20.dp),tint=tint)
+        }
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+            Text(title,style=MuMu.typography.titleMedium,color=if(kind=="delete") tint else Color.White)
+            if(row.has("subtitle")) Text(row.text("subtitle"),style=MuMu.typography.labelMedium,color=MuMu.muted)
+            if(row.has("fraction")) {
+                Box(Modifier.fillMaxWidth().padding(top=4.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(.12f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(row.optDouble("fraction").toFloat().coerceIn(0f,1f)).background(tint))
+                }
+            }
+        }
+        when {
+            row.has("checked") -> Switch(checked=row.optBoolean("checked"),onCheckedChange=null,
+                colors=SwitchDefaults.colors(checkedTrackColor=tint,checkedThumbColor=MuMu.ink))
+            row.has("value") -> Row(Modifier.background(Color.White.copy(.09f),CircleShape)
+                .padding(horizontal=12.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(row.text("value"),style=MuMu.typography.labelMedium,color=if(enabled) Color.White else MuMu.muted)
+                if(choices.isNotEmpty()) Icon(Icons.Default.ExpandMore,null,Modifier.size(16.dp))
+            }
+            enabled -> Icon(Icons.Default.ChevronRight,null,Modifier.size(19.dp),tint=MuMu.muted)
+        }
+    }
+    if(choosing) MuMuBottomSheet(title,{choosing=false}) {
+        choices.forEach { option ->
+            Row(Modifier.fillMaxWidth().clickable {choosing=false;option.invokeAction(send)}.padding(vertical=14.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                val name=option.text("label")
+                Column(Modifier.weight(1f)) {
+                    Text(name,style=MuMu.typography.titleMedium)
+                    Text(when(name) {
+                        "Low" -> "Use less data"
+                        "High" -> "Prefer the highest available quality"
+                        else -> "Let the player choose a format"
+                    },style=MuMu.typography.labelMedium,color=MuMu.muted)
+                }
+                if(option.optBoolean("selected")) Icon(Icons.Default.Check,"Selected",tint=tint)
+            }
+        }
     }
 }
