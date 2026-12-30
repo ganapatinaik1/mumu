@@ -79,7 +79,7 @@ public class YTStreamProxyPlugin extends Plugin {
     private PluginCall pendingSignInCall;
 
     private static final String YT_SIGN_IN_URL =
-            "https://m.youtube.com/?signin=1&persist_app=1&hl=en";
+            "https://m.youtube.com/feed/you?signin=1&persist_app=1&hl=en";
 
     @Override
     public void load() {
