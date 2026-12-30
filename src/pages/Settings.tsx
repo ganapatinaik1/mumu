@@ -352,7 +352,7 @@ export const Settings: React.FC = () => {
         <SectionRow
           icon={null}
           label="App Version"
-          sub="1.0.0"
+          sub="3.0.0"
           rightNode={<span className="text-xs text-zinc-600">—</span>}
         />
       </SectionCard>

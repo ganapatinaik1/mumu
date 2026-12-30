@@ -56,7 +56,7 @@ async function search(endpoint:string,key:string,title:string,artist:string,seco
   let rows:unknown;
   try {
     const response = await fetch(url.href,{signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
-      headers:endpoint===lrclib ? {'Lrclib-Client':'MuMu v1.0 (https://github.com/ganapatinaik1/mumu)'} : {}});
+      headers:endpoint===lrclib ? {'Lrclib-Client':'MuMu v3.0.0 (https://github.com/ganapatinaik1/mumu)'} : {}});
     if (response.status===429) {
       const delay = Number(response.headers.get('Retry-After'));
       const seconds = Number.isFinite(delay) && delay>0 ? delay : 60;
