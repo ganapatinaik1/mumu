@@ -2,8 +2,6 @@ package com.example.app
 
 import android.graphics.Bitmap
 import android.util.LruCache
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
@@ -14,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
@@ -63,7 +60,7 @@ private fun average(bitmap:Bitmap):Color? {
     val key=art.ifBlank { id }
     val palette=remember(key) { requireNotNull(paletteCache.get(key)) }
     var image by remember(key) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(image,palette) {
+    if(image!=null) LaunchedEffect(image,palette) {
         val bitmap=image ?: return@LaunchedEffect
         if (palette.sampled==null) {
             val sampled=withContext(Dispatchers.Default) { average(bitmap) }
@@ -71,10 +68,10 @@ private fun average(bitmap:Bitmap):Color? {
         }
         image=null
     }
-    val background by animateColorAsState(palette.sampled ?: palette.fallback,tween(260),label="row color")
+    val background=palette.sampled ?: palette.fallback
     val foreground=if(background.luminance()>.18f) Color(0xff09090b) else Color.White
     val shape=if(compact) MuMu.compact else MuMu.card
-    Box(modifier.shadow(4.dp,shape).clip(shape).background(background)
+    Box(modifier.clip(shape).background(background)
         .then(if(current) Modifier.border(2.dp,Color.White.copy(.8f),shape) else Modifier)) {
         CompositionLocalProvider(LocalContentColor provides foreground) {
             content { bitmap ->

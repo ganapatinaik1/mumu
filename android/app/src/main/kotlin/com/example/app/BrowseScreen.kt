@@ -23,6 +23,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerStrategy
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
@@ -36,13 +39,13 @@ import coil.compose.AsyncImage
 import org.json.JSONObject
 
 private typealias Send = (Int,String,Boolean)->Unit
-private fun JSONObject.objects(name:String):List<JSONObject> {
+internal fun JSONObject.objects(name:String):List<JSONObject> {
     val array=optJSONArray(name) ?: return emptyList()
     return List(array.length()){ array.getJSONObject(it) }
 }
 private fun JSONObject.text(key:String)=optString(key,"")
 private val videoPattern=Regex("[A-Za-z0-9_-]{11}")
-private fun JSONObject.recording():Recording {
+internal fun JSONObject.recording():Recording {
     val video=text("videoId")
     val alternative=if(videoPattern.matches(video)) "https://i.ytimg.com/vi/$video/hqdefault.jpg" else ""
     return Recording(text("id"),text("title"),text("subtitle"),text("art"),alternative)
@@ -211,6 +214,9 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     val density=LocalDensity.current
     val inset=with(density){footer.inset.toDp()}
     val layer=rememberGraphicsLayer()
+    // Reuse one rasterized feed for both glass panels, rather than replaying
+    // the display lists, artwork clips and text for every panel.
+    SideEffect { layer.compositingStrategy=LayerStrategy.Offscreen }
     MuMuTheme(accent) {
         Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().drawWithContent {
@@ -241,8 +247,9 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                 LazyColumn(Modifier.fillMaxSize(),state=state,
                     contentPadding=PaddingValues(bottom=inset+20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(hero!=null) item { Hero(hero,dispatch,gutter) }
-                    for((number,section) in page.objects("sections").withIndex()) {
-                        val entries=section.objects("items")
+                    for((number,group) in snapshot.sections.withIndex()) {
+                        val section=group.data
+                        val entries=group.items
                         val title=section.text("title")
                         val type=section.text("type")
                         if(title.isNotEmpty() || section.has("action")) item {
@@ -269,7 +276,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                                 }
                             }
                             "rail" -> item(key=rowToken) {
-                                AccentRail(remember(section){entries.map {it.recording()}},{entries[it].invokeAction(dispatch)},
+                                AccentRail(group.tracks,{entries[it].invokeAction(dispatch)},
                                     currentIndex=entries.indexOfFirst {it.text("id")==playback.value.id},
                                     state=savedPosition(rowToken,positions),playing=playback.value.playing,rows=section.optInt("rows",2),gutter=gutter) {i->
                                     Trailing(entries[i]){menu=it}
@@ -325,11 +332,15 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
     Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom).fillMaxWidth(.92f)
         .height(height).clip(CircleShape)) {
         if(android.os.Build.VERSION.SDK_INT>=31) {
-            Box(Modifier.matchParentSize().blur(18.dp).drawBehind {
-                translate((size.width-layer.size.width)/2f,size.height+bottom.toPx()-layer.size.height) {
-                    drawLayer(layer)
-                }
-            })
+            // A quarter-size sample is sufficient for an 18 dp blur.
+            Box(Modifier.align(Alignment.Center).fillMaxSize(.25f)
+                .graphicsLayer {scaleX=4.1f;scaleY=4.1f}.blur(4.5.dp).drawBehind {
+                    scale(.25f,.25f,Offset.Zero) {
+                        translate((size.width*4-layer.size.width)/2f,size.height*4+bottom.toPx()-layer.size.height) {
+                            drawLayer(layer)
+                        }
+                    }
+                })
         } else Box(Modifier.matchParentSize().background(MuMu.ink.copy(.8f)))
         if(player) Box(Modifier.matchParentSize().background(Color(0xd1121212))
             .border(1.dp,Color.White.copy(.09f),CircleShape))

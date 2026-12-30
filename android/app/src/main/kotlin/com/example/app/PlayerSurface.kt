@@ -67,8 +67,7 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
     var source by remember(url,alternate) {mutableStateOf(url.ifBlank {alternate})}
     var retry by remember(url,alternate) {mutableIntStateOf(0)}
     var failed by remember(url,alternate) {mutableStateOf(false)}
-    LaunchedEffect(failed) {
-        if(!failed) return@LaunchedEffect
+    if(failed) LaunchedEffect(source,retry) {
         if(source!=alternate && alternate.startsWith("https://")) source=alternate
         else if(retry==0 && source.startsWith("https://")) {
             kotlinx.coroutines.delay(1800)
@@ -79,7 +78,7 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
     val context = LocalContext.current
     val model = remember(source,onBitmap!=null,context,retry) {
         ImageRequest.Builder(context).data(source.takeIf { it.startsWith("https://") })
-            .allowHardware(onBitmap==null).crossfade(true).build()
+            .allowHardware(onBitmap==null).crossfade(false).build()
     }
     Box(modifier.background(Color(0xff292831)),contentAlignment=Alignment.Center) {
         Icon(Icons.Default.MusicNote,null,Modifier.fillMaxSize(.34f),tint=muted)

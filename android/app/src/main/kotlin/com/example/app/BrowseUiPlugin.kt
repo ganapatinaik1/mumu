@@ -12,7 +12,15 @@ import kotlin.math.roundToInt
 
 internal data class FooterBounds(val inset:Int=0,val navBottom:Int=0,val playerBottom:Int=0)
 internal data class BrowsePlayback(val id:String="",val playing:Boolean=false)
-internal class BrowseState(val page:JSONObject,val revision:String)
+internal class BrowseState(val page:JSONObject,val revision:String,val owner:String) {
+    // Parse rows on the Capacitor plugin thread, once per incoming page.
+    val sections=page.objects("sections").map { BrowseSection(it) }
+}
+
+internal class BrowseSection(val data:JSONObject) {
+    val items=data.objects("items")
+    val tracks=if(data.optString("type")=="rail") items.map { it.recording() } else emptyList()
+}
 
 @CapacitorPlugin(name="BrowseUi")
 class BrowseUiPlugin : Plugin() {
@@ -26,12 +34,13 @@ class BrowseUiPlugin : Plugin() {
     // Only positions, never profile data. React Activity reuses the same owner on Home.
     private val positions=android.util.LruCache<String,Pair<Int,Int>>(24)
 
-    private fun detach() {
-        view?.let {
+    private fun detach(destroy:Boolean=false) {
+        view?.visibility=View.INVISIBLE
+        if(destroy) view?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.disposeComposition()
         }
-        view=null
+        if(destroy) view=null
         owner=""
         state=null
         playback.value=BrowsePlayback()
@@ -43,6 +52,7 @@ class BrowseUiPlugin : Plugin() {
     private fun attach(id:String) {
         detach()
         owner=id
+        if(view!=null) return
         val root=activity.findViewById<FrameLayout>(android.R.id.content)
         val host=ComposeView(activity)
         view=host
@@ -50,11 +60,12 @@ class BrowseUiPlugin : Plugin() {
         root.addView(host,FrameLayout.LayoutParams(1,1))
         host.setContent {
             state?.let { snapshot ->
-                BrowseScreen(snapshot,playback,footer,id,positions) { index,value,input ->
+                val id=snapshot.owner
+                key(id) { BrowseScreen(snapshot,playback,footer,id,positions) { index,value,input ->
                     if(owner==id && visible && !blocked) notifyListeners("action",JSObject()
                         .put("owner",id).put("revision",snapshot.revision)
                         .put("index",index).put("value",value).put("input",input))
-                }
+                } }
             }
         }
     }
@@ -80,7 +91,7 @@ class BrowseUiPlugin : Plugin() {
         try {
             val id=call.getString("owner") ?: error("Missing owner")
             val op=call.getString("op")
-            val next=if(op=="state") BrowseState(JSONObject(call.getString("payload")!!),call.getString("revision")!!) else null
+            val next=if(op=="state") BrowseState(JSONObject(call.getString("payload")!!),call.getString("revision")!!,id) else null
             activity.runOnUiThread {
                 try {
                     if(op=="attach") attach(id)
@@ -93,12 +104,12 @@ class BrowseUiPlugin : Plugin() {
                     view?.visibility=if(visible && !blocked && state!=null) View.VISIBLE else View.INVISIBLE
                     call.resolve()
                 } catch(e:Exception) {
-                    if(owner==id) detach()
+                    if(owner==id) detach(true)
                     call.reject("Cannot display browsing screen",e)
                 }
             }
         } catch(e:Exception) { call.reject("Invalid browse state",e) }
     }
 
-    override fun handleOnDestroy() { activity.runOnUiThread { detach();positions.evictAll() } }
+    override fun handleOnDestroy() { activity.runOnUiThread { detach(true);positions.evictAll() } }
 }
