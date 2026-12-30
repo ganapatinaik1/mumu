@@ -129,6 +129,9 @@ export const Settings: React.FC = () => {
       window.alert('Deletion could not be confirmed. Check your connection and try again.');
       return;
     }
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('mumu:lyrics:'+user?.id+':')) localStorage.removeItem(key);
+    }
     localStorage.removeItem('mumu:pending-listens:'+user?.id);
     localStorage.removeItem('mumu:listens:'+user?.id);
     await signOut();
