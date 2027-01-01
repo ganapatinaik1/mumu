@@ -23,6 +23,7 @@ interface SyncContextType {
   connectedFriend: Profile | null;
   isController: boolean;
   syncStatus:string;
+  latencyMs?:number;
   createSession: (friendId: string) => Promise<void>;
   requestSyncInvite: (friendId: string) => Promise<void>;
   acceptSession: (sessionId: string) => Promise<void>;
@@ -51,6 +52,7 @@ function normalizeSession(s: any): SyncSession {
 export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
   const { playQueue, currentSong, queue, currentIndex } = usePlayer();
+  const [latencyMs,setLatencyMs]=useState<number>();
   const [syncStatus,setSyncStatus]=useState('Connecting');
   const [activeSession, setActiveSession] = useState<SyncSession | null>(null);
   const [pendingRequests, setPendingRequests] = useState<SyncSession[]>([]);
@@ -111,6 +113,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const account = user.id;
     let native = androidData;
     let live=false, nativePlaying=false;
+    setLatencyMs(undefined);
     setSyncStatus(native?'Connecting':'HTTP');
     let removeListener: (()=>Promise<void>)|undefined;
     let nativeTarget = 0, received = 0;
@@ -252,6 +255,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (event.ended) { setActiveSession(null); return; }
             if (event.status) {
               live=['Live','Preparing both players','Starting together'].includes(event.status);
+              setLatencyMs(live && event.rtt!=null && event.rtt>=0 ? event.rtt : undefined);
               setSyncStatus(event.status);
               return;
             }
@@ -382,6 +386,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         connectedFriend,
         isController,
         syncStatus,
+        latencyMs,
         createSession,
         requestSyncInvite,
         acceptSession,

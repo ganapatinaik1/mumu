@@ -78,6 +78,7 @@ export const SyncPage: React.FC = () => {
     sentRequests,
     connectedFriend,
     syncStatus,
+    latencyMs,
     createSession,
     acceptSession,
     declineSession,
@@ -186,6 +187,7 @@ export const SyncPage: React.FC = () => {
               <p className="text-[11px] text-zinc-400">
                 {syncStatus==='HTTP'?'Connected via fallback':syncStatus} · Shared controls
               </p>
+              {latencyMs!=null && <p className="text-[11px] text-zinc-400">Server round trip · {latencyMs} ms</p>}
             </div>
 
             {/* End Session button */}

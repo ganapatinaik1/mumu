@@ -29,6 +29,7 @@ internal class FriendSync(
     private var stallAllowedAt=0L
     private var lastStatus=""
     private var nextRead=0L
+    private var connection=0L
     private var nextTick=450L
     private var published = 0L
     private var lastSent = 0L
@@ -55,6 +56,12 @@ internal class FriendSync(
         while (currentCoroutineContext().isActive && account == LocalData.account) {
             wire.connect()
             val live=wire.online
+            if(live && connection!=wire.connection){
+                connection=wire.connection
+                acknowledged=0L
+                nextRead=0L
+                initialized=false
+            }
             val pushed=wire.push.getAndSet(null)
             if(pushed!=null && pushed.optLong("revision")>(state.value?.optLong("revision")?:0L))
                 state.value=pushed
@@ -119,7 +126,7 @@ internal class FriendSync(
                 initialized = true
                 if (command != null) {
                     lastSent = end
-                    if(command.optString("type")=="track") selectedId=command.getJSONObject("song").getString("id")
+                    if(command.optString("type") in listOf("track","control")) selectedId=command.getJSONObject("song").getString("id")
                     val next = response.getLong("revision")
                     if (next != revision+1) {
                         state.value = null

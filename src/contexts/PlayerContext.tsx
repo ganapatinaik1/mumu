@@ -581,7 +581,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const prev = useCallback(() => {
     const idx = currentIndex_ref.current;
-    if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+    if (audio.currentTime > 3) {
+      audio.currentTime = 0;
+      window.dispatchEvent(new Event('mumu-seek'));
+      return;
+    }
     const prevIdx = idx - 1;
     if (prevIdx >= 0) setCurrentIndex(prevIdx);
     else if (repeatMode_ref.current === 'all') setCurrentIndex(queue_ref.current.length - 1);

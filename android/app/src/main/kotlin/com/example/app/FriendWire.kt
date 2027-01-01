@@ -21,6 +21,8 @@ internal class FriendWire(private val session:String,private val token:String,pr
     private var sequence=0L
     private var reply:Pair<Long,CompletableDeferred<JSONObject>>?=null
     private var stopped=false
+    @Volatile var connection=0L
+        private set
     @Volatile var online=false
         private set
     val push=AtomicReference<JSONObject?>()
@@ -30,7 +32,7 @@ internal class FriendWire(private val session:String,private val token:String,pr
             .header("Authorization","Bearer $token").build()
         socket=client.newWebSocket(req,object:WebSocketListener(){
             override fun onOpen(webSocket:WebSocket,response:Response) = synchronized(this@FriendWire) {
-                if(socket===webSocket){ online=true; wake() }
+                if(socket===webSocket){ connection++; online=true; wake() }
             }
             override fun onMessage(webSocket:WebSocket,text:String) {
                 val data=runCatching { JSONObject(text) }.getOrNull() ?: return
