@@ -447,6 +447,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         return;
       }
       if (!request.autoplay) return;
+      if (audio.native && audio.preparingId===song.id) {
+        pendingPlay.current=false;
+        return;
+      }
       pendingPlay.current = !audio.native;
       setIsPlaying(true);
       if (!song.audio_url?.startsWith('ytmusic://')) incrementPlayCount(song.id);

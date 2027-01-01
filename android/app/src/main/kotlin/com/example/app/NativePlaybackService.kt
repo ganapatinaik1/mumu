@@ -159,6 +159,7 @@ class NativePlaybackService : MediaSessionService() {
             || (cached && uri.scheme=="mumu-cache"))
         token = null
         handingOff=false
+        resetSyncRate()
         player.pause()
         player.volume = volume.coerceIn(0f, 1f)
         val item = MediaItem.Builder().setMediaId(key).setUri(uri).setMediaMetadata(metadata).build()
@@ -175,14 +176,33 @@ class NativePlaybackService : MediaSessionService() {
         snapshot()
     }
 
-    // Called on the player looper. Corrections never emit local control commands.
-    internal fun reconcile(a: String,id: String,leader: Boolean,target: Double,playing: Boolean): Pair<Double,Boolean>? {
-        if (handingOff || token==null || a!=profile || songId!=id || player.playbackState!=Player.STATE_READY) return null
-        val position = player.currentPosition / 1000.0
-        if (!leader && target >= 0 && (player.duration<=0 || target*1000 < player.duration)) {
-            if (kotlin.math.abs(position-target)>0.45) player.seekTo((target*1000).toLong())
-            if (player.playWhenReady!=playing) player.playWhenReady=playing
+    internal fun bufferingFor(a:String,id:String)=!handingOff && token!=null && profile==a &&
+        songId==id && player.playbackState==Player.STATE_BUFFERING
+    private var adjusting=false
+    internal fun resetSyncRate() {
+        if(adjusting) player.setPlaybackSpeed(1f)
+        adjusting=false
+    }
+
+    // Runs on the player looper. Remote adjustments never emit user controls.
+    internal fun reconcile(a:String,id:String,follow:Boolean,target:Double,playing:Boolean):Pair<Double,Boolean>? {
+        if(handingOff || token==null || a!=profile || songId!=id) return null
+        if(follow && !playing && player.playWhenReady) player.pause()
+        if(player.playbackState==Player.STATE_ENDED && follow && target+0.1<player.duration/1000.0){
+            player.seekTo((target*1000).toLong().coerceAtLeast(0))
         }
+        if(player.playbackState!=Player.STATE_READY) return null
+        val position=player.currentPosition/1000.0
+        if(follow && target>=0 && (player.duration<=0 || target*1000<player.duration)){
+            val rate=friendRate(target-position,playing && player.isPlaying)
+            if(rate==null || rate==1f) resetSyncRate()
+            else if(kotlin.math.abs(rate-player.playbackParameters.speed)>0.0005f){
+                player.setPlaybackSpeed(rate)
+                adjusting=true
+            }
+            if(rate==null) player.seekTo((target*1000).toLong())
+            if(player.playWhenReady!=playing) player.playWhenReady=playing
+        } else resetSyncRate()
         return position to player.isPlaying
     }
 

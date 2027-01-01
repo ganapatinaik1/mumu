@@ -22,6 +22,7 @@ interface SyncContextType {
   activeSession: SyncSession | null;
   connectedFriend: Profile | null;
   isController: boolean;
+  syncStatus:string;
   createSession: (friendId: string) => Promise<void>;
   requestSyncInvite: (friendId: string) => Promise<void>;
   acceptSession: (sessionId: string) => Promise<void>;
@@ -50,6 +51,7 @@ function normalizeSession(s: any): SyncSession {
 export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
   const { playQueue, currentSong, queue, currentIndex } = usePlayer();
+  const [syncStatus,setSyncStatus]=useState('Connecting');
   const [activeSession, setActiveSession] = useState<SyncSession | null>(null);
   const [pendingRequests, setPendingRequests] = useState<SyncSession[]>([]);
   const [sentRequests, setSentRequests] = useState<SyncSession[]>([]);
@@ -108,6 +110,8 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const generation = crypto.randomUUID();
     const account = user.id;
     let native = androidData;
+    let live=false, nativePlaying=false;
+    setSyncStatus(native?'Connecting':'HTTP');
     let removeListener: (()=>Promise<void>)|undefined;
     let nativeTarget = 0, received = 0;
     let closed = false, busy = false, initialized = false;
@@ -119,7 +123,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let remoteQueue: typeof queue | undefined;
     let remoteIndex = -1;
     let loading = false;
-    const position = () => native ? nativeTarget + (snapshot.isPlaying ? (performance.now()-received)/1000 : 0)
+    const position = () => native ? nativeTarget + (nativePlaying ? (performance.now()-received)/1000 : 0)
       : snapshot.currentTime + (snapshot.isPlaying
       ? Math.max(0, Date.now() + offset - snapshot.timestamp) / 1000 : 0);
     function adopt() {
@@ -129,18 +133,19 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
           player.current.currentIndex !== index || q.length !== player.current.queue.length ||
           q.some((song: any, i: number) => song.id !== player.current.queue[i]?.id)) {
         loading = player.current.currentSong?.id !== snapshot.song.id;
+        if (loading && native) audio.preparingId=snapshot.song.id;
         remoteQueue = q;
         remoteIndex = index;
         playQueue(q, index);
       }
     }
     function align() {
-      if (!snapshot || loading || pending || audio.readyState < 1 ||
+      if ((native && audio.native) || !snapshot || loading || pending || audio.readyState < 1 ||
           player.current.currentSong?.id !== snapshot.song.id || audio.seeking) return;
       const target = position();
       if (target >= audio.duration) return;
       if (Math.abs(audio.currentTime - target) > 0.45) audio.currentTime = target;
-      if (!snapshot.isPlaying) audio.pause();
+      if (!(native ? nativePlaying : snapshot.isPlaying)) audio.pause();
       else if (audio.paused && (!audio.ended || target < audio.duration - 1)) audio.play().catch(console.warn);
     }
     function ready() {
@@ -217,7 +222,10 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (restoredQueues.has(queue)) return;
       if (queue === remoteQueue && currentIndex === remoteIndex) { remoteQueue = undefined; return; }
       loading = false;
-      if (currentSong?.id !== snapshot?.song.id) send('track', true);
+      if (currentSong?.id !== snapshot?.song.id) {
+        audio.preparingId=live ? currentSong?.id : undefined;
+        send('track', true);
+      }
       else send('queue');
     };
     // Only the last controller advances the queue, including shuffle and repeat.
@@ -242,13 +250,19 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const listener = await data.addListener('friendState',event=>{
             if (closed || event.generation!==generation) return;
             if (event.ended) { setActiveSession(null); return; }
-            if (event.error) { console.warn('Sync command rejected',event.error); return; }
+            if (event.status) {
+              live=['Live','Preparing both players','Starting together'].includes(event.status);
+              setSyncStatus(event.status);
+              return;
+            }
+            if (event.error) { setSyncStatus('Sync update rejected'); console.warn('Sync command rejected',event.error); return; }
             if (event.action==='init') { if (!pending) send('init'); return; }
             if (event.snapshot) {
               snapshot = event.snapshot;
               if (snapshot.senderId!==account) adopt();
             }
             if (!snapshot || snapshot.revision!==event.revision) return;
+            nativePlaying=event.playing ?? snapshot.isPlaying;
             nativeTarget = event.target;
             received = performance.now();
             if (!event.handled && snapshot.senderId!==account) align();
@@ -269,6 +283,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
           void removeListener?.();
           removeListener=undefined;
           native=false;
+          setSyncStatus('HTTP');
         }
       }
       void pump();
@@ -279,6 +294,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         void removeListener?.();
         void data.run({op:'stopSync',account,generation}).catch(()=>{});
       }
+      audio.preparingId=undefined;
       closed = true;
       audio.removeEventListener('ended', ended, true);
       clearTimeout(timer);
@@ -365,6 +381,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeSession,
         connectedFriend,
         isController,
+        syncStatus,
         createSession,
         requestSyncInvite,
         acceptSession,

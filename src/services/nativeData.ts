@@ -6,7 +6,7 @@ type Options = Record<string, unknown>;
 interface Bridge {
   run<T>(options: Options): Promise<T>;
   addListener(event:'friendState',callback:(event:{
-    generation:string; ended?:boolean; snapshot?:unknown; target:number; revision:number;
+    generation:string; status?:string; rtt?:number; playing?:boolean; ended?:boolean; snapshot?:unknown; target:number; revision:number;
     handled:boolean; action?:'init'|'heartbeat'; error?:number;
   })=>void):Promise<PluginListenerHandle>;
   addListener(event:'historyChanged', callback:(data:{account:string})=>void):Promise<PluginListenerHandle>;

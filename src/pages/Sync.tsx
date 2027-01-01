@@ -77,6 +77,7 @@ export const SyncPage: React.FC = () => {
     pendingRequests,
     sentRequests,
     connectedFriend,
+    syncStatus,
     createSession,
     acceptSession,
     declineSession,
@@ -88,7 +89,7 @@ export const SyncPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
-  const isHost = activeSession?.host_id === user?.id;
+
   const friendName = connectedFriend?.display_name || connectedFriend?.username || 'Friend';
 
   const filteredFriends = useMemo(() => {
@@ -183,7 +184,7 @@ export const SyncPage: React.FC = () => {
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-white truncate">Listening with {friendName}</p>
               <p className="text-[11px] text-zinc-400">
-                Connected • {isHost ? 'Host' : 'Collaborative'}
+                {syncStatus==='HTTP'?'Connected via fallback':syncStatus} · Shared controls
               </p>
             </div>
 

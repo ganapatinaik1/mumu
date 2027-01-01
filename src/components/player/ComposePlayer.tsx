@@ -52,7 +52,7 @@ function Lines({song,userId,update,command}:{
 export function ComposePlayer({onFailure}:{onFailure:()=>void}) {
   const player=usePlayer();
   const {user}=useAuth();
-  const {connectedFriend,leaveSession}=useSync();
+  const {connectedFriend,leaveSession,syncStatus}=useSync();
   const {accentHex}=useAccentTheme();
   const {data:favoriteIds}=useFavoriteSongIds(user?.id);
   const toggleFavorite=useToggleFavorite(user?.id);
@@ -136,10 +136,10 @@ export function ComposePlayer({onFailure}:{onFailure:()=>void}) {
     if (!ready) return;
     update('state',{revision,index:player.currentIndex,playing:player.isPlaying,loading:player.isLoadingTrack,
       shuffle:player.isShuffle,repeat:player.repeatMode,error:player.playbackError||'',accent:accentHex,
-      favorite,friend,queue:player.queue.map(t=>({id:t.id,title:t.title,artist:t.artist?.name||'Unknown Artist',art:resolveCover(t)||''})),
+      favorite,friend,syncStatus,queue:player.queue.map(t=>({id:t.id,title:t.title,artist:t.artist?.name||'Unknown Artist',art:resolveCover(t)||''})),
       playlists:playlists?.filter(t=>!t.is_system).map(({id,name})=>({id,name}))||[]});
   },[ready,update,revision,player.queue,player.currentIndex,player.isPlaying,player.isLoadingTrack,player.isShuffle,player.repeatMode,
-    player.playbackError,accentHex,favorite,friend,playlists]);
+    player.playbackError,accentHex,favorite,friend,syncStatus,playlists]);
 
   useEffect(()=>{
     const host=slot.current;

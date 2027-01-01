@@ -33,6 +33,8 @@ const events = ['loadedmetadata','timeupdate','durationchange','play','pause','c
 
 // Public time values are always seconds. A token identifies a single load, including replays of the same song.
 class Transport extends EventTarget {
+  // A coordinated load prepares Media3 paused. Only the sync clock starts it.
+  preparingId?:string;
   private web = new Audio();
   private token = '';
   private url = '';

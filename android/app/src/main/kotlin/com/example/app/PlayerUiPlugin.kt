@@ -34,6 +34,7 @@ internal class PlayerModel(json:JSONObject) {
     val shuffle = json.optBoolean("shuffle")
     val repeat = json.optString("repeat")
     val friend = json.optString("friend")
+    val syncStatus = json.optString("syncStatus")
     val error = json.optString("error")
     val playlists = json.optJSONArray("playlists").rows { it.getString("id") to it.getString("name") }
     val revision = json.getString("revision")

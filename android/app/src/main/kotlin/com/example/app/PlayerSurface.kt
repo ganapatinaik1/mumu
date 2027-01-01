@@ -201,7 +201,14 @@ internal enum class Panel { Player, Queue, Lyrics, Menu, Playlists }
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Bottom) {
         if (p.friend.isNotBlank()) Row(Modifier.fillMaxWidth().height(40.dp).clip(CircleShape)
             .background(lerp(ink,tone,.36f)).padding(start=16.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("Listening with "+p.friend,Modifier.weight(1f),fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            val caption=when(p.syncStatus){
+                "Preparing both players" -> "Buffering together…"
+                "Starting together" -> "Starting together…"
+                "Reconnecting" -> "Reconnecting…"
+                "Sync update rejected" -> "Could not sync this track"
+                else -> "Listening with "+p.friend
+            }
+            Text(caption,Modifier.weight(1f),fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             TextButton(onClick={send("leave","")}) { Text("Leave") }
         }
         if (p.friend.isNotBlank()) Spacer(Modifier.height(6.dp))
