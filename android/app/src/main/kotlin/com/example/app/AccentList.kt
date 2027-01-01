@@ -68,7 +68,11 @@ private fun average(bitmap:Bitmap):Color? {
         }
         image=null
     }
-    val background=palette.sampled ?: palette.fallback
+    val target=palette.sampled ?: palette.fallback
+    val background=if(LocalHomeMotion.current) key(key) {
+        androidx.compose.animation.animateColorAsState(target,androidx.compose.animation.core.tween(220),
+            label="Home artwork color").value
+    } else target
     val foreground=if(background.luminance()>.18f) Color(0xff09090b) else Color.White
     val shape=if(compact) MuMu.compact else MuMu.card
     Box(modifier.clip(shape).background(background)

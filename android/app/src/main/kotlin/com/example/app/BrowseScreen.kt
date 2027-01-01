@@ -235,7 +235,9 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
             }
             page.optJSONObject("query")?.let { QueryBox(it,send) }
             Buttons(page.objects("tabs"),dispatch,gutter)
-            if(page.optBoolean("loading")) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val home=page.text("route")=="/"
+            val coldHome=home && page.optBoolean("loading") && snapshot.sections.none { it.items.isNotEmpty() }
+            if(!home && page.optBoolean("loading")) LinearProgressIndicator(Modifier.fillMaxWidth())
             key(page.text("key")) {
                 val token=owner+page.text("key")
                 val state=savedPosition(token,positions)
@@ -245,8 +247,10 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                     isRefreshing=refreshing,state=pull,onRefresh={page.invokeAction(dispatch,"refresh")}
                 ) else Modifier
                 Box(Modifier.fillMaxWidth().weight(1f).then(refreshModifier)) {
+                CompositionLocalProvider(LocalHomeMotion provides home) {
                 LazyColumn(Modifier.fillMaxSize(),state=state,
                     contentPadding=PaddingValues(bottom=inset+20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if(coldHome) item(key="home:loading") { HomeLoading(gutter) }
                     page.optJSONObject("identity")?.let { person ->
                         item {
                             Column(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=8.dp)) {
@@ -266,13 +270,17 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                         }
                     }
                     if(hero!=null) item { Hero(hero,dispatch,gutter) }
+                    val occurrences=mutableMapOf<String,Int>()
                     for((number,group) in snapshot.sections.withIndex()) {
                         val section=group.data
                         val entries=group.items
                         val title=section.text("title")
                         val type=section.text("type")
-                        if(title.isNotEmpty() || section.has("action")) item {
-                            Row(Modifier.fillMaxWidth().padding(start=gutter,end=gutter,top=if(page.has("identity")) 6.dp else 12.dp),
+                        val base="$token:$type:$title"
+                        val index=if(home) (occurrences[base]?:0).also { occurrences[base]=it+1 } else number
+                        val rowToken="$base:$index"
+                        if(title.isNotEmpty() || section.has("action")) item(key=if(home) "heading:$rowToken" else null) {
+                            Row(homeMotion(home).fillMaxWidth().padding(start=gutter,end=gutter,top=if(page.has("identity")) 6.dp else 12.dp),
                                 verticalAlignment=Alignment.CenterVertically) {
                                 Text(title,Modifier.weight(1f).semantics { heading() },fontSize=if(page.has("identity")) 16.sp else 18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
                                 section.optJSONObject("action")?.let {Pill(it,dispatch)}
@@ -285,7 +293,6 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                             PreferenceRow(preference,dispatch,gutter,page.has("identity"))
                         }
                         if(entries.isEmpty()) continue
-                        val rowToken="$token:$type:$title:$number"
                         when(type) {
                             "people" -> item(key=rowToken) {
                                 LazyRow(contentPadding=PaddingValues(horizontal=gutter),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -302,7 +309,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                                 }
                             }
                             "cards" -> item(key=rowToken) {
-                                LazyRow(state=savedPosition(rowToken,positions),contentPadding=PaddingValues(horizontal=gutter),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                LazyRow(modifier=homeMotion(home),state=savedPosition(rowToken,positions),contentPadding=PaddingValues(horizontal=gutter),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                                     items(entries) { entry ->
                                         val rec=entry.recording()
                                         val open={entry.invokeAction(dispatch)}
@@ -312,7 +319,7 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                                 }
                             }
                             "rail" -> item(key=rowToken) {
-                                AccentRail(group.tracks,{entries[it].invokeAction(dispatch)},
+                                AccentRail(group.tracks,{entries[it].invokeAction(dispatch)},modifier=homeMotion(home),
                                     currentIndex=entries.indexOfFirst {it.text("id")==playback.value.id},
                                     state=savedPosition(rowToken,positions),playing=playback.value.playing,rows=section.optInt("rows",2),gutter=gutter) {i->
                                     Trailing(entries[i]){menu=it}
@@ -336,13 +343,14 @@ private fun JSONObject.invokeAction(send:Send,field:String="run",value:String=""
                                     entry.objects("commands").forEach { command -> Pill(command,dispatch) }
                                 }
                             }
-                            else -> items(entries) { entry ->
-                                AccentRow(entry.recording(),{entry.invokeAction(dispatch)},Modifier.padding(horizontal=gutter),
+                            else -> itemsIndexed(entries,key=if(home) { i,entry -> "entry:$rowToken:$i:"+entry.text("id") } else null) { _,entry ->
+                                AccentRow(entry.recording(),{entry.invokeAction(dispatch)},homeMotion(home).padding(horizontal=gutter),
                                     compact=entry.has("track") || type=="list",current=playback.value.id==entry.text("id"),
                                     playing=playback.value.playing) {Trailing(entry){menu=it}}
                             }
                         }
                     }
+                }
                 }
                 if(page.has("refresh")) PullToRefreshDefaults.Indicator(
                     state=pull,isRefreshing=refreshing,modifier=Modifier.align(Alignment.TopCenter),

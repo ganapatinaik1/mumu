@@ -36,7 +36,7 @@ export const Home: React.FC = () => {
   const nav = useNavigate();
   const scroller = React.useRef<HTMLDivElement>(null);
   const { data: serverRecent = [], isLoading: recentLoading } = useRecentlyPlayed(Boolean(user));
-  const { data: myPlaylists = [] } = useMyPlaylists(user?.id);
+  const { data: myPlaylists = [], isLoading: playlistsLoading } = useMyPlaylists(user?.id);
   const {data: favorites = []} = useFavoriteSongs(user?.id);
   const { pendingRequests } = useSync();
   const { data: allFriendships = [] } = useFriendships(user?.id ?? '');
@@ -225,7 +225,7 @@ export const Home: React.FC = () => {
   }
   if(tab==='Recent') {
     songsSection('Recently played',recentSongs);
-    if(!recentSongs.length) sections.push({note:recentLoading?'Loading…':'Songs you play will appear here.'});
+    if(!recentSongs.length && !recentLoading) sections.push({note:'Songs you play will appear here.'});
   }
   const personal=tab==='For you' && !link;
   if(tab==='For you' || tab==='Discover') {
@@ -249,7 +249,7 @@ export const Home: React.FC = () => {
       songsSection('Forgotten favorites',[...rediscover(local),...forgotten].slice(0,4));
     }
   }
-  if(personal || tab==='Library') sections.push({title:'Your Library',type:'cards',action:button('Open',()=>nav('/library')),
+  if((personal || tab==='Library') && (myPlaylists.length || !playlistsLoading)) sections.push({title:'Your Library',type:'cards',action:button('Open',()=>nav('/library')),
     items:myPlaylists.slice(0,tab==='Library'?undefined:3).map(pl=>({
       id:pl.id,title:pl.name,art:pl.cover_image_url,run:()=>nav('/playlist/'+pl.id),subtitle:pl.is_public?'Public':'Private'}))});
   if((personal || tab==='Discover') && !link && recommended.length) sections.push({
@@ -259,7 +259,7 @@ export const Home: React.FC = () => {
         ? togglePlay():handlePlayRecommended(item)),busy:loadingRecId===item.id}))});
   if(personal && recentSongs.length) sections.push({title:'Recently played',type:'rail',action:button('See all',()=>setTab('Recent')),
     items:recentSongs.slice(0,12).map(song=>track(song,()=>play(song,recentSongs)))});
-  if(personal && !recentLoading && !recLoading && !picks.length && !recommended.length)
+  if(personal && !feedQuery.isPending && !recentLoading && !recLoading && !picks.length && !recommended.length)
     sections.push({action:button('Find music in Search',()=>nav('/search'))});
   return (
     <NativeBrowse page={{key:'home:'+tab+':'+(link?.id??'')+':'+(link?.params??''),title:displayName,overline:greeting.toUpperCase(),
@@ -267,7 +267,7 @@ export const Home: React.FC = () => {
       buttons:[iconButton('sync','Sync',()=>nav('/sync'),pendingRequests.length>0),
         iconButton('alerts','Notifications',()=>nav('/notifications'),unread>0)],
       tabs:['For you','Recent','Discover','Library'].map(t=>button(t,()=>{setLink(undefined);setTab(t);},t===tab)),
-      loading:tab==='Recent'?recentLoading:tab!=='Library' && feedQuery.isPending,sections}}>{()=>(
+      loading:tab==='Recent'?recentLoading:tab==='Library'?playlistsLoading:feedQuery.isPending || (personal && recLoading),sections}}>{()=>(
     <div ref={scroller}
       onTouchStart={e=>{
         const t=e.touches[0];
