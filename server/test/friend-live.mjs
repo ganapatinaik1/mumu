@@ -58,6 +58,17 @@ try{
   assert.equal((await call(b,'command',{command:{...edit,commandId:randomUUID()}})).code,409);
   assert.equal((await call(b,'command',{command:{...edit,type:'seek',currentTime:35,baseRevision:3,commandId:randomUUID()}})).revision,4);
   assert.equal((await call(a,'read')).sync_state.currentTime,35);
+  const playing={...edit,commandId:randomUUID(),baseRevision:4,isPlaying:true};
+  assert.equal((await call(a,'command',{command:playing})).revision,5);
+  await call(b,'stall',{revision:5,track:'track'});
+  assert.equal(pair.sync_state.isPlaying,false);
+  assert.ok(pair.sync_state.prepareUntil);
+  await call(b,'ready',{revision:6,track:'track'});
+  await call(a,'ready',{revision:6,track:'track'});
+  assert.equal(pair.sync_state.revision,7);
+  assert.equal(pair.sync_state.isPlaying,true);
+  const stale={...edit,baseRevision:7,commandId:randomUUID(),song:{...song,id:'old'}};
+  assert.equal((await call(b,'command',{command:stale})).code,409);
   active=false;
   const closed=once(a,'close');
   a.send(JSON.stringify({op:'read',id:100}));

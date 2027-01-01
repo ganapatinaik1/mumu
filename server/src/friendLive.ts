@@ -72,15 +72,37 @@ async function message(p: Peer, text: string) {
     }
     return reply(200);
   }
+  if (op==='stall') {
+    if (state?.isPlaying && state.revision===frame.revision && frame.track===state.song.id &&
+        connected(p.session).some(other=>other.account!==p.account)) {
+      const time=Date.now();
+      const paused={...state,revision:state.revision+1,isPlaying:false,scheduled:false,
+        currentTime:state.currentTime+Math.max(0,time-state.timestamp)/1000,
+        timestamp:time,prepareUntil:time+3000};
+      if(await commit(p.session,pair,paused)){
+        setTimeout(()=>void release(p.session,p.account,paused.revision).catch(()=>{}),3050).unref();
+      }
+    }
+    return reply(200);
+  }
   const input=frame.command;
   if (op!=='command' || !input?.commandId ||
       !['track','init','seek','queue','control','heartbeat'].includes(input.type)) return reply(400);
+  // A control captured before a skip must never reinstall the previous queue.
+  if (state && input.type!=='track' && input.song?.id!==state.song?.id) return reply(409);
   if (input.type==='heartbeat' && (state?.senderId!==p.account || state?.prepareUntil)) return reply(409);
+  // Keep queue edits separate from transport actions, even during simultaneous edits.
+  if (state && ['seek','control','heartbeat'].includes(input.type)) {
+    input.queue=state.queue;
+    input.index=state.index;
+    input.song=state.song;
+  }
   const result=transition(pair,p.account,input,Date.now());
   if (result.status!==200) return reply(result.status);
   const next=result.state;
   if (result.write) {
-    if (input.type==='track' && input.isPlaying && connected(p.session).some(other=>other.account!==p.account)) {
+    if (connected(p.session).some(other=>other.account!==p.account) &&
+        ((input.type==='track' && input.isPlaying) || (state?.prepareUntil && input.type==='queue'))) {
       next.isPlaying=false;
       next.prepareUntil=Date.now()+8000;
     }
