@@ -1,3 +1,4 @@
+import { attachFriendLive } from "./friendLive.js";
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -55,7 +56,8 @@ app.use('/api/playlists', playlistRoutes);
 app.use('/api/catalog', catalogRoutes);
 app.use('/api/sync', syncRoutes);
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`MuMu API server listening on http://0.0.0.0:${PORT}`);
   console.log(`Media storage directory: ${STORAGE_DIR}`);
 });
+attachFriendLive(server);

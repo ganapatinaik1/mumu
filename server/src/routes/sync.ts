@@ -1,3 +1,4 @@
+import { publishFriendState } from "../friendLive.js";
 import { Router, Response } from 'express';
 import { transition } from '../room.js';
 import { pool } from '../db.js';
@@ -186,6 +187,7 @@ router.post('/sessions/:id/state', requireAuth, async (req: AuthRequest, res: Re
          AND host_id=$5 AND guest_id=$6 RETURNING id`,
         [result.state, !!result.swap, id, rows[0].sync_state, rows[0].host_id, rows[0].guest_id]);
       if (!saved.rowCount) return void res.status(409).json({ error: 'Refresh session state' });
+      publishFriendState(String(id),result.state);
     }
     res.json({ ok: true, revision: result.state.revision, serverTime: Date.now() });
   } catch (err) {
